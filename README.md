@@ -23,11 +23,6 @@
 | 관제 서버 | Java 17, Spring Boot 3, JPA, PostgreSQL, WebSocket(STOMP) |
 | 지휘 화면 | React, TypeScript |
 
-## 문서
-
-- [프로젝트 계획서](docs/프로젝트_계획서.docx)
-- [시스템 아키텍처](docs/시스템_아키텍처.png)
-
 ## 팀
 
 유현석(팀장), 권영호, 김소영, 박효진, 심영주, 오명헌, 정지성
