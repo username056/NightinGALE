@@ -42,10 +42,10 @@
 embedded   아두이노 (UWB, mmWave, LoRa, BLE 센서)
 hw         배선, 전원, 조립, 케이스
 android    스마트폰 앱
-backend    관제 서버
+backend    서버
 frontend   관제 대시보드
 ai         AI 모델 (세부 내용 미정)
-data       측정 데이터 수집·라벨링
+data       측정 데이터
 infra      배포, 서버 설정
 docs       문서
 ```
@@ -112,10 +112,10 @@ API 키, GMS 키, 서버 비밀번호는 commit하지 않습니다.
 ├── embedded/      아두이노 코드 (UWB, mmWave, LoRa, BLE 센서)
 ├── hardware/      핀맵, 배선도, 부품 목록, 케이스 설계 파일
 ├── android/       스마트폰 앱
-├── backend/       관제 서버
+├── backend/       서버
 ├── frontend/      관제 대시보드
 ├── ai/            AI 모델 (세부 내용 미정)
-├── data/          10MB 이하 샘플 측정 데이터
+├── data/          측정 데이터 (10MB 이하 샘플)
 ├── README.md
 ├── CONTRIBUTING.md
 └── .gitignore
