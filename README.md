@@ -1,0 +1,83 @@
+# study 브랜치
+
+기술 조사·학습 자료를 모아 두는 브랜치입니다. 코드는 두지 않고 README(마크다운)로 정리합니다.
+
+> dev·master와 이력이 연결되지 않은 독립 브랜치(orphan)입니다. dev로 MR을 만들거나 병합하지 않습니다.
+
+## 1. 목록
+
+| 폴더 | 주제 | Jira | 작성자 |
+|---|---|---|---|
+| [device-data-collection](device-data-collection/README.md) | 장치 데이터 수집 방식 (LoRa 게이트웨이 연결, 프로토콜, 중복·누락 처리, 위치·시계열 저장) | S15P31C101-80 | 오명헌 |
+
+새 조사를 올리면 이 표에 한 줄 추가합니다.
+
+## 2. 구조
+
+```
+study
+├── README.md                     이 파일 (관리 규칙 + 목록)
+└── <주제-폴더>/
+    ├── README.md                 요약·결론, 하위 문서 목차
+    └── <번호>-<세부-주제>/
+        └── README.md             세부 조사 내용
+```
+
+- 주제 폴더 하나 = Jira 스토리 하나를 기본으로 합니다. 세부 폴더는 하위 작업 단위로 나눕니다.
+- 세부 주제가 하나뿐이면 주제 폴더의 README.md 하나로 끝내도 됩니다.
+- 폴더 이름은 영문 소문자와 하이픈(-)을 씁니다. 세부 폴더는 `01-`, `02-`처럼 번호를 붙여 읽는 순서를 맞춥니다.
+- 이미지는 해당 폴더 안 `images/`에 두고 상대 경로로 링크합니다. 10MB가 넘는 파일, 원시 측정 로그, PDF 원문은 올리지 않고 링크만 남깁니다.
+
+## 3. 문서 작성 규칙
+
+각 주제 README.md 맨 위에 Jira 키를 적습니다.
+
+```
+# <주제>
+
+Jira: S15P31C101-<번호>
+```
+
+본문은 아래 순서를 권장합니다.
+
+1. 조사 배경: 우리 프로젝트에서 왜 필요한지
+2. 선택지·개념 정리
+3. 비교 표
+4. 결론: 우리 설계(dev `docs/개발_계획서_초안.md`)에 어떻게 반영할지
+5. 확인 필요: 실기·실험으로 확인해야 할 항목(체크박스)
+6. 참고: 출처 링크
+
+- 확인하지 못한 내용은 "확인 필요"로 표시합니다.
+- 결론이 설계 변경으로 이어지면 dev의 docs/ 문서는 별도 `docs/*` 브랜치에서 MR로 수정합니다. study 문서는 근거 자료로 링크합니다.
+
+## 4. 작업 방법
+
+study는 공용 브랜치라 직접 push합니다. 각자 자기 주제 폴더만 수정하고, 루트 README.md 목록 표만 같이 고칩니다.
+
+처음 받을 때:
+
+```
+git fetch origin
+git switch study            # origin/study를 추적하는 로컬 브랜치가 생깁니다
+```
+
+올릴 때:
+
+```
+git switch study
+git pull --rebase origin study
+# 주제 폴더 작성, 루트 README.md 목록에 한 줄 추가
+git add <주제-폴더> README.md
+git commit -m "docs(docs): <요약> [S15P31C101-<번호>]"
+git push origin study
+```
+
+- 커밋 메시지는 CONTRIBUTING.md 형식(`<type>(<area>): <summary> [JIRA-KEY]`)을 따르고 type은 `docs`를 씁니다.
+- push가 거절되면 `git pull --rebase origin study` 후 다시 push합니다. 강제 push(`--force`)는 하지 않습니다.
+- dev에서 작업하던 파일이 섞이지 않도록, 브랜치를 바꾸기 전에 작업 중인 변경을 커밋하거나 `git stash` 합니다. study에는 dev의 폴더(docs/, backend/ 등)가 없으므로 브랜치를 바꾸면 작업 폴더 내용이 통째로 바뀌는 것이 정상입니다.
+- dev와 study를 자주 오가면 `git worktree add ../S15P31C101-study study`로 폴더를 따로 두는 편이 편합니다.
+
+## 5. Jira 연동
+
+- 조사 하위 작업은 문서를 push한 뒤 완료로 바꿉니다.
+- 하위 작업이나 스토리 댓글에 해당 폴더 링크(`https://lab.ssafy.com/s15-final/S15P31C101/-/tree/study/<주제-폴더>`)를 남깁니다.
