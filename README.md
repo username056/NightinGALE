@@ -10,6 +10,7 @@
 |---|---|---|---|
 | [device-data-collection](device-data-collection/README.md) | 장치 데이터 수집 방식 (LoRa 게이트웨이 연결, 프로토콜, 중복·누락 처리, 위치·시계열 저장) | S15P31C101-80 | 오명헌 |
 | [uwb-ranging](uwb-ranging/README.md) | UWB 거리 측정 (동작 원리, 모듈 공식 문서, 스마트폰 연동, 장애물 환경 정확도) | S15P31C101-51 | 권영호 |
+| [disaster-control-system](disaster-control-system/README.md) | 재난 관제 체계 (119 신고·긴급구조 위치정보, 소방 현장 지휘·관제 사례, 실내 층 정보 제도·표준) | S15P31C101-81 | 오명헌 |
 
 새 조사를 올리면 이 표에 한 줄 추가합니다.
 
