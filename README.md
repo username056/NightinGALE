@@ -12,6 +12,7 @@
 | [uwb-ranging](uwb-ranging/README.md) | UWB 거리 측정 (동작 원리, 모듈 공식 문서, 스마트폰 연동, 장애물 환경 정확도) | S15P31C101-51 | 권영호 |
 | [disaster-control-system](disaster-control-system/README.md) | 재난 관제 체계 (119 신고·긴급구조 위치정보, 소방 현장 지휘·관제 사례, 실내 층 정보 제도·표준) | S15P31C101-81 | 오명헌 |
 | [fire-alert-fcm](fire-alert-fcm/README.md) | 화재 알림(FCM) (고우선순위 메시지·전송 제약, 건물 내 사용자 대상 발송 방식) | S15P31C101-82 | 오명헌 |
+| [mmwave-breathing](mmwave-breathing/README.md) | mmWave 호흡 감지 (감지 원리, 센서 데이터시트, 재난 환경 활용 사례) | S15P31C101-52 | 권영호 |
 
 새 조사를 올리면 이 표에 한 줄 추가합니다.
 
