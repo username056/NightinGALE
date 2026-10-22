@@ -11,7 +11,7 @@ Arduino Portenta UWB Shield와 Arduino Stella의 공식 문서, 라이브러리,
 | UWB 모듈 | Truesense DCU150 (NXP Trimension SR150) | Truesense DCU040 (NXP Trimension SR040) |
 | 안테나 | PCB 안테나 3개 | 1개(확인 필요) |
 | 지원 기능 | TWR, TDoA, AoA(2D/3D) | TWR, UL-TDoA 태그 |
-| 채널 | 5, 9 (6.0~8.5GHz) | 확인 필요 |
+| 채널 | 5, 9 (6.0\~8.5GHz) | 확인 필요 |
 | 프로세서 | 단독 동작 불가. Portenta C33 위에 꽂아 사용 | nRF52840 (Cortex-M4 64MHz, BLE 내장) |
 | 전원 | C33의 HD 커넥터 3.3V로만 받음 | CR2032 코인전지 |
 | 기타 | 디버그용 UART 핀 3개 | 3축 가속도계(SC7A20), 부저 |

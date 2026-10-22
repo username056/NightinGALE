@@ -9,7 +9,7 @@ UWB가 거리를 재는 원리, 우리가 쓰는 Arduino UWB 모듈의 공식 �
 | [01-uwb-principle](01-uwb-principle/README.md) | S15P31C101-56 UWB 동작 원리 조사 | 기본은 DS-TWR(메시지 3개로 시계 오차 상쇄). 방향은 다중 안테나 AoA, 다수 태그는 TDoA |
 | [02-uwb-module-docs](02-uwb-module-docs/README.md) | S15P31C101-57 UWB 모듈 공식 문서 확인 | Shield(SR150, 안테나 3개, AoA)는 C33에 꽂아 쓰는 앵커, Stella(SR040)는 코인전지 태그. 공식 1:1 예제로 바로 측정 가능 |
 | [03-smartphone-uwb](03-smartphone-uwb/README.md) | S15P31C101-58 스마트폰 UWB 연동 방법 조사 | BLE로 찾고 설정 교환 후 UWB 측정. Android는 Jetpack UWB만 가능, 앱이 포그라운드여야 결과 수신 |
-| [04-nlos-accuracy](04-nlos-accuracy/README.md) | S15P31C101-59 장애물 환경 UWB 정확도 사례 조사 | 장애물이 있으면 거리가 길게 틀어짐(수십 cm~m). NLOS 식별 후 보정하거나 덜 믿는 방식으로 대응 |
+| [04-nlos-accuracy](04-nlos-accuracy/README.md) | S15P31C101-59 장애물 환경 UWB 정확도 사례 조사 | 장애물이 있으면 거리가 길게 틀어짐(수십 cm\~m). NLOS 식별 후 보정하거나 덜 믿는 방식으로 대응 |
 
 ## 모듈 수령 후 먼저 확인할 것
 
