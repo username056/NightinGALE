@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Android
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+
+# Node
+node_modules/
+
+# Embedded
+.pio/
+
+# 비밀값 (CONTRIBUTING.md 5절)
+.env
+.env.*
+!.env.example
+
+# IDE·OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
