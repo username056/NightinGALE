@@ -7,7 +7,7 @@
 | Jira 프로젝트 키 | S15P31C101 |
 | Jira 보드 | https://ssafy.atlassian.net/jira/software/c/projects/S15P31C101/boards/16647 |
 | GitLab 저장소 | https://lab.ssafy.com/s15-final/S15P31C101 |
-| 프로젝트 계획서 | docs/15기_2학기_자율프로젝트_계획서_광주_1반_C101.docx |
+| 프로젝트 계획서 | docs/제출서류/15기_2학기_자율프로젝트_계획서_광주_1반_C101.docx |
 
 ## 1. 기본 원칙
 
@@ -108,7 +108,7 @@ API 키, GMS 키, 서버 비밀번호는 commit하지 않습니다.
 ## 7. 저장소 구조 (dev)
 
 ```
-├── docs/          명세, 인터페이스 규격(BLE 패킷·LoRa 프레임·API), 회의록, 보고서
+├── docs/          문서. 제출서류/ 계획서/ 부품/ 이전주제_인기척/ (docs/README.md 참고)
 ├── embedded/      아두이노 코드 (UWB, mmWave, LoRa, BLE 센서)
 ├── hardware/      핀맵, 배선도, 부품 목록, 케이스 설계 파일
 ├── android/       스마트폰 앱
