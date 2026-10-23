@@ -1,6 +1,6 @@
 # UWB 위치추적 개발 계획서 — 고정 앵커 3개 구성
 
-범위: 구매한 Arduino Stella 2개, Portenta C33 + UWB Shield 2개, UWB 지원 Android 폰(Galaxy S24+, 대여 확인 필요)으로 **태그 1개와 간호사 폰의 실내 위치를 cm 단위로 구하는 것**까지. 이상 패턴·낙상·차팅은 다루지 않는다. 서버 기술은 미정이라 서버 쪽은 "받는 데이터 형식"과 "위치 계산 규칙"까지만 적는다.
+범위: 구매한 Arduino Stella 2개, Portenta C33 + UWB Shield 2개, UWB 지원 Android 폰(교보재 신청서에 없음 — SSAFY 대여 확인 필요)으로 **태그 1개와 간호사 폰의 실내 위치를 cm 단위로 구하는 것**까지. 이상 패턴·낙상·차팅은 다루지 않는다. 서버 기술은 미정이라 서버 쪽은 "받는 데이터 형식"과 "위치 계산 규칙"까지만 적는다.
 
 라이브러리 사실은 Truesense 공개 소스(PortentaUWBShield 1.0.2, StellaUWB 1.0.3)와 Truesense Android 데모(TSUwbDemo-Android)를 직접 읽고 적었다. 소스에 없는 것은 "확인 필요"로 표시했다.
 
@@ -30,7 +30,7 @@ UWB 측거에서 얻은 거리와 품질 정보를 병동 도면 좌표로 변�
 | 앵커 B | Portenta C33 + UWB Shield #2 | SR150 | 고정 | 5V 어댑터 | C33 내장 Wi-Fi |
 | 앵커 C | Arduino Stella #1 | SR040 (거리만) | 고정 | USB 급전(CR2032 제거) | USB 시리얼 → 브리지 노트북 → 서버 |
 | 태그 | Arduino Stella #2 | SR040 | 환자 착용 | CR2032 | 없음(앵커가 대신 올림) |
-| 간호사 폰 | Galaxy S24+ | 삼성 UWB | 이동 | – | 앱이 Wi-Fi/LTE로 직접 |
+| 간호사 폰 | UWB 지원 Android 폰(대여 확인 필요) | 폰 내장 UWB | 이동 | – | 앱이 Wi-Fi/LTE로 직접 |
 
 | 배치 규칙 | 내용 |
 |---|---|
@@ -84,7 +84,7 @@ UWB 측거에서 얻은 거리와 품질 정보를 병동 도면 좌표로 변�
 | 3점 삼변측량 | 수학적으로 확정. 인기척 개발 계획서 9.6.4 가우스–뉴턴 코드 재사용 | **가능** |
 | 앵커 A·B → 서버 | C33 내장 Wi-Fi(Arduino 공식 지원) HTTP POST | **가능** |
 | 앵커 C(Stella) → 서버 | Wi-Fi 없음 → USB 시리얼 → 브리지(인기척 9.3·9.5 재사용) | **가능** |
-| 폰 ↔ 앵커 1:1 측정 | Truesense Android 데모 + 보드 `NearbyDemo`가 공개 소스로 존재. Jetpack `androidx.core.uwb` | **가능** (S24+ 실물 확인) |
+| 폰 ↔ 앵커 1:1 측정 | Truesense Android 데모 + 보드 `NearbyDemo`가 공개 소스로 존재. Jetpack `androidx.core.uwb` | **가능** (대여 폰 실물 확인) |
 | 폰이 앵커 3개와 동시 측정 | Android 문서: controlee는 controller 1개에만 붙음 → 세션 3개 동시 유지 필요 | **확인 필요(C10)**. 대안 3개(8.2) |
 | AoA(각도) | SR150 칩·데이터시트는 지원. 라이브러리 구조체에 `aoa_azimuth` 필드 있음. 실제 값은 미확인 | **보조로만**. 없어도 3점 측위는 됨 |
 
@@ -325,7 +325,7 @@ UWB는 3차원 직선거리를 측정한다. 초기 평면 시험은 대상 높�
 |---|---|
 | 전면 앱 | 측거 결과는 앱이 전면일 때만 온다(Android 문서). 라운딩 중 앱을 켜 둔다 |
 | 라이브러리 | `androidx.core.uwb:uwb`. 데모는 1.0.0-alpha08(RxJava3 래퍼). 최신 버전 API 변동 확인(C13) |
-| 폰 | UWB 지원 기종 필요(S24+). 설정에서 UWB 켜기 |
+| 폰 | UWB 지원 기종 필요(Galaxy S/Fold 플러스·울트라급). 교보재 신청서에 없으므로 대여 확인. 설정에서 UWB 켜기 |
 
 ---
 
@@ -341,7 +341,7 @@ UWB는 3차원 직선거리를 측정한다. 초기 평면 시험은 대상 높�
 | U6 | embedded | 앵커 펌웨어: 콜백 → JSON → C33 Wi-Fi POST / 앵커 C 시리얼, 하트비트 30 s | `embedded/anchor_c33/`, `embedded/anchor_stella/` | 서버(목)에서 초당 5회 수신 | U5 |
 | U7 | embedded | 태그 펌웨어: 응답자 세션 ×3 + BLE 광고(익명 ID·배터리) | `embedded/tag/` | 세션·광고 동시 동작, 전지 수명 측정 | U5 |
 | U8 | backend | 위치 계산(5절), 3앵커 시각 정렬, `simwalk` 시뮬레이션 | `backend/positioning/` | 시뮬레이션 RMSE ≤ 30 cm | U3 |
-| U9 | android | Truesense 데모 앱으로 S24+ ↔ 앵커 A 확인 → 우리 앱 P1~P3(앵커 1개) | `android/` | 거리 수신 | U2 |
+| U9 | android | Truesense 데모 앱으로 대여 폰 ↔ 앵커 A 확인 → 우리 앱 P1~P3(앵커 1개) | `android/` | 거리 수신 | U2 |
 | U10 | android | 앵커 3개 동시(C10). 안 되면 대안 1→2→3 | 로그 | 거리 3개 동시(또는 순환 1 Hz) | U9 |
 | U11 | android | P4~P6 폰 위치·화면 | 앱 | 도면 위 내 위치·태그 위치 | U10, U8 |
 | U12 | 통합 | 모사 병동 10지점, 태그·폰 각각 | `docs/measurements/position.md` | 태그 MAE ≤ 30 cm, 폰 ≤ 50 cm, 구역 95% | U6, U7, U8, U11 |
