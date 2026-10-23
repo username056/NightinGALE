@@ -10,19 +10,27 @@
 |---|---|---|---|
 | [device-data-collection](device-data-collection/README.md) | 장치 데이터 수집 방식 (LoRa 게이트웨이 연결, 프로토콜, 중복·누락 처리, 위치·시계열 저장) | S15P31C101-80 | 오명헌 |
 | [uwb-ranging](uwb-ranging/README.md) | UWB 거리 측정 (동작 원리, 모듈 공식 문서, 스마트폰 연동, 장애물 환경 정확도) | S15P31C101-51 | 권영호 |
-| [disaster-control-system](disaster-control-system/README.md) | 재난 관제 체계 (119 신고·긴급구조 위치정보, 소방 현장 지휘·관제 사례, 실내 층 정보 제도·표준) | S15P31C101-81 | 오명헌 |
-| [fire-alert-fcm](fire-alert-fcm/README.md) | 화재 알림(FCM) (고우선순위 메시지·전송 제약, 건물 내 사용자 대상 발송 방식) | S15P31C101-82 | 오명헌 |
 | [gpt-summary](gpt-summary/README.md) | GPT 상황 요약 연동 (GMS·OpenAI API 사용법·요금, LLM 요약·우선순위 판단 사례와 설계 규칙) | S15P31C101-83 | 오명헌 |
 | [mmwave-breathing](mmwave-breathing/README.md) | mmWave 호흡 감지 (감지 원리, 센서 데이터시트, 재난 환경 활용 사례) | S15P31C101-52 | 권영호 |
 | [deploy-monitoring](deploy-monitoring/README.md) | 배포·모니터링 환경 (GitLab CI·Jenkins 비교, 단일 EC2 Docker Compose·Nginx 배포, Prometheus·Grafana 서버·장치 상태 모니터링) | S15P31C101-84 | 오명헌 |
 
 새 조사를 올리면 이 표에 한 줄 추가합니다.
 
+### 이전 주제 (인기척)
+
+주제가 스마트 요양병원 시스템으로 바뀌면서 현재 계획과 관련 없는 조사는 [previous-topic](previous-topic/README.md)으로 옮겼습니다.
+
+| 폴더 | 주제 | Jira | 작성자 |
+|---|---|---|---|
+| [previous-topic/disaster-control-system](previous-topic/disaster-control-system/README.md) | 재난 관제 체계 (119 신고·긴급구조 위치정보, 소방 현장 지휘·관제 사례, 실내 층 정보 제도·표준) | S15P31C101-81 | 오명헌 |
+| [previous-topic/fire-alert-fcm](previous-topic/fire-alert-fcm/README.md) | 화재 알림(FCM) (고우선순위 메시지·전송 제약, 건물 내 사용자 대상 발송 방식) | S15P31C101-82 | 오명헌 |
+
 ## 2. 구조
 
 ```
 study
 ├── README.md                     이 파일 (관리 규칙 + 목록)
+├── previous-topic/               이전 주제(인기척) 조사 중 현재 계획과 관련 없는 것
 └── <주제-폴더>/
     ├── README.md                 요약·결론, 하위 문서 목차
     └── <번호>-<세부-주제>/
@@ -49,7 +57,7 @@ Jira: S15P31C101-<번호>
 1. 조사 배경: 우리 프로젝트에서 왜 필요한지
 2. 선택지·개념 정리
 3. 비교 표
-4. 결론: 우리 설계(dev `docs/개발_계획서_초안.md`)에 어떻게 반영할지
+4. 결론: 우리 설계(dev `docs/계획서/프로젝트_계획서_스마트요양병원시스템_초안.md`)에 어떻게 반영할지
 5. 확인 필요: 실기·실험으로 확인해야 할 항목(체크박스)
 6. 참고: 출처 링크
 
