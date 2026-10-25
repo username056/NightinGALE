@@ -1,3 +1,168 @@
 # backend
 
-서버
+스마트 요양병원 시스템의 관제·기록 서버(NightinGALE). 앵커·앱이 올리는 측거·음성·이벤트를 받아 위치 계산, 안전 이벤트, 차팅, 인계를 처리하고, 대시보드·앱에 REST 와 WebSocket 으로 제공한다.
+
+| 항목 | 선택 | 비고 |
+|---|---|---|
+| 런타임 | Java 21 (Temurin) | Gradle toolchain 이 맞는 JDK 를 찾는다 |
+| 프레임워크 | Spring Boot 4.1.2, Gradle 9 (Kotlin DSL) | Spring Framework 7, Spring Security 7, Jackson 3 (`tools.jackson.*`) |
+| DB | PostgreSQL 18, Spring Data JPA, Flyway | `ddl-auto: validate`. 스키마는 마이그레이션으로만 바꾼다 |
+| 실시간 | Spring WebSocket `/ws/wards/{wardId}` | JSON 봉투 `{type, seq, ts, payload}` |
+| API 문서 | springdoc-openapi 3 | `/swagger-ui.html`, `/v3/api-docs` |
+| 객체 저장소 | AWS SDK v2 S3 클라이언트 | 로컬 RustFS(S3 호환), 운영은 S3 호환 아무거나 |
+| LLM | Spring AI 2 OpenAI starter | SSAFY GMS(OpenAI 호환 프록시) |
+| 보안 | Spring Security | local 은 permitAll. JWT 는 로그인 기능 때 |
+| 테스트 | JUnit 5, Testcontainers(PostgreSQL) | Docker 필요 |
+| 포맷 | Spotless + google-java-format | `./gradlew spotlessApply` |
+
+## 요구 사항
+
+- JDK 21
+- Docker Desktop (compose 로 DB·저장소를 띄우고, 테스트도 Testcontainers 로 PostgreSQL 을 띄운다)
+
+## 빠른 시작
+
+```bash
+cd backend
+./gradlew bootRun        # compose.yaml 의 postgres·rustfs 를 자동으로 올리고 서버 시작 (local 프로파일)
+```
+
+| 주소 | 내용 |
+|---|---|
+| http://localhost:8080/swagger-ui.html | API 문서 |
+| http://localhost:8080/actuator/health | 헬스체크 (DB 포함) |
+| ws://localhost:8080/ws/wards/{wardId} | 실시간 구독 |
+| localhost:5432 (nightingale / nightingale) | PostgreSQL |
+| http://localhost:9001/rustfs/console/ (nightingale / nightingale123) | RustFS 콘솔. S3 API 는 9000 |
+| http://localhost:8090/fhir | HAPI FHIR (Mock EMR). `--profile emr` 로 띄웠을 때만 |
+
+IDE 에서 실행할 때는 `NightingaleApplication` 을 그대로 실행하면 된다(compose 자동 기동은 bootRun 과 같다). compose 없이 Testcontainers 로 DB 를 띄워 실행하려면 `src/test` 의 `TestNightingaleApplication` 을 실행한다.
+
+PC 에 다른 PostgreSQL 이 5432 를 쓰고 있으면 compose 가 "port is already allocated" 로 실패한다. 그때는 `.env` 에 `POSTGRES_PORT=15432` 처럼 호스트 포트만 바꾸면 된다(Spring 은 compose 가 실제로 연 포트를 읽으므로 다른 설정은 손대지 않는다). 9000·9001·8090 도 같은 식으로 `RUSTFS_PORT`, `RUSTFS_CONSOLE_PORT`, `HAPI_PORT` 로 바꾼다.
+
+## 자주 쓰는 명령
+
+```bash
+./gradlew spotlessApply          # 포맷 맞추기. 커밋 전에 실행
+./gradlew test                   # 테스트 (Docker 필요)
+./gradlew build                  # spotlessCheck + 컴파일 + 테스트 + jar
+./gradlew bootRun --args='--spring.profiles.active=local'
+
+docker compose up -d                       # 의존 서비스만 올리기 (postgres, rustfs)
+docker compose --profile emr up -d         # HAPI FHIR 까지
+docker compose down                        # 내리기 (데이터는 볼륨에 남음)
+docker compose down -v                     # 데이터까지 삭제
+```
+
+## 프로파일과 환경 변수
+
+| 프로파일 | 용도 | 특징 |
+|---|---|---|
+| `local` (기본) | 개발자 PC | 모든 API 허용(permitAll), compose 자동 기동, 버킷 자동 생성, DEBUG 로그 |
+| `test` | `./gradlew test` | Testcontainers PostgreSQL, 저장소 비활성, 더미 LLM 키 |
+| `prod` | EC2 | 비밀값은 환경 변수 필수(기본값 없음), compose 비활성 |
+
+환경 변수 이름과 기본값은 [.env.example](.env.example) 에 있다. 로컬은 기본값이 compose 와 맞춰져 있어 `.env` 없이 동작한다. GMS 키처럼 개인 값만 환경 변수로 넣는다. `.env` 는 커밋하지 않는다(CONTRIBUTING.md 5절).
+
+## 구조
+
+```
+backend/
+├── build.gradle.kts, settings.gradle.kts, gradlew      Gradle
+├── compose.yaml                                        개발용 postgres · rustfs · (profile emr) hapi-fhir
+├── .env.example                                        환경 변수 이름·기본값
+├── src/main/java/com/ssafy/nightingale/
+│   ├── NightingaleApplication.java
+│   ├── common/        config(보안·CORS·OpenAPI·설정 프로퍼티), storage(S3 클라이언트)
+│   ├── realtime/      WebSocket 설정, 병동 구독·브로드캐스트, Envelope
+│   ├── ward/          병동·도면·구역·경계·관리자 설정, 스냅샷
+│   ├── patient/       PatientLink(EMR 환자 ID ↔ 태그·침상), 외출 허가
+│   ├── nurse/         계정·역할·로그인(JWT 예정)
+│   ├── device/        태그·앵커·센서 등록, ingest API(앵커·폰 측거 수신)
+│   ├── positioning/   시각 정렬 → 삼변측량 → PatientPosition·경로, 근접 환자 선택
+│   ├── safety/        SafetyEvent(낙상 의심·이탈·장시간 미동·패턴 변화), 경보 수락·에스컬레이션
+│   ├── charting/      Visit·RecordingSession·Utterance·ChartDraft·NursingRecord·Consent
+│   ├── handover/      SBAR 인계 초안·수신 확인
+│   ├── task/          미처리 업무·기한 알림
+│   └── emr/           EmrAdapter 경계(mock / fhir)
+├── src/main/resources/
+│   ├── application.yaml, application-local.yaml, application-prod.yaml
+│   └── db/migration/V1__init.sql                       Flyway
+├── src/test/java/...                                   Testcontainers 설정, 헬스·WebSocket 테스트
+└── tools/uwb_sim/                                      Python UWB 시뮬레이터 (Gradle 과 무관, tools/uwb_sim/README.md)
+```
+
+각 도메인 패키지의 책임은 그 패키지의 `package-info.java` 에 적혀 있다. 코드는 도메인 패키지 안에 `controller`, `service`, `repository`, `domain`(엔티티), `dto` 하위 패키지로 둔다. 도메인끼리는 서비스 계층에서만 호출하고 리포지토리를 직접 쓰지 않는다.
+
+## 규칙
+
+**API**
+
+- 경로는 `/api/...`. 계획서의 예시 경로(`/api/ingest/anchor`, `/api/wards/{id}/snapshot` 등)를 출발점으로 쓴다.
+- 요청·응답 DTO 는 `record`. 엔티티를 그대로 반환하지 않는다.
+- 오류 응답은 Spring 의 ProblemDetail(RFC 9457) 형식이다. 도메인 오류는 `ErrorResponseException` 을 상속하거나 `@ExceptionHandler` 에서 `ProblemDetail` 을 만든다.
+- 모든 컨트롤러에 `@Tag`, 주요 엔드포인트에 `@Operation(summary=...)` 를 붙여 Swagger 에서 바로 읽히게 한다.
+
+**DB (Flyway)**
+
+- 파일명 `V{번호}__{영역}_{내용}.sql`. 예) `V2__device_tag_anchor.sql`
+- 번호는 dev 에 병합된 마지막 번호 + 1. 병합 전에 충돌하면 rebase 후 번호를 올린다.
+- 테이블·컬럼은 snake_case, PK 는 `id uuid DEFAULT gen_random_uuid()`.
+- 시각은 `timestamptz`(UTC). 측정 시각과 서버 수신 시각은 컬럼을 나눈다.
+- 환자 원본은 두지 않는다. `emr_patient_id` 로 참조만 한다.
+- 이미 병합된 마이그레이션은 고치지 않고 새 버전으로 바꾼다.
+
+**시간**
+
+- 저장·전송은 UTC(`Instant`). 표시 시각(Asia/Seoul)은 클라이언트가 바꾼다.
+- 장치 데이터는 `measured_at`(장치 시각 또는 보정 시각)과 `received_at`(서버 수신)을 구분한다.
+
+**실시간 (WebSocket)**
+
+- 서버 → 클라이언트만 WebSocket 으로 보낸다. 클라이언트 입력(경보 수락, 확인 결과)은 REST 로 받는다.
+- 봉투 형식:
+
+```json
+{ "type": "position.updated", "seq": 1024, "ts": "2026-11-05T13:21:03.120Z",
+  "payload": { "targetId": "patient-tag-01", "x": 3.12, "y": 1.80, "zoneId": "corridor", "state": "valid" } }
+```
+
+- `type` 은 `영역.동작`(예: `safety.event.created`, `task.changed`). `seq` 는 병동별 순번이라 끊긴 구간을 알 수 있다. 끊기면 `GET /api/wards/{id}/snapshot` 으로 다시 맞춘다.
+- 보내는 쪽은 `WardSocketHandler.broadcast(wardId, type, payload)` 를 호출한다.
+
+**코드**
+
+- 포맷은 google-java-format. `./gradlew spotlessApply` 후 커밋. `build` 에 `spotlessCheck` 가 포함되어 포맷이 다르면 실패한다.
+- Lombok 은 `@RequiredArgsConstructor`, `@Getter`, `@Builder`, `@Slf4j` 정도만. DTO 는 record 로.
+- 설정값은 `NightingaleProperties`(`nightingale.*`)에 타입으로 추가하고 `@Value` 는 쓰지 않는다.
+- Jackson 은 3 이다. `com.fasterxml.jackson` 이 아니라 `tools.jackson.databind.ObjectMapper` 를 주입받는다.
+
+## 외부 연동 설정
+
+| 연동 | 설정 | 메모 |
+|---|---|---|
+| 객체 저장소 | `nightingale.storage.*` (`S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`) | 로컬은 compose 의 RustFS. 녹음 파일은 여기 두고 DB 에는 키만 저장한다(차팅 계획서 F2). MinIO 공식 이미지는 2026-10 기준 배포 중단되어 RustFS 로 대체했다 |
+| LLM | `spring.ai.openai.*` (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `LLM_MODEL`) | GMS 는 OpenAI 호환 프록시. Spring AI 가 `/v1/chat/completions` 를 붙이므로 base-url 은 `/v1` 없이. 모델 ID 는 GMS 콘솔에서 확인 필요 |
+| EMR | `nightingale.emr.mode` (`mock` / `fhir`), `EMR_FHIR_BASE_URL` | 기본 `mock`. `docker compose --profile emr up -d` 로 HAPI FHIR 를 띄우면 `fhir` 구현을 시험할 수 있다 |
+
+## 테스트
+
+```bash
+./gradlew test
+```
+
+- `@SpringBootTest` 는 `TestcontainersConfiguration` 을 `@Import` 하고 `@ActiveProfiles("test")` 를 붙인다. PostgreSQL 컨테이너가 자동으로 뜨고 Flyway 가 적용된다.
+- Docker 가 꺼져 있으면 DB 테스트가 실패한다. 순수 단위 테스트는 `@SpringBootTest` 없이 작성한다.
+- 들어 있는 테스트: 컨텍스트 기동(`NightingaleApplicationTests`), 헬스·OpenAPI(`HealthEndpointTest`), WebSocket 브로드캐스트(`WardSocketHandlerTest`).
+
+## 아직 없는 것
+
+| 항목 | 언제 |
+|---|---|
+| 간호사 로그인·JWT 필터, 역할별 권한 | `nurse` 기능 착수 시. 그 전까지 local 은 permitAll |
+| `EmrAdapter` 인터페이스와 mock·fhir 구현 | `emr`/`charting` 착수 시 |
+| 도메인 테이블(V2~) 과 엔티티 | 각 기능 브랜치 |
+| STT 연동 | 차팅 계획서대로 서비스 선정 후 |
+| GitLab CI (`.gitlab-ci.yml`) | lab.ssafy.com Runner 확인 후. 그 전엔 `./gradlew build` 를 로컬에서 |
+| EC2 배포(compose + Nginx + HTTPS) | EC2 지급 후 `backend/deploy/` 에 |
+| Redis | 서버 인스턴스를 늘리거나 큐가 필요해질 때 |

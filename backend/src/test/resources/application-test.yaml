@@ -1,0 +1,14 @@
+# 테스트. DB 는 Testcontainers 가 띄운 PostgreSQL 로 바뀐다 (TestcontainersConfiguration).
+nightingale:
+  security:
+    permit-all: true
+  storage:
+    enabled: false # 테스트는 객체 저장소를 띄우지 않는다
+
+spring:
+  docker:
+    compose:
+      enabled: false
+  ai:
+    openai:
+      api-key: test-key

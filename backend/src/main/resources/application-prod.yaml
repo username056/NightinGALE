@@ -1,0 +1,29 @@
+# EC2 운영. 비밀값은 전부 환경 변수로만 받는다 (기본값 없음 → 빠지면 기동 실패).
+spring:
+  docker:
+    compose:
+      enabled: false
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY}
+
+nightingale:
+  security:
+    permit-all: false
+  storage:
+    endpoint: ${S3_ENDPOINT}
+    access-key: ${S3_ACCESS_KEY}
+    secret-key: ${S3_SECRET_KEY}
+
+management:
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  level:
+    com.ssafy.nightingale: INFO

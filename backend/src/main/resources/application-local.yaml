@@ -1,0 +1,22 @@
+# 개발자 PC. ./gradlew bootRun 기본 프로파일.
+nightingale:
+  security:
+    permit-all: true # 로그인 기능이 생기기 전까지 모든 API 를 연다
+  storage:
+    create-bucket: true # RustFS 에 recordings 버킷이 없으면 기동 시 만든다
+
+spring:
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:local-dev-key-replace-me}
+  docker:
+    compose:
+      # bootRun 시 compose.yaml 의 서비스를 자동으로 올린다. 서버를 내려도 컨테이너는 그대로 둔다.
+      lifecycle-management: start-only
+      # HAPI FHIR(Mock EMR) 가 필요하면 아래 주석을 풀거나, 직접 docker compose --profile emr up -d
+      # profiles:
+      #   active: emr
+
+logging:
+  level:
+    com.ssafy.nightingale: DEBUG
