@@ -22,7 +22,7 @@
 | mmWave 센서 | C1001(천장 낙상 모드), C4001(화장실·복도 존재·정지) |
 | 간호사 앱 | Android, Jetpack UWB, BLE, STT |
 | 장거리 중계 | LoRa (XIAO ESP32S3 + Wio-SX1262), 필요성 확인 |
-| 관제·기록 서버 | 기술 미정 |
+| 관제·기록 서버 | Spring Boot 4 (Java 21), PostgreSQL, WebSocket. 자세한 내용은 [backend/README.md](backend/README.md) |
 | 웹 대시보드 | 간호스테이션 메인 화면, 보호자 화면(후보) |
 | AI | 이동 패턴 변화 분석, 낙상 의심 인식, 인계 초안(GMS GPT) |
 

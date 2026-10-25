@@ -1,0 +1,84 @@
+# 개발용 의존 서비스. local 프로파일로 ./gradlew bootRun 하면 Spring Boot 가 자동으로 올린다.
+#   직접 올리기:        docker compose up -d
+#   Mock EMR 포함:      docker compose --profile emr up -d
+#   값 바꾸기:          .env.example 을 .env 로 복사해 수정 (커밋 금지)
+# EC2 운영용 compose(Nginx, HTTPS 포함)는 나중에 backend/deploy/ 에 따로 둔다.
+name: nightingale
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: nightingale-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nightingale}
+      POSTGRES_USER: ${POSTGRES_USER:-nightingale}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nightingale}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18 이미지부터 볼륨 경로가 /var/lib/postgresql 이다 (PGDATA 는 그 아래 18/docker)
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # S3 호환 객체 저장소. 차팅 녹음 파일 보관용. (MinIO 공식 이미지가 2026-10 기준 배포 중단되어 RustFS 사용)
+  rustfs:
+    image: rustfs/rustfs:1.0.3
+    container_name: nightingale-rustfs
+    depends_on:
+      rustfs-volume-permission:
+        condition: service_completed_successfully
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-nightingale}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-nightingale123}
+    ports:
+      - "${RUSTFS_PORT:-9000}:9000" # S3 API
+      - "${RUSTFS_CONSOLE_PORT:-9001}:9001" # 웹 콘솔
+    volumes:
+      - rustfs-data:/data
+      - rustfs-logs:/logs
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  # RustFS 는 비루트(10001)로 실행되므로 네임드 볼륨 소유자를 먼저 맞춘다 (RustFS 공식 compose 예시와 같은 방식)
+  rustfs-volume-permission:
+    image: alpine:3
+    command: sh -c "chown -R 10001:10001 /data /logs"
+    volumes:
+      - rustfs-data:/data
+      - rustfs-logs:/logs
+    restart: "no"
+    labels:
+      org.springframework.boot.ignore: "true"
+
+  # Mock EMR (차팅 계획서). 무거워서(JVM, 1 GB+) 기본 기동에서 제외. 필요할 때 --profile emr
+  hapi-fhir:
+    image: hapiproject/hapi:v8.12.0-2
+    container_name: nightingale-hapi-fhir
+    profiles: ["emr"]
+    environment:
+      hapi.fhir.fhir_version: R4
+      hapi.fhir.server_address: http://localhost:${HAPI_PORT:-8090}/fhir
+    ports:
+      - "${HAPI_PORT:-8090}:8080"
+    volumes:
+      - hapi-data:/app/target # 내장 H2 DB
+    labels:
+      org.springframework.boot.ignore: "true"
+
+volumes:
+  postgres-data:
+  rustfs-data:
+  rustfs-logs:
+  hapi-data:
