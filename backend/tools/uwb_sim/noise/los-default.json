@@ -1,0 +1,8 @@
+{
+  "config_version": "los-noise-01",
+  "unit": "m",
+  "boards": {
+    "c33_shield": {"bias_m": 0.0, "sigma_m": 0.05, "fail_rate": 0.01},
+    "stella": {"bias_m": 0.0, "sigma_m": 0.05, "fail_rate": 0.01}
+  }
+}
