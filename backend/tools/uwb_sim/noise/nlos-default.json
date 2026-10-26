@@ -1,0 +1,8 @@
+{
+  "config_version": "nlos-noise-01",
+  "unit": "m",
+  "obstacles": {
+    "drywall": {"excess_mean_m": 0.3, "fail_rate": 0.05},
+    "body": {"excess_mean_m": 0.5, "fail_rate": 0.10}
+  }
+}

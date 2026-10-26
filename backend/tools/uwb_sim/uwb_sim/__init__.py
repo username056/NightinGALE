@@ -11,4 +11,16 @@ from .model import (
     true_distance,
     zone_at,
 )
-from .noise import LosNoise, LosParams, NoiseConfigError, load_los_noise, measure_los
+from .geometry import walls_between
+from .noise import (
+    LosNoise,
+    LosParams,
+    NlosNoise,
+    NlosParams,
+    NoiseConfigError,
+    check_wall_kinds,
+    load_los_noise,
+    load_nlos_noise,
+    measure,
+    measure_los,
+)
