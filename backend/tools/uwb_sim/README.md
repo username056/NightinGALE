@@ -1,6 +1,6 @@
 # uwb_sim
 
-하드웨어 없이 UWB 거리 데이터를 만들어 위치 계산(개발 계획서 U8)을 검증하기 위한 시뮬레이터. 지금은 공간·앵커·대상·측정 지점 모델과 참값 거리 계산(S15P31C101-112), 장애물 없는 환경의 거리 오차 모델(S15P31C101-113), 벽·몸에 가린 환경의 거리 과대 측정 모델(S15P31C101-115)까지 있다.
+하드웨어 없이 UWB 거리 데이터를 만들어 위치 계산(개발 계획서 U8)을 검증하기 위한 시뮬레이터. 지금은 공간·앵커·대상·측정 지점 모델과 참값 거리 계산(S15P31C101-112), 장애물 없는 환경의 거리 오차 모델(S15P31C101-113), 벽·몸에 가린 환경의 거리 과대 측정 모델(S15P31C101-115), 환자 이동 경로 생성(S15P31C101-116)까지 있다.
 
 Python 3.11 이상, 표준 라이브러리만 사용한다.
 
@@ -111,3 +111,60 @@ measured = measure(d, noise.boards[a.board], obstacles, nlos, rng)
 한계: 초과 거리를 측정마다 새로 뽑는다. 실제로는 같은 자리에 서 있으면 반사 경로가 같아 비슷한 크기로 계속 밀리므로, 중앙값 필터 같은 처리가 실제보다 좋아 보일 수 있다. 실측에서 확인되면 위치별로 이어지는 초과 거리로 바꾼다.
 
 sim-layout-01에서 어느 지점·앵커 쌍이 벽에 가리는지는 [docs/sim-layout-01-los.md](docs/sim-layout-01-los.md)에 도면과 함께 정리했다. 입원실 지점 12쌍 중 11쌍이 가리고, 복도·출입문 지점은 모두 가리지 않는다.
+
+## 환자 이동 경로(simwalk)
+
+경유점·속도·대기 시간으로 경로를 정의하면, 대상의 측정 주기(`interval_ms`, 200 ms)마다 정답 위치를 만든다. 경유점 사이는 일정 속도의 직선으로 걷고, 무작위 요소는 없다(같은 파일이면 항상 같은 결과). 오차는 위의 LOS·NLOS 모델이 입힌다.
+
+```json
+{
+  "path_id": "room-to-exit",
+  "layout": "sim-layout-01",
+  "target_id": "patient-tag-01",
+  "speed_mps": 0.6,
+  "waypoints": [
+    {"point": "P02", "dwell_s": 10},
+    {"point": "P04"},
+    {"x": 8.0, "y": 1.2},
+    {"point": "P10", "dwell_s": 5}
+  ]
+}
+```
+
+| 필드 | 설명 |
+|---|---|
+| `layout` | 레이아웃의 `config_version`. 다르면 오류 |
+| `target_id` | 레이아웃의 대상. 측정 주기를 여기서 가져온다 |
+| `speed_mps` | 기본 보행 속도. 경유점에 `speed_mps`를 적으면 그 경유점까지 오는 구간만 바꾼다 |
+| `waypoints[].point` 또는 `x`·`y` | 측정 지점 ID(좌표가 레이아웃과 자동으로 맞음) 또는 좌표. 둘 중 하나만 |
+| `waypoints[].dwell_s` | 도착한 뒤 머무는 시간(기본 0) |
+
+검증 규칙: `layout`·`target_id` 일치, 경유점 2개 이상, 경유점이 어느 구역 안, 속도 > 0, 대기 ≥ 0, **구간이 벽을 지나지 않음**(`walls_between()`, 문 틈으로 지나야 함).
+
+```python
+from uwb_sim import load_path, obstacles_at, poses
+
+walk = load_path("paths/room-to-exit.json", layout)
+for pose in poses(layout, walk):                       # t_ms, x, y, heading_deg, zone_id, moving
+    for a in layout.anchors:
+        obstacles = obstacles_at(layout, pose, a)       # 벽 종류 + 몸에 가렸으면 "body"
+        d = true_distance(a, pose.x, pose.y, layout.target(walk.target_id).z)
+        measured = measure(d, noise.boards[a.board], obstacles, nlos, rng)
+```
+
+- 방향 `heading_deg`: 동쪽 0°, 북쪽 90°. 대기 중에는 직전 이동 방향을 유지하고, 첫 대기 동안은 첫 이동 구간의 방향이다.
+- 몸 가림: 태그를 몸 앞쪽에 찬다고 보고, 진행 방향에서 `front_half_angle_deg`(기본 90°)보다 더 벗어난 앵커, 즉 등 뒤의 앵커는 몸에 가린 것으로 본다. 정확히 90°는 가리지 않는다.
+- 같은 순간에 세 앵커가 모두 잰다고 본다. 앵커 간 측정 시각 차이(계획서 7.2)는 넣지 않았다.
+
+| 예시 경로 | 내용 | 길이 |
+|---|---|---|
+| `paths/room-to-exit.json` | 침대(P02) 10초 대기 → 문(P04) → 복도 → 출입문(P10) 5초 대기. 이탈 판정, 입원실 NLOS → 복도 LOS 전환 시험 | 34.7초, 174개 |
+| `paths/point-tour.json` | P01~P10을 차례로 들러 각 10초 대기. 지점별 정지 정확도(U12와 같은 10지점) 시험 | 133.4초, 668개 |
+
+| 가정값 | 값 | 확정 방법 |
+|---|---|---|
+| 보행 속도 | 0.6 m/s | 요양병원 입원 노인을 일반 성인(약 1.2 m/s)보다 느리게 잡음. 관찰·문헌으로 조정 |
+| 태그 착용 위치 | 몸 앞쪽 | 착용 방식 결정 후. 손목이면 가림 양상이 달라짐 |
+| 몸 가림 기준 각도 | 90° | 계획서 10.1 「몸 가림·방향 영향」 실측으로 조정 |
+
+이 모델에 없는 것: 걸음 흔들림, 곡선 경로, 누운 자세(침대에서도 서 있는 것처럼 계산), 측정값 생성과 파일 출력(S15P31C101-117).

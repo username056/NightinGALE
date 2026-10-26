@@ -1,0 +1,13 @@
+{
+  "path_id": "room-to-exit",
+  "layout": "sim-layout-01",
+  "target_id": "patient-tag-01",
+  "speed_mps": 0.6,
+  "waypoints": [
+    {"point": "P02", "dwell_s": 10},
+    {"point": "P04"},
+    {"point": "P06"},
+    {"x": 8.0, "y": 1.2},
+    {"point": "P10", "dwell_s": 5}
+  ]
+}

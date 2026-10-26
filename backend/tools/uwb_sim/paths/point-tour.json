@@ -1,0 +1,18 @@
+{
+  "path_id": "point-tour",
+  "layout": "sim-layout-01",
+  "target_id": "patient-tag-01",
+  "speed_mps": 0.6,
+  "waypoints": [
+    {"point": "P01", "dwell_s": 10},
+    {"point": "P02", "dwell_s": 10},
+    {"point": "P03", "dwell_s": 10},
+    {"point": "P04", "dwell_s": 10},
+    {"point": "P05", "dwell_s": 10},
+    {"point": "P06", "dwell_s": 10},
+    {"point": "P07", "dwell_s": 10},
+    {"point": "P08", "dwell_s": 10},
+    {"point": "P09", "dwell_s": 10},
+    {"point": "P10", "dwell_s": 10}
+  ]
+}

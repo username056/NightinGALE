@@ -24,3 +24,4 @@ from .noise import (
     measure,
     measure_los,
 )
+from .path import PathError, Pose, WalkPath, Waypoint, load_path, obstacles_at, poses
