@@ -1,3 +1,7 @@
 # data
 
 측정 데이터. 10MB 이하 샘플만 올리고, 원시 로그는 공유 스토리지에 둡니다.
+
+| 폴더 | 내용 |
+|---|---|
+| sim/ | UWB 시뮬레이터 예시 출력 (backend/tools/uwb_sim/README.md) |
