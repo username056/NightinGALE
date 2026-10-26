@@ -90,10 +90,10 @@ git push -u origin feature/S15P31C101-12-embedded-uwb-ranging
 예시:
 
 ```
-feat(embedded): add two-way ranging with stella tag [S15P31C101-12]
-feat(android): respond to uwb session in background [S15P31C101-23]
-fix(embedded): retry lora relay on crc error [S15P31C101-27]
-docs(docs): define ble packet fields [S15P31C101-8]
+feat(embedded): Stella 태그 양방향 거리 측정 추가 [S15P31C101-12]
+feat(android): 백그라운드에서 UWB 세션 응답 [S15P31C101-23]
+fix(embedded): CRC 오류 시 LoRa 중계 재시도 [S15P31C101-27]
+docs(docs): BLE 패킷 필드 정의 [S15P31C101-8]
 ```
 
 API 키, GMS 키, 서버 비밀번호는 commit하지 않습니다.
