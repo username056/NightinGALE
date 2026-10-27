@@ -1,0 +1,10 @@
+[project]
+name = "fall"
+version = "0.1.0"
+description = "낙상 의심 모델: 데이터 전처리와 학습"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "pyarrow>=15",
+]
