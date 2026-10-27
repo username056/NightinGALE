@@ -18,6 +18,10 @@ node_modules/
 # Embedded
 .pio/
 
+# AI 학습 데이터. 원본은 커밋하지 않고 각 폴더 README 의 출처에서 받는다
+ai/Fall/data/*/*
+!ai/Fall/data/*/README.md
+
 # 비밀값 (CONTRIBUTING.md 5절)
 .env
 .env.*
