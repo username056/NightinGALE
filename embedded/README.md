@@ -1,3 +1,123 @@
 # embedded
 
 아두이노 코드 (UWB, mmWave, LoRa, BLE 센서)
+
+## UWB 개발 환경
+
+Portenta C33 + UWB Shield(앵커 A·B)와 Arduino Stella(앵커 C, 환자 태그)의 펌웨어를 빌드하기 위한 환경이다(S15P31C101-305, [UWB 계획서](../docs/계획서/개발_계획서_UWB_위치추적.md) U1). 보드별 사양과 역할은 [부품 소개](../docs/부품/부품_소개.md)를 따른다.
+
+설치 방법의 기준은 데이터시트가 아니라 Arduino 공식 **사용자 매뉴얼**이다. 데이터시트에는 라이브러리 이름이나 설치 방법이 없다.
+
+- [Portenta UWB Shield User Manual](https://docs.arduino.cc/tutorials/portenta-uwb-shield/user-manual/) 「Board Libraries > Installing the Libraries」
+- [Stella User Manual](https://docs.arduino.cc/tutorials/stella/user-manual/)
+- [Portenta C33 User Manual](https://docs.arduino.cc/tutorials/portenta-c33/user-manual/)
+
+### 확인한 버전
+
+Windows 11에서 2026-10-27에 설치하고 예제 컴파일까지 확인했다. Ubuntu는 확인하지 않았다.
+
+| 항목 | 버전 | 설치 방법 | 비고 |
+|---|---|---|---|
+| Arduino IDE | 2.3.10 | [arduino.cc/en/software](https://www.arduino.cc/en/software) | Stella 매뉴얼 기준 2.0 이상 |
+| Arduino Renesas Portenta Boards | 1.6.0 | Boards Manager | `arduino:renesas_portenta`. Portenta C33 |
+| Arduino Mbed OS Stella Boards | 4.6.0 | Boards Manager | `arduino:mbed_stella`. Arduino Stella |
+| PortentaUWBShield | 1.0.2 | GitHub ZIP | [Truesense-it/PortentaUWBShield](https://github.com/Truesense-it/PortentaUWBShield) `087c689`. **수정 필요**(아래 「패키징 문제 우회」) |
+| StellaUWB | 1.0.3 | GitHub ZIP | [Truesense-it/StellaUWB](https://github.com/Truesense-it/StellaUWB) `9e5792a` |
+| ArduinoBLE | 2.1.0 | GitHub ZIP 또는 Library Manager | [arduino-libraries/ArduinoBLE](https://github.com/arduino-libraries/ArduinoBLE) `281377b`(태그 2.1.0) |
+
+Truesense 두 라이브러리는 GitHub 릴리스·태그가 없어 ZIP을 받으면 그 시점의 기본 브랜치가 들어온다. 위 커밋과 다르게 받았으면 `library.properties`의 `version`과 커밋을 이 표에 갱신한다.
+
+### 설치 순서
+
+#### 1. Arduino IDE
+
+[arduino.cc/en/software](https://www.arduino.cc/en/software)에서 「Windows Win 10 or newer (64-bit)」를 받아 설치한다. 「현재 사용자만」으로 설치하면 관리자 권한이 없어도 된다. 처음 실행하면 AVR 코어와 기본 라이브러리가 자동으로 설치되는데, 이 프로젝트에서는 쓰지 않는다.
+
+#### 2. 보드 코어
+
+Tools > Board > Boards Manager에서 설치한다.
+
+| 검색어 | 설치할 코어 |
+|---|---|
+| `portenta` | Arduino Renesas Portenta Boards |
+| `stella` | Arduino Mbed OS Stella Boards |
+
+설치 중 Windows 장치 소프트웨어 설치 창이 뜨면 모두 허용한다. C33 업로드 드라이버(`renesas.inf`)와 시리얼 드라이버가 이때 설치된다. 설치 여부는 PowerShell에서 확인할 수 있다.
+
+```powershell
+pnputil /enum-drivers | Select-String renesas.inf
+```
+
+#### 3. 라이브러리
+
+PortentaUWBShield·StellaUWB는 **Library Manager에 없다.** 매뉴얼대로 GitHub ZIP으로 설치한다.
+
+| 라이브러리 | 저장소 |
+|---|---|
+| PortentaUWBShield | https://github.com/Truesense-it/PortentaUWBShield |
+| StellaUWB | https://github.com/Truesense-it/StellaUWB |
+| ArduinoBLE | https://github.com/arduino-libraries/ArduinoBLE |
+
+1. 각 저장소에서 Code > Download ZIP
+2. Sketch > Include Library > Add .ZIP Library... 로 ZIP 선택
+3. ArduinoBLE도 같은 방법으로 설치하거나, Library Manager에서 `ArduinoBLE`(by Arduino)를 설치한다. Library Manager에서 찾을 때는 Type을 All로 둔다
+
+설치 위치는 `Documents\Arduino\libraries\`이다. ZIP 설치는 의존 라이브러리를 자동으로 깔지 않으므로 ArduinoBLE을 빠뜨리지 않는다.
+
+#### 4. 패키징 문제 우회 (PortentaUWBShield 1.0.2)
+
+그대로 두면 C33 예제가 링크 단계에서 실패한다.
+
+```
+Precompiled library in ".../PortentaUWBShield/src/cortex-m33/-mfpu=fpv5-sp-d16--mfloat-abi=hard" not found
+Precompiled library in ".../PortentaUWBShield/src/cortex-m33" not found
+undefined reference to `UWBHAL...'
+```
+
+원인: 코어 1.6.0은 미리 컴파일된 라이브러리를 `src/cortex-m33/-mfpu=fpv5-sp-d16--mfloat-abi=hard/` 또는 `src/cortex-m33/`에서 찾는데, 라이브러리는 `src/cortex-m33/fpv5-sp-d16-hard/`에만 `.a`를 넣어 두었다. StellaUWB는 `src/cortex-m4/`에도 `.a`가 있어 문제가 없다.
+
+해결: `.a`를 한 단계 위로 복사한다(원본은 그대로 둔다). [이슈 #13](https://github.com/Truesense-it/PortentaUWBShield/issues/13)의 방법이고, 같은 수정이 [PR #14](https://github.com/Truesense-it/PortentaUWBShield/pull/14)로 올라와 있지만 아직 병합되지 않았다.
+
+```powershell
+$lib = "$env:USERPROFILE\Documents\Arduino\libraries\PortentaUWBShield\src\cortex-m33"
+Copy-Item "$lib\fpv5-sp-d16-hard\libUWBShieldApi.a" $lib
+```
+
+라이브러리를 다시 설치하면 이 복사도 다시 해야 한다. PR #14가 병합된 버전을 받았으면 필요 없다.
+
+#### 5. 컴파일 확인
+
+보드를 잘못 고르면 컴파일되지 않는다.
+
+| 대상 | Tools > Board | FQBN |
+|---|---|---|
+| C33 + Shield | Arduino Renesas Portenta Boards > Portenta C33 | `arduino:renesas_portenta:portenta_c33` |
+| Stella | Arduino Mbed OS Stella Boards > Arduino Stella | `arduino:mbed_stella:stella` |
+
+File > Examples > PortentaUWBShield / StellaUWB의 예제를 Verify한다. IDE에 들어 있는 `arduino-cli`로도 같은 확인을 할 수 있다(PowerShell).
+
+```powershell
+$cli = "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe"
+$cfg = "$env:USERPROFILE\.arduinoIDE\arduino-cli.yaml"
+$libs = "$env:USERPROFILE\Documents\Arduino\libraries"
+& $cli --config-file $cfg compile -b arduino:renesas_portenta:portenta_c33 "$libs\PortentaUWBShield\examples\UWB_RangingControlee"
+& $cli --config-file $cfg compile -b arduino:mbed_stella:stella "$libs\StellaUWB\examples\UWB_Tracker"
+```
+
+2026-10-27 결과(컴파일만 확인, 업로드 전):
+
+| 보드 | 예제 | 플래시 사용 |
+|---|---|---|
+| C33 | `UWB_RangingControlee`, `UWB_RangingController`, `UWB_OneToMany` | 20% |
+| C33 | `NearbyDemo` | 21% |
+| Stella | `UWB_Tracker`, `UWB_RangingControlee`, `UWB_MulticastResponder`, `UWB_OneToMany` | 54% |
+| Stella | `NearbyDemo` | 55% |
+
+### 주의
+
+- **두 UWB 라이브러리 모두 ArduinoBLE이 있어야 컴파일된다.** BLE를 쓰지 않는 예제도 `UWBSessionManager.hpp`가 `ArduinoBLE.h`를 include한다. PortentaUWBShield의 `library.properties`에는 이 의존성이 적혀 있지 않다.
+- **C33용과 Stella용 스케치를 따로 둔다.** 두 라이브러리가 같은 include guard(`ARDUWB_H`)를 쓴다(계획서 C8).
+- **C33에서 UWB와 Wi-Fi 동시 사용이 안 될 수 있다.** Truesense가 SPI 버스 공유 때문이라고 답변했다([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12)). U2 직후 실물로 확인한다(계획서 C15).
+- **업로드 후 `UWBD IO GPIO Pin not supported 6` 로그와 세션 시작 실패가 보고되어 있다**([이슈 #5](https://github.com/Truesense-it/PortentaUWBShield/issues/5)). 우리 보드에서는 아직 확인하지 않았다.
+- **공식 1:1 예제의 역할은 계획서 U2와 반대다.** 매뉴얼은 Stella가 Controller(`UWBTracker`), Shield가 Controlee(`UWBRangingControlee`)다. 세션 ID `0x11223344`, 주소 Stella `0x2222` ↔ Shield `0x1111`.
+- **거리 단위**: 매뉴얼은 시리얼 모니터 거리를 mm로 설명한다. 계획서 4.4는 cm로 추정했으므로 C1에서 실측으로 정한다.

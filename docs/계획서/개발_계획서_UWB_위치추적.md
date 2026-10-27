@@ -82,7 +82,7 @@ UWB 측거에서 얻은 거리와 품질 정보를 병동 도면 좌표로 변�
 | 동시 세션 간 간섭 회피 | preamble code 9·10·11·12로 세션 구분(MultiSession 예제가 이 방식) | **가능**, 단 4세션이 상한 |
 | 측정값 읽기 | `UWBRangingData` → `twr_mesr.distance/status/nlos/rssi/aoa` 공개 구조체 | **가능** |
 | 3점 삼변측량 | 수학적으로 확정. 인기척 개발 계획서 9.6.4 가우스–뉴턴 코드 재사용 | **가능** |
-| 앵커 A·B → 서버 | C33 내장 Wi-Fi(Arduino 공식 지원) HTTP POST | **가능** |
+| 앵커 A·B → 서버 | C33 내장 Wi-Fi(Arduino 공식 지원) HTTP POST. 단 UWB와 동시 사용 불가 보고 있음 | **확인 필요(C15)**. 안 되면 앵커 C와 같은 시리얼 브리지 |
 | 앵커 C(Stella) → 서버 | Wi-Fi 없음 → USB 시리얼 → 브리지(인기척 9.3·9.5 재사용) | **가능** |
 | 폰 ↔ 앵커 1:1 측정 | Truesense Android 데모 + 보드 `NearbyDemo`가 공개 소스로 존재. Jetpack `androidx.core.uwb` | **가능** (대여 폰 실물 확인) |
 | 폰이 앵커 3개와 동시 측정 | Android 문서: controlee는 controller 1개에만 붙음 → 세션 3개 동시 유지 필요 | **확인 필요(C10)**. 대안 3개(8.2) |
@@ -366,6 +366,7 @@ UWB는 3차원 직선거리를 측정한다. 초기 평면 시험은 대상 높�
 | C12 | 폰 `UwbComplexChannel(9,12)` 지정 허용 | U9 | 앵커 preamble 재배치 |
 | C13 | Jetpack 최신 버전 API 변동 | 빌드 | 데모 버전 고정 |
 | C14 | Shield·Stella 혼용 앵커의 정확도·성공률·갱신 속도 차이 | 10.1 비교 실험 후 U5·U12 통합 검증 | 보정·배치·주기 조정 후 재측정, 앵커 구성 재검토 |
+| C15 | C33에서 UWB 측거 중 Wi-Fi 송신 유지. Truesense가 SPI 버스 공유로 동시 사용 불가라고 답변([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12)) | U2 직후, Shield 200 ms 측거와 Wi-Fi 송신을 동시에 돌려 송신 성공률·측거 유지 확인 | 앵커 A·B도 USB 시리얼 → 브리지(앵커 C 경로). 이후 C33 UART → XIAO ESP32S3 Wi-Fi 검토 |
 
 ---
 
