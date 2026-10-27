@@ -1,6 +1,6 @@
 # uwb_sim
 
-하드웨어 없이 UWB 거리 데이터를 만들어 위치 계산(개발 계획서 U8)을 검증하기 위한 시뮬레이터. 지금은 공간·앵커·대상·측정 지점 모델과 참값 거리 계산(S15P31C101-112), 장애물 없는 환경의 거리 오차 모델(S15P31C101-113), 벽·몸에 가린 환경의 거리 과대 측정 모델(S15P31C101-115), 환자 이동 경로 생성(S15P31C101-116), CSV 출력과 시각화(S15P31C101-117)까지 있다.
+하드웨어 없이 UWB 거리 데이터를 만들어 위치 계산(개발 계획서 U8)을 검증하기 위한 시뮬레이터. 지금은 공간·앵커·대상·측정 지점 모델과 참값 거리 계산(S15P31C101-112), 장애물 없는 환경의 거리 오차 모델(S15P31C101-113), 벽·몸에 가린 환경의 거리 과대 측정 모델(S15P31C101-115), 환자 이동 경로 생성(S15P31C101-116), CSV 출력과 시각화(S15P31C101-117), 앵커별 측정 시각 어긋남·유실·단절(S15P31C101-308)까지 있다.
 
 ```
 python -m uwb_sim.simulate --path paths/room-to-exit.json --seed 1 --out ../../../data/sim/room-to-exit-seed1
@@ -160,7 +160,7 @@ for pose in poses(layout, walk):                       # t_ms, x, y, heading_deg
 
 - 방향 `heading_deg`: 동쪽 0°, 북쪽 90°. 대기 중에는 직전 이동 방향을 유지하고, 첫 대기 동안은 첫 이동 구간의 방향이다.
 - 몸 가림: 태그를 몸 앞쪽에 찬다고 보고, 진행 방향에서 `front_half_angle_deg`(기본 90°)보다 더 벗어난 앵커, 즉 등 뒤의 앵커는 몸에 가린 것으로 본다. 정확히 90°는 가리지 않는다.
-- 같은 순간에 세 앵커가 모두 잰다고 본다. 앵커 간 측정 시각 차이(계획서 7.2)는 넣지 않았다.
+- 앵커마다 다른 순간에 재는 것은 아래 「측정 시각·유실·단절」에서 `pose_at()`으로 다룬다.
 
 | 예시 경로 | 내용 | 길이 |
 |---|---|---|
@@ -177,7 +177,7 @@ for pose in poses(layout, walk):                       # t_ms, x, y, heading_deg
 
 ## CSV 출력과 시각화
 
-`python -m uwb_sim.simulate`는 경로의 각 순간 × 앵커마다 장애물을 판정하고(`obstacles_at()`) 측정값을 만들어(`measure()`) 출력 폴더에 네 파일을 쓴다.
+`python -m uwb_sim.simulate`는 앵커마다 자기 측정 일정에 따라, 그 순간의 정답 위치(`pose_at()`)에서 장애물을 판정하고(`obstacles_at()`) 측정값을 만들어(`measure()`) 출력 폴더에 네 파일을 쓴다.
 
 | 옵션 | 기본값 | 설명 |
 |---|---|---|
@@ -185,14 +185,16 @@ for pose in poses(layout, walk):                       # t_ms, x, y, heading_deg
 | `--out` | (필수) | 출력 폴더 |
 | `--seed` | 1 | 난수 seed. 같으면 네 파일이 바이트 단위까지 같다 |
 | `--layout`, `--los`, `--nlos` | `layouts/sim-layout-01.json`, `noise/los-default.json`, `noise/nlos-default.json` | 설정 파일 |
+| `--timing` | `timing/default.json` | 앵커별 측정 시각·시계·지연·유실. `timing/ideal.json`이면 모든 앵커가 같은 순간에 재고 지연·유실이 없다 |
+| `--outage` | 없음 | 앵커 단절 구간 `앵커:시작ms-끝ms`(예: `A:10000-20000`). 여러 번 줄 수 있다 |
 | `--front-half-angle` | 90 | 몸 가림 기준 각도 |
 
 | 파일 | 내용 |
 |---|---|
-| `ranges.csv` | 앵커가 서버로 보낼 법한 측정값. **위치 계산 코드는 이 파일만 읽는다** |
-| `truth.csv` | 같은 행 순서의 정답. 채점할 때만 `anchor_id` + `sequence`로 붙인다 |
-| `meta.json` | 설정 버전, seed, 몸 가림 각도, 앵커별 실패율·가림 비율·평균 오차. 생성 시각은 넣지 않는다 |
-| `plot.svg` | 위: 도면과 정답 이동 경로. 아래: 앵커마다 정답 거리(선)와 측정값(점, 가림은 주황, 실패는 ×) |
+| `ranges.csv` | 앵커가 서버로 보낸 측정값, **서버 도착(`received_at_ms`) 순서**. 유실·단절된 측정은 없다. 위치 계산 코드는 이 파일만 읽는다 |
+| `truth.csv` | 모든 측정 시도의 정답, 측정 순서. 유실 행이 있으므로 `ranges.csv`와 행 순서가 같지 않다. 채점할 때만 `anchor_id` + `sequence`로 붙인다 |
+| `meta.json` | 설정 버전(레이아웃·LOS·NLOS·타이밍), seed, 단절 구간, 앵커별 시도·전달·유실·단절 수, 실패율·가림 비율·평균 오차. 생성 시각은 넣지 않는다 |
+| `plot.svg` | 위: 도면과 정답 이동 경로. 아래: 앵커마다 정답 거리(선)와 측정값(점, 가림은 주황, 실패는 ×), 유실(아래 눈금), 단절 구간(회색) |
 
 `ranges.csv` 컬럼은 계획서 6.1 「측정 입력」 제안 계약의 필드 이름을 따른다.
 
@@ -200,18 +202,19 @@ for pose in poses(layout, walk):                       # t_ms, x, y, heading_deg
 |---|---|---|
 | `schema_version` | 1 | |
 | `producer_id` | anchor-A | |
-| `boot_id` | sim-room-to-exit-seed1 | 경로·seed마다 다름 |
+| `boot_id` | sim-room-to-exit-seed1-A | 앵커마다 다름. 중복 판별 키는 생산자·부팅·세션·순번(계획서 6.1) |
 | `session_id` | 000A0001 | 레이아웃의 앵커 세션 |
-| `sequence` | 0, 1, 2… | 앵커별 순번. 실패도 번호를 쓴다(보드의 `seqCtr`처럼) |
+| `sequence` | 0, 1, 2… | 앵커별 순번. 명시적 실패·유실·단절도 번호를 쓰므로, 유실·단절은 **순번 구멍**으로 보인다(보드의 `seqCtr`처럼) |
 | `target_id`, `target_kind` | patient-tag-01, patient_tag | |
 | `anchor_id` | A | |
-| `measured_monotonic_ms` | 5000 | 경로 시작부터의 시각. 세 앵커가 같은 순간에 잰다고 본다 |
-| `distance_m` | 3.32 | 실패면 빈칸 |
-| `status` | ok / fail | 실패 행도 남긴다(계획서 4.6) |
+| `measured_monotonic_ms` | 88123 | **앵커 자기 시계.** 켜진 뒤 흐른 시간이라 앵커끼리 비교할 수 없다(계획서 7.2) |
+| `received_at_ms` | 44 | 서버 시계(시뮬레이션 시작 = 0)로 본 도착 시각. 측정 시각 + 전달 지연 |
+| `distance_m` | 3.32 | 명시적 실패면 빈칸 |
+| `status` | ok / fail | 명시적 실패 행도 남긴다(계획서 4.6) |
 | `raw_distance_cm` | 332 | 보드 원시값 흉내. 실패는 65535(0xFFFF, 계획서 4.4) |
 | `config_version` | sim-layout-01 | |
 
-`truth.csv` 컬럼: `anchor_id`, `sequence`, `t_ms`, `x_m`, `y_m`, `zone_id`, `heading_deg`, `moving`(0/1), `true_distance_m`, `obstacles`(예: `drywall;body`, 없으면 빈칸).
+`truth.csv` 컬럼: `anchor_id`, `sequence`, `t_ms`(공통 시각으로 본 실제 측정 순간), `x_m`, `y_m`, `zone_id`, `heading_deg`, `moving`(0/1), `true_distance_m`, `obstacles`(예: `drywall;body`, 없으면 빈칸), `delivery`(`delivered` / `dropped` / `outage`).
 
 가시선 도면(`docs/sim-layout-01-los.svg`)도 코드로 다시 그릴 수 있다.
 
@@ -219,11 +222,36 @@ for pose in poses(layout, walk):                       # t_ms, x, y, heading_deg
 python -m uwb_sim.plot layouts/sim-layout-01.json docs/sim-layout-01-los.svg
 ```
 
-예시 출력은 `data/sim/`에 있다(seed 1).
+## 측정 시각·유실·단절
 
-| 폴더 | 길이 | 앵커별 실패율 (A / B / C) | 가림 비율 (A / B / C) |
-|---|---|---|---|
-| `room-to-exit-seed1` | 34.7초, 522행 | 8.6% / 1.7% / 10.3% | 100% / 43.1% / 79.9% |
-| `point-tour-seed1` | 133.4초, 2004행 | 11.5% / 4.3% / 10.5% | 98.4% / 49.7% / 79.0% |
+실제 앵커는 세션이 따로 돌아 재는 순간이 어긋나고, 보드마다 켜진 시각과 시계 속도가 다르며, 서버 도착도 늦고 들쭉날쭉하다. 실패 콜백 없이 사라지는 측정과, 앵커가 한동안 끊기는 경우도 있다. 위치 계산 쪽의 시각 정렬(계획서 7.2), 순번으로 유실 감지(4.3), 측정 중단 감지(12절)를 시험하기 위한 모델이다.
+
+파라미터 파일(`timing/*.json`)은 앵커마다 값을 둔다.
+
+| 파라미터 | 뜻 | 기본값(`timing/default.json`, 가정) |
+|---|---|---|
+| `phase_ms` | 측정 주기(200 ms) 안에서 그 앵커가 재는 시점. 앵커마다 다른 순간의 위치를 잰다 | A 0, B 67, C 133 |
+| `boot_offset_ms` | 경로 시작 때 앵커가 켜진 뒤 흐른 시간 | A 88123, B 152040, C 5310 |
+| `drift_ppm` | 앵커 시계 속도 오차. `measured_monotonic_ms` = `boot_offset_ms` + t × (1 + ppm × 10⁻⁶) | A +20, B −15, C +35 |
+| `latency_mean_ms`, `latency_jitter_ms` | 서버 도착까지 지연(가우시안, 0 미만은 0). 도착 순서가 바뀔 수 있다 | A·B(Wi-Fi) 30 ± 20, C(USB 브리지) 15 ± 5 |
+| `drop_rate` | 콜백 없이 사라지는 측정 비율 | 0.005 |
+
+- 유실(`dropped`)·단절(`outage`)된 측정은 `ranges.csv`에 없고 `truth.csv`에만 `delivery`로 남는다. 순번은 계속 증가한다.
+- 단절은 전원은 그대로이고 서버 전달·세션이 끊긴 경우다. 재부팅(`boot_id`가 바뀌고 순번이 0부터 다시 시작)은 아직 없다.
+- 오차와 타이밍은 난수를 따로 쓴다. 측정 순서가 같으면 유실률·지연을 바꿔도 각 측정의 거리 오차는 같다.
+- `timing/ideal.json`(모두 0)이면 S15P31C101-117과 같은 측정값이 나온다(`tests/test_timing.py`에서 확인).
+- 검증 규칙: 레이아웃의 모든 앵커가 있고 모르는 앵커가 없음, 0 ≤ `phase_ms` < 측정 주기, `boot_offset_ms` ≥ 0, 지연 ≥ 0, 0 ≤ `drop_rate` < 1, 단절은 있는 앵커이고 0 ≤ 시작 < 끝.
+
+모두 근거 없는 가정값이다. 실제 값은 U5·C6(앵커 3개 동시 측거, 갱신 주기·드롭률)과 U6(서버 전달) 실측으로 바꾼다.
+
+## 예시 출력
+
+`data/sim/`에 있다(seed 1, `timing/default.json`).
+
+| 폴더 | 길이 | 시도 / 전달 | 유실 (A / B / C) | 명시적 실패율 (A / B / C) | 가림 비율 (A / B / C) |
+|---|---|---|---|---|---|
+| `room-to-exit-seed1` | 34.7초 | 521 / 517 | 2 / 1 / 1 | 9.9% / 1.7% / 7.0% | 100% / 43.1% / 80.3% |
+| `room-to-exit-seed1-outage-A` | 34.7초, A 10~20초 단절 | 521 / 467 | 2 / 1 / 1 (A 단절 50) | 12.3% / 1.7% / 7.0% | 100% / 43.1% / 80.3% |
+| `point-tour-seed1` | 133.4초 | 2002 / 1990 | 4 / 5 / 3 | 11.5% / 3.8% / 11.1% | 98.4% / 49.6% / 78.9% |
 
 앵커 A는 거의 항상 가린다. 입원실에서는 벽, 복도에서 출입문 쪽으로 걸을 때는 등 뒤에 있어 몸에 가리기 때문이다. 수치는 모두 가정값 위의 결과다.

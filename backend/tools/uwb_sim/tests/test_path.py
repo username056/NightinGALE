@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 
 from uwb_sim.model import load_layout
-from uwb_sim.path import PathError, Pose, load_path, obstacles_at, parse_path, poses, validate
+from uwb_sim.path import PathError, Pose, load_path, obstacles_at, parse_path, pose_at, poses, validate
 
 ROOT = Path(__file__).resolve().parents[1]
 LAYOUT_PATH = ROOT / "layouts" / "sim-layout-01.json"
@@ -57,6 +57,11 @@ class PosesTest(PathTestCase):
         p = self.ps[3400]  # 대기 1초 뒤 2.4초 이동 = 1.44 m
         self.assertAlmostEqual(p.x, 1.0 + 0.6 * 2.4)
         self.assertTrue(p.moving)
+
+    def test_pose_at_between_samples(self):
+        p = pose_at(self.layout, self.w, 3467)  # 대기 1초 뒤 2.467초 이동
+        self.assertAlmostEqual(p.x, 1.0 + 0.6 * 2.467)
+        self.assertEqual(pose_at(self.layout, self.w, 3400), self.ps[3400])
 
     def test_ends_at_last_waypoint(self):
         p = self.ps[6000]

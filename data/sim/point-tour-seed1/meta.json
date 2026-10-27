@@ -1,37 +1,49 @@
 {
-  "boot_id": "sim-point-tour-seed1",
+  "run_id": "sim-point-tour-seed1",
   "seed": 1,
   "path_id": "point-tour",
   "layout": "sim-layout-01",
   "los_noise": "los-noise-01",
   "nlos_noise": "nlos-noise-01",
+  "timing": "timing-01",
+  "outages": [],
   "target_id": "patient-tag-01",
   "interval_ms": 200,
   "front_half_angle_deg": 90.0,
   "duration_ms": 133410,
   "poses": 668,
-  "rows": 2004,
+  "attempts": 2002,
+  "rows": 1990,
   "anchors": {
     "A": {
       "attempts": 668,
-      "fail_rate": 0.1153,
+      "delivered": 664,
+      "dropped": 4,
+      "outage": 0,
+      "fail_rate": 0.1145,
       "obstructed_rate": 0.9835,
-      "mean_error_los_m": 0.0136,
-      "mean_error_obstructed_m": 0.552
+      "mean_error_los_m": -0.0082,
+      "mean_error_obstructed_m": 0.5543
     },
     "B": {
-      "attempts": 668,
-      "fail_rate": 0.0434,
-      "obstructed_rate": 0.497,
-      "mean_error_los_m": -0.0016,
-      "mean_error_obstructed_m": 0.3304
+      "attempts": 667,
+      "delivered": 662,
+      "dropped": 5,
+      "outage": 0,
+      "fail_rate": 0.0378,
+      "obstructed_rate": 0.4963,
+      "mean_error_los_m": -0.0022,
+      "mean_error_obstructed_m": 0.3498
     },
     "C": {
-      "attempts": 668,
-      "fail_rate": 0.1048,
-      "obstructed_rate": 0.7904,
-      "mean_error_los_m": 0.0104,
-      "mean_error_obstructed_m": 0.6006
+      "attempts": 667,
+      "delivered": 664,
+      "dropped": 3,
+      "outage": 0,
+      "fail_rate": 0.1114,
+      "obstructed_rate": 0.7886,
+      "mean_error_los_m": 0.0065,
+      "mean_error_obstructed_m": 0.6188
     }
   }
 }

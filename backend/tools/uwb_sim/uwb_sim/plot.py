@@ -23,6 +23,8 @@ FAIL_COLOR = "#A32D2D"
 TRUE_COLOR = "#888780"
 PATH_COLOR = "#185FA5"
 ANCHOR_COLOR = "#534AB7"
+DROP_COLOR = "#444441"
+OUTAGE_FILL = "#F1EFE8"
 TEXT_COLOR = "#2C2C2A"
 MUTED_COLOR = "#5F5E5A"
 ZONE_FILLS = ("#E6F1FB", "#FFFFFF", "#FAEEDA", "#EAF3DE")
@@ -80,7 +82,7 @@ def render_run_svg(layout: Layout, result: SimResult) -> str:
     chart_w, chart_h, gap = plan.width, 130, 50
     first_chart = TOP + plan.height + 70
     n = len(layout.anchors)
-    height = int(first_chart + n * (chart_h + gap) + 40)
+    height = int(first_chart + n * (chart_h + gap) + 60)
 
     out = [_svg_open(width, height), *plan.base()]
     path = " ".join(f"{plan.x(p.x):.1f},{plan.y(p.y):.1f}" for p in result.poses)
@@ -89,7 +91,7 @@ def render_run_svg(layout: Layout, result: SimResult) -> str:
     start, end = result.poses[0], result.poses[-1]
     out.append(f'<circle cx="{plan.x(start.x):.1f}" cy="{plan.y(start.y):.1f}" r="6" fill="{PATH_COLOR}"/>')
     out.append(f'<rect x="{plan.x(end.x) - 6:.1f}" y="{plan.y(end.y) - 6:.1f}" width="12" height="12" fill="{PATH_COLOR}"/>')
-    out.append(_text(LEFT, TOP - 14, f"{result.boot_id} · 파란 선 = 정답 이동 경로(● 시작, ■ 끝)", 13, TEXT_COLOR))
+    out.append(_text(LEFT, TOP - 14, f"{result.run_id} · 파란 선 = 정답 이동 경로(● 시작, ■ 끝)", 13, TEXT_COLOR))
 
     duration_s = max(result.meta["duration_ms"] / 1000, 1e-9)
     ok = [float(r["distance_m"]) for r in result.ranges if r["distance_m"] != ""]
@@ -104,26 +106,40 @@ def render_run_svg(layout: Layout, result: SimResult) -> str:
         cy = lambda d: y0 + chart_h * (1 - d / d_top)  # noqa: E731
         out.append(_text(LEFT, y0 - 10, f"앵커 {a.id} ({a.board}) 거리 (m)", 13, TEXT_COLOR, bold=True))
         out.append(f'<rect x="{LEFT}" y="{y0}" width="{chart_w}" height="{chart_h}" fill="none" stroke="#D3D1C7"/>')
+        for o in result.outages:
+            if o.anchor_id == a.id:
+                x0, x1 = cx(o.start_ms), cx(min(o.end_ms, result.meta["duration_ms"]))
+                out.append(f'<rect x="{x0:.1f}" y="{y0}" width="{max(x1 - x0, 0):.1f}" height="{chart_h}" fill="{OUTAGE_FILL}"/>')
         for d in range(0, d_top + 1, d_step):
             out.append(f'<line x1="{LEFT}" y1="{cy(d):.1f}" x2="{LEFT + chart_w}" y2="{cy(d):.1f}" stroke="#F1EFE8"/>')
             out.append(_text(LEFT - 8, cy(d) + 4, str(d), 11, MUTED_COLOR, anchor="end"))
         for s in range(0, int(duration_s) + 1, t_step):
             out.append(_text(cx(s * 1000), y0 + chart_h + 15, f"{s}s", 11, MUTED_COLOR, anchor="middle"))
 
-        rows = [(r, t) for r, t in zip(result.ranges, result.truth) if r["anchor_id"] == a.id]
-        line = " ".join(f"{cx(t['t_ms']):.1f},{cy(float(t['true_distance_m'])):.1f}" for _, t in rows)
+        tries = [t for t in result.truth if t["anchor_id"] == a.id]
+        by_seq = {r["sequence"]: r for r in result.ranges if r["anchor_id"] == a.id}
+        line = " ".join(f"{cx(t['t_ms']):.1f},{cy(float(t['true_distance_m'])):.1f}" for t in tries)
         out.append(f'<polyline points="{line}" fill="none" stroke="{TRUE_COLOR}" stroke-width="1.5"/>')
-        for r, t in rows:
+        for t in tries:
             x = cx(t["t_ms"])
-            if r["status"] == "fail":
+            r = by_seq.get(t["sequence"])
+            if r is None:
+                if t["delivery"] == "dropped":
+                    out.append(f'<line x1="{x:.1f}" y1="{y0 + chart_h - 8}" x2="{x:.1f}" y2="{y0 + chart_h}" stroke="{DROP_COLOR}" stroke-width="1.5"/>')
+            elif r["status"] == "fail":
                 y = cy(float(t["true_distance_m"]))
                 out.append(f'<path d="M{x - 3:.1f} {y - 3:.1f}L{x + 3:.1f} {y + 3:.1f}M{x - 3:.1f} {y + 3:.1f}L{x + 3:.1f} {y - 3:.1f}" stroke="{FAIL_COLOR}" stroke-width="1.2"/>')
             else:
                 color = NLOS_COLOR if t["obstacles"] else LOS_COLOR
                 out.append(f'<circle cx="{x:.1f}" cy="{cy(float(r["distance_m"])):.1f}" r="1.8" fill="{color}"/>')
 
-    ly = height - 22
+    ly = height - 42
     out += [
+        f'<line x1="{LEFT}" y1="{ly + 20}" x2="{LEFT}" y2="{ly + 28}" stroke="{DROP_COLOR}" stroke-width="1.5"/>',
+        _text(LEFT + 8, ly + 28, "콜백 없이 유실(아래 눈금)", 12, TEXT_COLOR),
+        f'<rect x="{LEFT + 200}" y="{ly + 18}" width="20" height="12" fill="{OUTAGE_FILL}"/>',
+        _text(LEFT + 226, ly + 28, "앵커 단절 구간", 12, TEXT_COLOR),
+        _text(LEFT + 340, ly + 28, f"timing: {result.meta['timing']}", 12, MUTED_COLOR),
         f'<line x1="{LEFT}" y1="{ly}" x2="{LEFT + 24}" y2="{ly}" stroke="{TRUE_COLOR}" stroke-width="1.5"/>',
         _text(LEFT + 30, ly + 4, "정답 거리", 12, TEXT_COLOR),
         f'<circle cx="{LEFT + 112}" cy="{ly}" r="3" fill="{LOS_COLOR}"/>',

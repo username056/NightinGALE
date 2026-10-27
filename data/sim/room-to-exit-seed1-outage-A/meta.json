@@ -1,0 +1,51 @@
+{
+  "run_id": "sim-room-to-exit-seed1",
+  "seed": 1,
+  "path_id": "room-to-exit",
+  "layout": "sim-layout-01",
+  "los_noise": "los-noise-01",
+  "nlos_noise": "nlos-noise-01",
+  "timing": "timing-01",
+  "outages": [
+    "A:10000-20000"
+  ],
+  "target_id": "patient-tag-01",
+  "interval_ms": 200,
+  "front_half_angle_deg": 90.0,
+  "duration_ms": 34670,
+  "poses": 174,
+  "attempts": 521,
+  "rows": 467,
+  "anchors": {
+    "A": {
+      "attempts": 174,
+      "delivered": 122,
+      "dropped": 2,
+      "outage": 50,
+      "fail_rate": 0.123,
+      "obstructed_rate": 1.0,
+      "mean_error_los_m": null,
+      "mean_error_obstructed_m": 0.3375
+    },
+    "B": {
+      "attempts": 174,
+      "delivered": 173,
+      "dropped": 1,
+      "outage": 0,
+      "fail_rate": 0.0173,
+      "obstructed_rate": 0.431,
+      "mean_error_los_m": 0.0041,
+      "mean_error_obstructed_m": 0.328
+    },
+    "C": {
+      "attempts": 173,
+      "delivered": 172,
+      "dropped": 1,
+      "outage": 0,
+      "fail_rate": 0.0698,
+      "obstructed_rate": 0.8035,
+      "mean_error_los_m": 0.0022,
+      "mean_error_obstructed_m": 0.4199
+    }
+  }
+}

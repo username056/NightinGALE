@@ -24,4 +24,5 @@ from .noise import (
     measure,
     measure_los,
 )
-from .path import PathError, Pose, WalkPath, Waypoint, load_path, obstacles_at, poses
+from .path import PathError, Pose, WalkPath, Waypoint, load_path, obstacles_at, pose_at, poses
+from .timing import AnchorTiming, Outage, Timing, TimingError, check_timing, ideal_timing, load_timing, parse_outage
