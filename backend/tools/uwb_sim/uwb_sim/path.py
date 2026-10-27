@@ -115,14 +115,21 @@ def poses(layout: Layout, walk: WalkPath) -> Iterator[Pose]:
     """대상의 측정 주기(interval_ms)마다 정답 위치. t = 0부터 경로 끝 시각까지 포함."""
     interval = layout.target(walk.target_id).interval_ms
     phases = _phases(walk.waypoints)
-    i = 0
     for t in range(0, math.floor(walk.duration_ms()) + 1, interval):
-        while i < len(phases) - 1 and t >= phases[i][1]:
-            i += 1
-        start, end, p0, p1, heading, moving = phases[i]
-        f = (t - start) / (end - start) if moving else 0.0
-        x, y = p0[0] + f * (p1[0] - p0[0]), p0[1] + f * (p1[1] - p0[1])
-        yield Pose(t, x, y, heading, zone_at(layout.space, x, y), moving)
+        yield _pose_at(layout, phases, t)
+
+
+def pose_at(layout: Layout, walk: WalkPath, t_ms: int) -> Pose:
+    """임의 시각(ms)의 정답 위치. 앵커마다 측정 순간이 다를 때 쓴다. 경로 끝 뒤는 마지막 위치."""
+    return _pose_at(layout, _phases(walk.waypoints), t_ms)
+
+
+def _pose_at(layout: Layout, phases: list[tuple], t: int) -> Pose:
+    i = next((k for k, p in enumerate(phases[:-1]) if t < p[1]), len(phases) - 1)
+    start, end, p0, p1, heading, moving = phases[i]
+    f = (t - start) / (end - start) if moving else 0.0
+    x, y = p0[0] + f * (p1[0] - p0[0]), p0[1] + f * (p1[1] - p0[1])
+    return Pose(t, x, y, heading, zone_at(layout.space, x, y), moving)
 
 
 def obstacles_at(

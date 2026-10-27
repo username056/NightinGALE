@@ -1,0 +1,8 @@
+{
+  "config_version": "timing-01",
+  "anchors": {
+    "A": {"phase_ms": 0, "boot_offset_ms": 88123, "drift_ppm": 20, "latency_mean_ms": 30, "latency_jitter_ms": 20, "drop_rate": 0.005},
+    "B": {"phase_ms": 67, "boot_offset_ms": 152040, "drift_ppm": -15, "latency_mean_ms": 30, "latency_jitter_ms": 20, "drop_rate": 0.005},
+    "C": {"phase_ms": 133, "boot_offset_ms": 5310, "drift_ppm": 35, "latency_mean_ms": 15, "latency_jitter_ms": 5, "drop_rate": 0.005}
+  }
+}

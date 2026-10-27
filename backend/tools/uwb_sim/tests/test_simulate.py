@@ -64,7 +64,8 @@ class SimulateTest(_RoomToExit):
 
     def test_meta(self):
         m = self.result.meta
-        self.assertEqual((m["boot_id"], m["seed"], m["layout"]), ("sim-room-to-exit-seed1", 1, "sim-layout-01"))
+        self.assertEqual((m["run_id"], m["seed"], m["layout"]), ("sim-room-to-exit-seed1", 1, "sim-layout-01"))
+        self.assertEqual(m["timing"], "timing-ideal")
         self.assertEqual(set(m["anchors"]), {"A", "B", "C"})
         self.assertEqual(m["anchors"]["A"]["obstructed_rate"], 1.0)  # 방에선 벽, 복도에선 등 뒤
 
