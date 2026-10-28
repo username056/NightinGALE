@@ -34,7 +34,7 @@
 | `data/` | 원본 데이터(커밋 안 함)와 데이터별 README |
 | `data/processed/` | 전처리 출력(커밋 안 함). 형식은 [README](data/processed/README.md) |
 | `preprocess/` | 전처리 코드. 이유·방법은 [README](preprocess/README.md) |
-| `model/` | 학습 코드 (예정) |
+| `model/` | 학습·평가 코드와 조건 A 결과. [README](model/README.md) |
 
 ## 1. 전체 파이프라인
 

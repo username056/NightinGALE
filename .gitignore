@@ -33,3 +33,6 @@ ai/Fall/data/*/*
 *.iml
 .DS_Store
 Thumbs.db
+
+# 낙상 모델 실험 결과
+ai/Fall/runs/

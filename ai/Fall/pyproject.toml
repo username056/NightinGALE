@@ -7,4 +7,18 @@ dependencies = [
     "numpy>=1.26",
     "pandas>=2.1",
     "pyarrow>=15",
+    "scikit-learn>=1.5",
+    "aeon>=1.0",
 ]
+
+[project.optional-dependencies]
+# 1D CNN·TCN 용. RF·MiniRocket 만 쓰면 설치하지 않아도 됨: uv sync --extra nn
+nn = ["torch>=2.7"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu128", extra = "nn" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
