@@ -1,0 +1,26 @@
+[
+  {
+    "staffId": "N-001",
+    "loginId": "nurse01",
+    "password": "demo1234",
+    "name": "간호사 A",
+    "role": "NURSE",
+    "wardId": "ward-3"
+  },
+  {
+    "staffId": "N-002",
+    "loginId": "nurse02",
+    "password": "demo1234",
+    "name": "간호사 B",
+    "role": "NURSE",
+    "wardId": "ward-3"
+  },
+  {
+    "staffId": "N-003",
+    "loginId": "head01",
+    "password": "demo1234",
+    "name": "수간호사",
+    "role": "HEAD_NURSE",
+    "wardId": "ward-3"
+  }
+]

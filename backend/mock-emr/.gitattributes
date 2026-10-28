@@ -1,0 +1,4 @@
+# 줄 끝을 LF 로 고정한다. Windows 의 core.autocrlf 설정과 상관없이 spotlessCheck 가 같은 결과를 내게 한다.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary

@@ -24,7 +24,7 @@
 
 ```bash
 cd backend
-./gradlew bootRun        # compose.yaml 의 postgres·rustfs 를 자동으로 올리고 서버 시작 (local 프로파일)
+./gradlew bootRun        # compose.yaml 의 postgres·rustfs·mock-emr 를 자동으로 올리고 서버 시작 (local 프로파일)
 ```
 
 | 주소 | 내용 |
@@ -34,11 +34,14 @@ cd backend
 | ws://localhost:8080/ws/wards/{wardId} | 실시간 구독 |
 | localhost:5432 (nightingale / nightingale) | PostgreSQL |
 | http://localhost:9001/rustfs/console/ (nightingale / nightingale123) | RustFS 콘솔. S3 API 는 9000 |
-| http://localhost:8090/fhir | HAPI FHIR (Mock EMR). `--profile emr` 로 띄웠을 때만 |
+| http://localhost:8091/swagger-ui.html | Mock EMR (직원 계정 확인·환자 명단, [mock-emr/README.md](mock-emr/README.md)) |
+| http://localhost:8090/fhir | HAPI FHIR. `--profile fhir` 로 띄웠을 때만 |
 
 IDE 에서 실행할 때는 `NightingaleApplication` 을 그대로 실행하면 된다(compose 자동 기동은 bootRun 과 같다). compose 없이 Testcontainers 로 DB 를 띄워 실행하려면 `src/test` 의 `TestNightingaleApplication` 을 실행한다.
 
-PC 에 다른 PostgreSQL 이 5432 를 쓰고 있으면 compose 가 "port is already allocated" 로 실패한다. 그때는 `.env` 에 `POSTGRES_PORT=15432` 처럼 호스트 포트만 바꾸면 된다(Spring 은 compose 가 실제로 연 포트를 읽으므로 다른 설정은 손대지 않는다). 9000·9001·8090 도 같은 식으로 `RUSTFS_PORT`, `RUSTFS_CONSOLE_PORT`, `HAPI_PORT` 로 바꾼다.
+PC 에 다른 PostgreSQL 이 5432 를 쓰고 있으면 compose 가 "port is already allocated" 로 실패한다. 그때는 `.env` 에 `POSTGRES_PORT=15432` 처럼 호스트 포트만 바꾸면 된다(Spring 은 compose 가 실제로 연 포트를 읽으므로 다른 설정은 손대지 않는다). 9000·9001·8091·8090 도 같은 식으로 `RUSTFS_PORT`, `RUSTFS_CONSOLE_PORT`, `MOCK_EMR_PORT`, `HAPI_PORT` 로 바꾼다.
+
+Mock EMR 은 이미지를 직접 빌드하므로 처음 `bootRun` 은 몇 분 더 걸린다. Mock EMR 코드를 바꿨으면 `docker compose up -d --build mock-emr` 로 다시 빌드한다.
 
 ## 자주 쓰는 명령
 
@@ -48,8 +51,8 @@ PC 에 다른 PostgreSQL 이 5432 를 쓰고 있으면 compose 가 "port is alre
 ./gradlew build                  # spotlessCheck + 컴파일 + 테스트 + jar
 ./gradlew bootRun --args='--spring.profiles.active=local'
 
-docker compose up -d                       # 의존 서비스만 올리기 (postgres, rustfs)
-docker compose --profile emr up -d         # HAPI FHIR 까지
+docker compose up -d                       # 의존 서비스만 올리기 (postgres, rustfs, mock-emr)
+docker compose --profile fhir up -d        # HAPI FHIR 까지
 docker compose down                        # 내리기 (데이터는 볼륨에 남음)
 docker compose down -v                     # 데이터까지 삭제
 ```
@@ -69,7 +72,7 @@ docker compose down -v                     # 데이터까지 삭제
 ```
 backend/
 ├── build.gradle.kts, settings.gradle.kts, gradlew      Gradle
-├── compose.yaml                                        개발용 postgres · rustfs · (profile emr) hapi-fhir
+├── compose.yaml                                        개발용 postgres · rustfs · mock-emr · (profile fhir) hapi-fhir
 ├── .env.example                                        환경 변수 이름·기본값
 ├── src/main/java/com/ssafy/nightingale/
 │   ├── NightingaleApplication.java
@@ -89,6 +92,7 @@ backend/
 │   ├── application.yaml, application-local.yaml, application-prod.yaml
 │   └── db/migration/V1__init.sql                       Flyway
 ├── src/test/java/...                                   Testcontainers 설정, 헬스·WebSocket 테스트
+├── mock-emr/                                           시연용 가짜 EMR. 따로 빌드하는 Gradle 프로젝트 (mock-emr/README.md)
 └── tools/uwb_sim/                                      Python UWB 시뮬레이터 (Gradle 과 무관, tools/uwb_sim/README.md)
 ```
 
@@ -143,7 +147,7 @@ backend/
 |---|---|---|
 | 객체 저장소 | `nightingale.storage.*` (`S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`) | 로컬은 compose 의 RustFS. 녹음 파일은 여기 두고 DB 에는 키만 저장한다(차팅 계획서 F2). MinIO 공식 이미지는 2026-10 기준 배포 중단되어 RustFS 로 대체했다 |
 | LLM | `spring.ai.openai.*` (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `LLM_MODEL`) | GMS 는 OpenAI 호환 프록시. Spring AI 가 `/v1/chat/completions` 를 붙이므로 base-url 은 `/v1` 없이. 모델 ID 는 GMS 콘솔에서 확인 필요 |
-| EMR | `nightingale.emr.mode` (`mock` / `fhir`), `EMR_FHIR_BASE_URL` | 기본 `mock`. `docker compose --profile emr up -d` 로 HAPI FHIR 를 띄우면 `fhir` 구현을 시험할 수 있다 |
+| EMR | `nightingale.emr.mode` (`mock` / `fhir`), `EMR_FHIR_BASE_URL` | 기본 `mock`(compose 의 mock-emr, 8091). `docker compose --profile fhir up -d` 로 HAPI FHIR 를 띄우면 `fhir` 구현을 시험할 수 있다 |
 
 ## 테스트
 
