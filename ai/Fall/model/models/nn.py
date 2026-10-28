@@ -77,10 +77,14 @@ ARCH = {"cnn": CNN1D, "tcn": TCN}
 
 
 class NNModel:
+    """fixed_epochs: 지정하면 조기 종료 없이 전체 데이터로 그 에폭만 학습(사전학습 저장용).
+    None 이면 학습 피험자의 1/9 를 검증으로 떼어 조기 종료."""
+
     def __init__(self, arch: str, seed: int = 0, batch: int = 256, lr: float = 1e-3, max_epochs: int = 50,
-                 patience: int = 8, augment: bool = True, device: str = "cuda"):
+                 patience: int = 8, augment: bool = True, fixed_epochs: int | None = None, device: str = "cuda"):
         self.arch, self.seed, self.batch, self.lr = arch, seed, batch, lr
         self.max_epochs, self.patience, self.augment, self.device = max_epochs, patience, augment, device
+        self.fixed_epochs = fixed_epochs
         self.history: list[tuple[int, float, float]] = []
 
     def _prep(self, X):
@@ -90,14 +94,15 @@ class NNModel:
     def fit(self, X, y, subject):
         torch.manual_seed(self.seed)
         np.random.seed(self.seed)
-        val = inner_val(subject)
+        val = inner_val(subject) if self.fixed_epochs is None else np.zeros(len(y), bool)
         dev = self.device
         Xt = torch.as_tensor(X[~val], device=dev)
         yt = torch.as_tensor(y[~val], dtype=torch.float32, device=dev)
         c = channels_t(Xt)
         self.mu, self.sd = c.mean((0, 2), keepdim=True), c.std((0, 2), keepdim=True) + EPS
-        Xv = self._prep(X[val])
-        yv = torch.as_tensor(y[val], dtype=torch.float32, device=dev)
+        if val.any():
+            Xv = self._prep(X[val])
+            yv = torch.as_tensor(y[val], dtype=torch.float32, device=dev)
 
         self.net = ARCH[self.arch]().to(dev)
         pos_weight = (yt == 0).sum() / (yt == 1).sum().clamp(min=1)
@@ -107,7 +112,7 @@ class NNModel:
         gen = torch.Generator(device=dev).manual_seed(self.seed)
 
         best, best_state, wait = np.inf, None, 0
-        for ep in range(self.max_epochs):
+        for ep in range(self.fixed_epochs or self.max_epochs):
             self.net.train()
             perm = torch.randperm(len(yt), device=dev, generator=gen)
             tr_loss = 0.0
@@ -122,6 +127,9 @@ class NNModel:
                 loss.backward()
                 opt.step()
                 tr_loss += loss.item() * len(b)
+            if self.fixed_epochs:
+                self.history.append((ep, tr_loss / len(yt), np.nan))
+                continue
             v_loss = loss_fn(self._logits(Xv), yv).item()
             self.history.append((ep, tr_loss / len(yt), v_loss))
             if v_loss < best - 1e-4:
@@ -130,9 +138,29 @@ class NNModel:
                 wait += 1
                 if wait >= self.patience:
                     break
-        self.net.load_state_dict(best_state)
-        self.best_epoch = int(np.argmin([h[2] for h in self.history]))
+        if self.fixed_epochs:
+            self.best_epoch = self.fixed_epochs - 1
+        else:
+            self.net.load_state_dict(best_state)
+            self.best_epoch = int(np.argmin([h[2] for h in self.history]))
         return self
+
+    def save(self, path) -> None:
+        torch.save({
+            "arch": self.arch, "seed": self.seed, "state": self.net.state_dict(),
+            "mu": self.mu.cpu(), "sd": self.sd.cpu(), "epochs": len(self.history),
+            "config": {"batch": self.batch, "lr": self.lr, "augment": self.augment, "fixed_epochs": self.fixed_epochs},
+        }, path)
+
+    @classmethod
+    def load(cls, path, device: str = "cuda") -> "NNModel":
+        d = torch.load(path, map_location=device)
+        m = cls(d["arch"], seed=d["seed"], device=device, **d["config"])
+        m.net = ARCH[d["arch"]]().to(device)
+        m.net.load_state_dict(d["state"])
+        m.net.eval()
+        m.mu, m.sd = d["mu"].to(device), d["sd"].to(device)
+        return m
 
     @torch.no_grad()
     def _logits(self, xc: torch.Tensor, batch: int = 65536) -> torch.Tensor:
