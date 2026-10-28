@@ -3,7 +3,7 @@
 - 작성일: 2026-10-28
 - 작성자: 권영호
 - Jira: S15P31C101-408 (UBT-01~06 S15P31C101-417~422)
-- 앱 위치: `android/uwb-ble-test/` (팀 앱 `android/app`과 별도의 Gradle 프로젝트)
+- 앱 위치: `android/uwb-ble-test/` (팀 앱 `android/staff-app`과 별도의 Gradle 프로젝트)
 
 보드가 아직 없어서, 폰 한 대가 보드(NearbyDemo) 역할을 대신하고 다른 폰이 간호사 폰 역할을 하는 테스트 앱을 만들었다. "B 폰 역할" 코드(`PhoneClient.kt`, `UwbRanger.kt`, `NusProtocol.kt`)는 실제 보드 규격 그대로라 팀 앱에 옮겨 쓸 수 있다.
 
