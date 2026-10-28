@@ -13,9 +13,9 @@ spring:
     compose:
       # bootRun 시 compose.yaml 의 서비스를 자동으로 올린다. 서버를 내려도 컨테이너는 그대로 둔다.
       lifecycle-management: start-only
-      # HAPI FHIR(Mock EMR) 가 필요하면 아래 주석을 풀거나, 직접 docker compose --profile emr up -d
+      # HAPI FHIR 가 필요하면 아래 주석을 풀거나, 직접 docker compose --profile fhir up -d
       # profiles:
-      #   active: emr
+      #   active: fhir
 
 logging:
   level:

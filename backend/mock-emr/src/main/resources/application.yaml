@@ -1,0 +1,38 @@
+# Mock EMR 설정. 값은 환경 변수로 덮어쓸 수 있다.
+spring:
+  application:
+    name: mock-emr
+  mvc:
+    problemdetails:
+      enabled: true # 오류 응답은 RFC 9457 ProblemDetail 형식
+
+server:
+  port: ${SERVER_PORT:8091}
+  shutdown: graceful
+
+# /health 하나만 연다(MEMR-07). base-path 를 / 로 두면 /actuator 없이 열린다.
+# probes 는 끈다. Boot 4 는 기본으로 켜져 있고, 켜 두면 응답에 groups 가 붙어 명세의 {"status":"UP"} 와 달라진다.
+management:
+  endpoints:
+    web:
+      base-path: /
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: false
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: alpha
+    tags-sorter: alpha
+
+mock-emr:
+  seed:
+    # 시연 명단을 바꾸려면 file: 경로를 넣는다. 예) MOCK_EMR_SEED_PATIENTS=file:/seed/patients.json
+    patients: ${MOCK_EMR_SEED_PATIENTS:classpath:seed/patients.json}
+    staff: ${MOCK_EMR_SEED_STAFF:classpath:seed/staff.json}
