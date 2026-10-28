@@ -100,7 +100,7 @@ git push -u origin feature/S15P31C101-12-embedded-uwb-ranging
 
 | 단계 | 형식 | 예 |
 |---|---|---|
-| 에픽 | `NightinGALE 도메인` | NightinGALE 병동 대시보드 |
+| 에픽 | `도메인 이름` | 병동 대시보드 |
 | 스토리·작업 | `[영역] 결과 중심 요약` | [FE] 초안 패널·미처리 목록 |
 | 하위 작업 | `<스토리 약어>-<번호> 요약` (태그 없음) | EMR-01 Mock EMR 시드·환자 명단 API |
 
