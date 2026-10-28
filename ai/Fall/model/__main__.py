@@ -2,6 +2,7 @@
 
     uv run python -m model --models rule,rf,minirocket,cnn,tcn --seeds 3 --name condA
     uv run python -m model --resume runs/<실행 폴더> --models tcn      # 이어서 실행 (이미 있는 점수는 건너뜀)
+    uv run python -m model --group chest --test-group waist --name chest2waist   # 교차 위치: 가슴 학습 → 허리 평가
 
 출력: runs/<날짜-시각>_<이름>/
     config.json   설정, git 커밋, 모델별 소요 시간
@@ -41,7 +42,8 @@ def git_commit() -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--group", default="chest", help="chest(주 입력) 또는 waist")
+    ap.add_argument("--group", default="chest", help="학습 위치: chest(주 입력) 또는 waist")
+    ap.add_argument("--test-group", help="평가 위치. 생략하면 학습 위치와 같음")
     ap.add_argument("--models", default="rule,rf,minirocket,cnn,tcn")
     ap.add_argument("--seeds", type=int, default=3, help="신경망 시드 개수")
     ap.add_argument("--folds", type=int, default=10)
@@ -49,19 +51,30 @@ def main() -> None:
     ap.add_argument("--resume", type=Path)
     args = ap.parse_args()
 
-    W = load(args.group)
+    # 교차 위치: 학습 피험자의 학습 위치 창으로 학습, 빠진 피험자의 평가 위치 창으로 평가.
+    # fold 는 평가 위치 기준(같은 위치 실행과 동일) → 평가 피험자 단위로 짝지은 비교 가능.
+    # 평가 위치에 없는 피험자는 항상 학습에만 사용(fold -1).
+    test_group = args.test_group or args.group
+    W = load(test_group)
     fold = subject_folds(W.subject, args.folds)
+    if test_group == args.group:
+        W_tr, fold_tr = W, fold
+    else:
+        W_tr = load(args.group)
+        to_fold = dict(zip(W.subject, fold))
+        fold_tr = np.array([to_fold.get(s, -1) for s in W_tr.subject], np.int8)
     if args.resume:
         run = args.resume
         cfg = json.loads((run / "config.json").read_text())
-        assert cfg["group"] == args.group and cfg["folds"] == args.folds, "기존 실행과 설정이 다름"
+        assert (cfg["group"], cfg.get("train_group", cfg["group"]), cfg["folds"]) == (test_group, args.group, args.folds), \
+            "기존 실행과 설정이 다름"
         assert (pd.read_parquet(run / "windows.parquet").fold.to_numpy() == fold).all(), "fold 배정이 다름"
         scores = pd.read_parquet(run / "scores.parquet")
         log = pd.read_csv(run / "train_log.csv") if (run / "train_log.csv").exists() else pd.DataFrame()
     else:
         run = RUNS / f"{datetime.now():%Y%m%d-%H%M}_{args.name}"
         run.mkdir(parents=True)
-        cfg = {"group": args.group, "folds": args.folds, "git": git_commit(), "data": W.meta, "elapsed_s": {}}
+        cfg = {"group": test_group, "train_group": args.group, "folds": args.folds, "git": git_commit(), "data": W.meta, "elapsed_s": {}}
         pd.DataFrame({"rec_id": W.rec, "t_end": W.t_end, "y": W.y, "subject": W.subject,
                       "dataset": W.dataset, "fold": fold}).to_parquet(run / "windows.parquet")
         scores, log = pd.DataFrame(index=range(len(W))), pd.DataFrame()
@@ -76,8 +89,8 @@ def main() -> None:
             t0 = time.time()
             P = np.full(len(W), np.nan, np.float32)
             for k in range(args.folds):
-                tr, te = (fold != k) & (W.y >= 0), fold == k
-                m = make(name, seed).fit(W.X[tr], W.y[tr], W.subject[tr])
+                tr, te = (fold_tr != k) & (W_tr.y >= 0), fold == k
+                m = make(name, seed).fit(W_tr.X[tr], W_tr.y[tr], W_tr.subject[tr])
                 P[te] = m.predict(W.X[te])
                 if hasattr(m, "history"):
                     h = pd.DataFrame(m.history, columns=["epoch", "train_loss", "val_loss"]).assign(model=key, fold=k)
