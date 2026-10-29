@@ -13,7 +13,7 @@
 --   환자 원본은 두지 않고 emr_patient_id(text)로만 참조, 직원은 staff_id(text)
 -- 정하지 않고 둔 것
 --   Enum 저장 방식(text+CHECK / enum 타입 / 코드 테이블)이 미확정이라 text 로 두고 값은 COMMENT 에 적음
---   ON DELETE 동작은 문서에 없어 기본값(NO ACTION)
+--   ON DELETE 동작은 문서에 없어 기본값(NO ACTION). 예외: draft_field → draft 는 CASCADE(02_차팅.sql 보관 규칙)
 -- 인덱스 (설계 제안)
 --   PostgreSQL 은 FK 에 인덱스를 자동으로 만들지 않는다. 앞쪽 컬럼으로 이미 덮는 PK·UK·인덱스가 없는 FK 에 추가한다.
 --   예외: 행이 많은 range_measurement·position 의 layout_version_id. 배치 버전은 삭제하지 않으므로(00_공통.md 6절)

@@ -108,7 +108,6 @@ erDiagram
         uuid id PK
         uuid capture_id FK, UK "→ capture.id, NOT NULL, UK1"
         integer seq UK "UK1"
-        integer revision UK "UK1, 0 = 원문"
     }
     draft {
         uuid id PK

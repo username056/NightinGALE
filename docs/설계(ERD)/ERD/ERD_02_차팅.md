@@ -72,7 +72,6 @@ erDiagram
         text speaker
         text text
         integer start_sec
-        integer revision UK "UK1, 0 = 원문"
     }
     draft {
         uuid id PK
@@ -120,7 +119,7 @@ erDiagram
 | 테이블 | 키 | 컬럼 | 비고 |
 |---|---|---|---|
 | alert | UK | event_id | 중복 방지 |
-| utterance | UK1 | (capture_id, seq, revision) | 설계 제안. 원문 보존, 정정은 revision을 올린 새 행(수정 요청, CH-27) |
+| utterance | UK1 | (capture_id, seq) | 설계 제안 |
 | draft | UK | capture_id | 구술 1건당 초안 1건 |
 | draft | UK | external_id | EMR 중복 방지 키. 설계 제안 |
 | draft_field | UK1 | (draft_id, key) | 설계 제안 |

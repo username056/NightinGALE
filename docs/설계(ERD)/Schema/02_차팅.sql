@@ -137,8 +137,8 @@ COMMENT ON COLUMN capture.created_at     IS '접수 시각';
 
 -- ---------------------------------------------------------------------
 -- utterance: 구술의 발화
---   수정 요청: 원문은 수정 불가·보존. 정정은 덮어쓰지 않고 revision 을 올린 새 행으로 쌓음
---   (서비스 계층에서 UPDATE·DELETE 를 막음). 최신 내용은 (capture_id, seq) 별 revision 최댓값
+--   수정 요청(보관 규칙): 초안 확정 전까지만 두는 임시 데이터. 수정은 덮어쓰기(이력 없음).
+--   확정해 EMR 로 보내면 같은 구술의 draft·draft_field 와 함께 삭제(capture 는 남음)
 -- ---------------------------------------------------------------------
 CREATE TABLE utterance (
     id          uuid    NOT NULL DEFAULT gen_random_uuid(),
@@ -147,19 +147,19 @@ CREATE TABLE utterance (
     speaker     text    NOT NULL,
     text        text    NOT NULL,
     start_sec   integer NOT NULL,
-    revision    integer NOT NULL DEFAULT 0,  -- 수정 요청: 0 = 원문, 정정할 때마다 1 증가
     CONSTRAINT pk_utterance PRIMARY KEY (id),
     CONSTRAINT fk_utterance_capture FOREIGN KEY (capture_id) REFERENCES capture (id),
-    CONSTRAINT uk_utterance_capture_seq_revision UNIQUE (capture_id, seq, revision)  -- 설계 제안. revision 포함은 수정 요청
+    CONSTRAINT uk_utterance_capture_seq UNIQUE (capture_id, seq)  -- 설계 제안
 );
-COMMENT ON TABLE  utterance           IS '구술의 발화 단위. 초안 근거 연결에 사용. 수정 불가·보존, 정정은 새 행';
+COMMENT ON TABLE  utterance           IS '구술의 발화 단위. 초안 근거 연결에 사용. 확정 전 임시, 수정은 덮어쓰기, EMR 전송 후 삭제';
 COMMENT ON COLUMN utterance.seq       IS '발화 순서';
 COMMENT ON COLUMN utterance.speaker   IS 'NURSE / PATIENT / OTHER';
 COMMENT ON COLUMN utterance.start_sec IS '구술 시작 기준 초';
-COMMENT ON COLUMN utterance.revision  IS '0 = 원문. 정정본은 같은 capture_id·seq 에 revision 을 올린 새 행';
 
 -- ---------------------------------------------------------------------
 -- draft: 간호기록 초안
+--   수정 요청(보관 규칙): 확정 전까지만 두는 임시 데이터. 수정은 덮어쓰기(이력 없음).
+--   확정해 EMR 로 보내면 draft_field·utterance 와 함께 삭제
 --   alert_id 에 UK 를 걸지 않음: 정리본의 경보–초안 0..1 표기가 다른 관계와 모순(CH-10)
 -- ---------------------------------------------------------------------
 CREATE TABLE draft (
@@ -188,7 +188,7 @@ CREATE TABLE draft (
     CONSTRAINT ck_draft_sent_has_record CHECK (status <> 'SENT' OR emr_record_id IS NOT NULL)          -- 설계 제안
 );
 CREATE INDEX ix_draft_alert ON draft (alert_id);  -- 설계 제안: FK 인덱스
-COMMENT ON TABLE  draft                IS '간호기록 초안. 구술 1건당 1건';
+COMMENT ON TABLE  draft                IS '간호기록 초안. 구술 1건당 1건. 확정 전 임시, EMR 전송 후 삭제';
 COMMENT ON COLUMN draft.staff_id       IS '작성자 EMR staffId. 본인만 조회·수정';
 COMMENT ON COLUMN draft.emr_patient_id IS '대상 환자. 미지정이면 NULL, 미지정 상태로는 확정 불가';
 COMMENT ON COLUMN draft.needs_patient  IS '환자 직접 지정 필요';
@@ -213,7 +213,8 @@ CREATE TABLE draft_field (
     key       text NOT NULL,
     value     text NOT NULL,
     CONSTRAINT pk_draft_field PRIMARY KEY (id),
-    CONSTRAINT fk_draft_field_draft FOREIGN KEY (draft_id) REFERENCES draft (id),
+    -- 설계 제안: draft 를 지우면 칸 값도 함께 지움(보관 규칙)
+    CONSTRAINT fk_draft_field_draft FOREIGN KEY (draft_id) REFERENCES draft (id) ON DELETE CASCADE,
     CONSTRAINT uk_draft_field_draft_key UNIQUE (draft_id, key)  -- 설계 제안
 );
 COMMENT ON TABLE  draft_field     IS '초안의 칸별 값. 저장 방식 미확정';

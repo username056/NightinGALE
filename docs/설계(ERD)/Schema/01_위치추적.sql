@@ -139,6 +139,8 @@ CREATE TABLE position (
     CONSTRAINT fk_position_zone FOREIGN KEY (zone_id) REFERENCES zone (id),
     CONSTRAINT fk_position_layout_version FOREIGN KEY (layout_version_id) REFERENCES layout_version (id),
     -- 수정 요청: MQTT 중복 수신 시 한 행만 저장. 최신 위치·경로 조회 인덱스(정리본 제안)도 겸함
+    -- 확정(PS-16 A안): source 는 키에 넣지 않음. 재생 위치는 재생 전용 기기 코드 + 기본 현재 시각으로 넣어
+    --   같은 기기에서 AUTO 행과 부딪히지 않게 함
     CONSTRAINT uk_position_target_measured UNIQUE (target_device_id, measured_at)
 );
 -- 설계 제안: FK 인덱스. target_device_id 는 위 UK 가 덮고, layout_version_id 는 range_measurement 와 같은 이유로 제외
@@ -152,7 +154,7 @@ COMMENT ON COLUMN position.residual_m  IS '잔차. 보장 오차가 아님';
 COMMENT ON COLUMN position.measured_at IS '근거 측정 시각. age_ms 는 조회 때 계산';
 COMMENT ON COLUMN position.computed_at IS '위치 엔진(Python) 계산 시각';
 COMMENT ON COLUMN position.received_at IS '서버 수신 시각. 감시 공백(3초/30초) 판단에 사용';
-COMMENT ON COLUMN position.source      IS 'AUTO / MANUAL / REPLAY. REPLAY(개발·시연용 재생 경로)는 환자 경로·패턴 학습·통계에서 제외. 실시간 position.updated 의 replay 필드와 대응';
+COMMENT ON COLUMN position.source      IS 'AUTO / MANUAL / REPLAY. REPLAY(개발·시연용 재생 경로)는 재생 전용 기기 코드로 저장하고 measured_at 은 기본으로 재생 시점 현재 시각(PS-16). 환자 경로·패턴 학습·통계에서 제외. 실시간 position.updated 의 replay 필드와 대응';
 
 -- ---------------------------------------------------------------------
 -- position_anchor: 위치 계산에 쓴 기준점 (position ↔ anchor N:M)

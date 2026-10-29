@@ -112,7 +112,7 @@ erDiagram
 | anchor | UK2 | (layout_version_id, device_id) | |
 | range_measurement | UK1 | (producer_device_id, boot_id, uwb_session_id, sequence, anchor_id, target_device_id) | 중복 식별 키(UWB 계획서 6.1) |
 | position_anchor | PK | (position_id, anchor_id) | 복합 PK |
-| position | UK1 | (target_device_id, measured_at) | MQTT 중복 수신 시 한 행만 저장(수정 요청). 최신 위치·경로 조회 인덱스 겸함 |
+| position | UK1 | (target_device_id, measured_at) | MQTT 중복 수신 시 한 행만 저장(수정 요청). 최신 위치·경로 조회 인덱스 겸함. `source`는 키에 넣지 않고 재생은 재생 전용 기기 코드로 저장(PS-16 A안) |
 
 ## 그리지 않은 관계
 
