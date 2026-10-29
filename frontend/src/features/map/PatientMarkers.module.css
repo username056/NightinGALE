@@ -1,0 +1,57 @@
+/* 단위는 m(viewBox). 상태별 색은 index.css 의 --position-* */
+.marker {
+  transition: transform 0.2s linear;
+}
+
+.dot {
+  fill: var(--position-valid);
+  stroke: #fff;
+  stroke-width: 0.06;
+}
+
+.marker[data-state='degraded'] .dot {
+  fill: var(--position-degraded);
+  fill-opacity: 0.4;
+  stroke: var(--position-degraded);
+  stroke-width: 0.04;
+}
+
+.marker[data-state='stale'] .dot {
+  fill: var(--color-surface);
+  stroke: var(--position-stale);
+  stroke-width: 0.06;
+  stroke-dasharray: 0.12 0.08;
+}
+
+.name {
+  font-size: 0.3px;
+  font-weight: 600;
+  fill: var(--color-text);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 0.08;
+}
+
+.marker[data-state='stale'] .name,
+.marker[data-state='degraded'] .name {
+  fill: var(--color-muted);
+}
+
+.replay {
+  font-size: 0.22px;
+  font-weight: 600;
+  fill: var(--color-accent);
+}
+
+.age {
+  font-size: 0.24px;
+  fill: var(--position-stale);
+  text-anchor: middle;
+}
+
+.lost {
+  font-size: 0.26px;
+  font-style: italic;
+  fill: var(--position-unknown);
+}

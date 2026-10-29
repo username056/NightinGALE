@@ -1,6 +1,8 @@
 import { setupWorker } from 'msw/browser'
 import type { SocketFactory } from '../realtime/socket.ts'
+import truth from './data/room-to-exit-seed1.truth.csv?raw'
 import { createHandlers } from './handlers.ts'
+import { parseTruth, planReplay, ROOM_TO_EXIT_WINDOWS } from './replay.ts'
 import { createMockSocketFactory } from './socket.ts'
 import { MockWard } from './ward.ts'
 
@@ -10,5 +12,10 @@ export async function enableMocks(): Promise<{ ward: MockWard; socketFactory: So
   const worker = setupWorker(...createHandlers(ward))
   // /actuator 등 핸들러가 없는 요청은 그대로 서버로 보낸다.
   await worker.start({ onUnhandledFrame: 'bypass', quiet: true })
+
+  // 박OO 태그가 305호에서 출입문까지 가는 장면을 계속 되풀이한다(시연 패널 FE-11 전까지)
+  const frames = planReplay(parseTruth(truth), ROOM_TO_EXIT_WINDOWS)
+  ward.startReplay(frames, 'patient-tag-01', { loop: true })
+
   return { ward, socketFactory: createMockSocketFactory(ward) }
 }

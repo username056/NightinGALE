@@ -1,18 +1,93 @@
-.placeholder {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+/* viewBox 단위가 m 라서 선 굵기·글자 크기도 m 단위다(0.3 ≈ 30cm) */
+.map {
+  position: relative;
   height: 100%;
-  color: var(--color-muted);
-  border: 2px dashed var(--color-border);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
 }
 
-.placeholder p {
-  margin: 4px 0;
+.svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-.meta {
-  font-size: 13px;
+.zone {
+  stroke: var(--map-zone-stroke);
+  stroke-width: 0.02;
+}
+
+.zone[data-kind='room'] {
+  fill: var(--map-room);
+}
+
+.zone[data-kind='corridor'] {
+  fill: var(--map-corridor);
+}
+
+.zone[data-kind='exit'] {
+  fill: var(--map-exit);
+}
+
+.zone[data-kind='toilet'] {
+  fill: var(--map-toilet);
+}
+
+.bed rect {
+  fill: var(--color-surface);
+  stroke: var(--map-zone-stroke);
+  stroke-width: 0.03;
+}
+
+.wall {
+  stroke: var(--map-wall);
+  stroke-width: 0.1;
+  stroke-linecap: square;
+}
+
+.door {
+  stroke: var(--color-warning);
+  stroke-width: 0.12;
+  stroke-dasharray: 0.25 0.12;
+}
+
+.approach {
+  fill: none;
+  stroke: var(--color-warning);
+  stroke-width: 0.03;
+  stroke-dasharray: 0.15 0.12;
+  opacity: 0.6;
+}
+
+.anchor rect {
+  fill: var(--map-device);
+}
+
+.mmwave circle {
+  fill: none;
+  stroke: var(--map-device);
+  stroke-width: 0.04;
+}
+
+.small {
+  font-size: 0.26px;
+  fill: var(--color-muted);
+  text-anchor: middle;
+}
+
+.anchor .small {
+  text-anchor: start;
+}
+
+.zoneLabel {
+  font-size: 0.36px;
+  font-weight: 600;
+  fill: var(--color-muted);
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+.zoneLabel[data-kind='exit'] {
+  font-size: 0.26px;
 }

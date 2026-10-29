@@ -73,7 +73,12 @@ function WardBody({
         <AlertBanner ward={ward} />
       </section>
       <main className={styles.map}>
-        <WardMap layout={ward.layout} />
+        <WardMap
+          layout={ward.layout}
+          patients={ward.patients}
+          positions={Object.values(ward.positions)}
+          now={now}
+        />
       </main>
       <aside className={styles.side}>
         <section className={styles.panel} aria-labelledby="patients-title">

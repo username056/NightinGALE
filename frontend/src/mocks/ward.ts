@@ -9,11 +9,13 @@ import type {
   LoginResponse,
   PendingItem,
   PendingList,
+  Position,
   SafetyEvent,
   WardSnapshot,
 } from '../api/types.ts'
 import type { MessagePayloads, MessageType } from '../realtime/envelope.ts'
 import { mockLayout } from './layout.ts'
+import type { Frame } from './replay.ts'
 import { createSeed, type MockData } from './seed.ts'
 
 export type Conflict = { conflict: Draft }
@@ -30,6 +32,7 @@ export class MockWard {
   private nextId = 1
   private readonly listeners = new Set<(message: string) => void>()
   private readonly now: () => number
+  private replayTimers: ReturnType<typeof setTimeout>[] = []
 
   constructor(now: () => number = Date.now) {
     this.now = now
@@ -317,6 +320,53 @@ export class MockWard {
     event.draftId = draft.id
     this.emit('safety.event.updated', structuredClone(event))
     this.emit('charting.draft.ready', { draftId: draft.id, emrPatientId: event.emrPatientId })
+  }
+
+  /**
+   * 위치 재생. tagId 를 단 환자의 position.updated 를 frames 시각대로 보낸다(replay: true).
+   * loop 면 끝난 뒤 pauseMs 쉬고 처음부터 다시 한다
+   */
+  startReplay(frames: Frame[], tagId: string, { loop = false, pauseMs = 4000 } = {}) {
+    this.stopReplay()
+    const emrPatientId = this.data.patients.find((p) => p.tagId === tagId)?.emrPatientId ?? null
+
+    const run = () => {
+      // 앞 회차 타이머는 모두 끝났다
+      this.replayTimers = []
+      const startedAt = this.now()
+      for (const frame of frames) {
+        const timer = setTimeout(
+          () => this.applyFrame(frame, tagId, emrPatientId, startedAt),
+          frame.atMs,
+        )
+        this.replayTimers.push(timer)
+      }
+      if (loop) this.replayTimers.push(setTimeout(run, (frames.at(-1)?.atMs ?? 0) + pauseMs))
+    }
+    run()
+  }
+
+  stopReplay() {
+    this.replayTimers.forEach(clearTimeout)
+    this.replayTimers = []
+  }
+
+  private applyFrame(frame: Frame, tagId: string, emrPatientId: string | null, startedAt: number) {
+    const position: Position = {
+      targetId: tagId,
+      targetKind: 'patient_tag',
+      emrPatientId,
+      x: frame.x,
+      y: frame.y,
+      zoneId: frame.zoneId,
+      state: frame.state,
+      measuredAt: new Date(startedAt + frame.measuredAtMs).toISOString(),
+      replay: true,
+    }
+    const index = this.data.positions.findIndex((p) => p.targetId === tagId)
+    if (index >= 0) this.data.positions[index] = position
+    else this.data.positions.push(position)
+    this.emit('position.updated', structuredClone(position))
   }
 
   /** 테스트·시연 패널이 임의 봉투를 보낼 때 */

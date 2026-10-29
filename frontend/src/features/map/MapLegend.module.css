@@ -1,0 +1,37 @@
+.legend {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--color-muted);
+  list-style: none;
+  background: rgb(255 255 255 / 85%);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.swatch {
+  width: 14px;
+  height: 14px;
+}
+
+.lost {
+  font-style: italic;
+  color: var(--position-unknown);
+}
+
+.replay {
+  font-weight: 600;
+  color: var(--color-accent);
+}
