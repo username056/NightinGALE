@@ -1,0 +1,111 @@
+/* 왼쪽: 서버가 정한 값(읽기 전용)과 구술 원문, 오른쪽: DAR 편집·확정·복사 */
+.draft {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 16px;
+  font-size: 14px;
+}
+
+.source {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 16px;
+  border-right: 1px solid var(--color-border);
+}
+
+.patient {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.meta dt {
+  color: var(--color-muted);
+}
+
+.meta dd {
+  margin: 0;
+}
+
+.meta dd[data-status='draft'] {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.meta dd[data-status='confirmed'] {
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+.meta dd[data-status='copied'] {
+  color: var(--color-ok);
+  font-weight: 600;
+}
+
+.subTitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.dictation {
+  margin: 0;
+  padding: 10px 12px;
+  line-height: 1.5;
+  background: var(--color-bg);
+  border-left: 3px solid var(--color-border);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 13px;
+  background: #ddf4ff;
+  border-radius: 6px;
+}
+
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.viewRow dt {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.viewRow dd {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+}
+
+.viewRow[data-unsure] dd {
+  background: #fff8c5;
+}
+
+.note {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-muted);
+}

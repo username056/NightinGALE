@@ -1,0 +1,103 @@
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fields,
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.field input,
+.field textarea,
+.inline select {
+  padding: 6px 8px;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+/* (확인 필요)가 남은 칸은 눈에 띄게 */
+.field[data-unsure] input,
+.field[data-unsure] textarea {
+  background: #fff8c5;
+  border-color: var(--color-warning);
+}
+
+.unsure {
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--color-warning);
+  background: #fff8c5;
+  border-radius: 4px;
+}
+
+.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fallCheck {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.blockers {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--color-warning);
+}
+
+.error {
+  margin: 0;
+  color: var(--color-critical);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.primary {
+  composes: primary from './buttons.module.css';
+}
+
+.secondary {
+  composes: secondary from './buttons.module.css';
+}

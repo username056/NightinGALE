@@ -4,8 +4,10 @@
 
 ## 지금 상태
 
-- S15P31C101-382(FE-01~04)까지 끝났다. 기반 모듈, 실시간 통로, 목 환경, 화면 뼈대가 있다. 다음은 S15P31C101-383(FE-05 미처리 목록·확인 필요)이다.
-- 화면 뼈대의 각 영역은 기능 폴더의 컴포넌트 하나로 비워 두었다. 해당 하위 작업에서 그 파일만 채운다: 경보 배너 `features/alerts/AlertBanner.tsx`(FE-09), 지도 `features/map/WardMap.tsx`(FE-07·08), 환자 `features/patients/PatientList.tsx`(FE-10), 미처리 `features/pending/PendingList.tsx`(FE-05).
+- S15P31C101-383(FE-05·06)까지 끝났다. 미처리 목록 → 확인 필요 후보 선택 / 초안 확인·수정 → 확정 → 복사가 목에서 이어진다(`features/drafts/`). 다음은 S15P31C101-384(FE-07 도면 SVG)다.
+- 아직 비워 둔 영역은 기능 폴더의 컴포넌트 하나씩이다. 해당 하위 작업에서 그 파일을 채운다: 경보 배너 `features/alerts/AlertBanner.tsx`(FE-09), 지도 `features/map/WardMap.tsx`(FE-07·08), 환자 `features/patients/PatientList.tsx`(FE-10).
+- 초안 패널·확인 필요는 `WardPage`의 선택 상태(`features/drafts/selection.ts`)로 오른쪽 열 위에 겹쳐 연다. 초안 패널은 구술 원문과 DAR을 나란히 두려고 `--draft-width`(760px)로 지도 위까지 덮는다.
+- 통합 테스트는 `src/test/mockApp.tsx`의 `setupMockApp()`으로 앱 전체를 목과 함께 띄운다.
 - 백엔드 도메인 API는 아직 없다. `backend/`는 WebSocket `/ws/wards/{wardId}`와 `/actuator/health`만 있다. 화면은 MSW·가짜 WebSocket 목으로 먼저 완성한다(`VITE_USE_MOCK=true`).
 - 백엔드 코드는 고치지 않는다. 필요한 API·필드는 계획서 6절 초안에 맞춰 목으로 만들고, 차이는 메모로 남긴다.
 
@@ -56,3 +58,7 @@
 - 미처리 항목 종류에 `draft_review`(방문 중 구술로 만든 검토 대기 초안)를 더했다. 초안 표의 세 종류만으로는 `charting.draft.ready`를 담을 곳이 없다.
 - 로그인은 `{loginId, password}` → `{nurse, wardId}`로 가정했다.
 - 초안 확정 요청에도 `version`을 넣었다(PUT과 같은 충돌 처리).
+- `POST /api/dictations/{id}/resolve`는 202로 받기만 하고, 초안은 LLM이 만든 뒤 `charting.draft.ready`로 따로 온다고 가정했다. 화면은 고르기 전에 없던 그 환자의 `draft_review`가 미처리에 나타나면 초안 패널을 연다.
+- 미처리의 `unconfirmed_event.draftId`가 null이면(도착·구술 전) 열 수 없게 둔다. 목은 근접 주입으로 도착하면 0.8초 뒤 경보 처리 기록 초안을 만들고 `safety.event.updated`(draftId)와 `charting.draft.ready`를 보낸다.
+- 확정 조건은 화면에서도 막는다: DAR에 `(확인 필요)`가 남으면 확정 불가, 경보 처리 기록은 낙상 확인 결과 필수, 오경보면 `falseAlarmReason` 필수. 서버도 같은 검사를 하는지 맞춘다.
+- 복사 글 형식은 `Focus: … / D: … / A: … / R: …` 네 줄이다(`features/drafts/format.ts`). Mock EMR 입력창 형식이 정해지면 맞춘다.

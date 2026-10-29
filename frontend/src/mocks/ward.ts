@@ -20,6 +20,9 @@ export type Conflict = { conflict: Draft }
 
 /** "전달 안 됨"·수신 수는 서버가 정한다(계획서 6절). 목은 이 시간 뒤 2대 수신으로 바꾼다 */
 const DELIVERY_DELAY_MS = 1500
+/** 구술 → 초안 생성(LLM)에 걸리는 시간 흉내 */
+const DRAFT_DELAY_MS = 800
+const UNSURE_TEXT = '(확인 필요)'
 
 export class MockWard {
   private data: MockData
@@ -186,35 +189,43 @@ export class MockWard {
     return structuredClone(draft)
   }
 
-  resolveDictation(dictationId: string, emrPatientId: string): Draft | undefined {
+  /**
+   * 확인 필요 구술에 환자를 정한다. 구술은 바로 미처리에서 빠지고, 초안은 LLM 처럼
+   * 잠시 뒤 charting.draft.ready 로 도착한다. 후보에 없는 환자면 false
+   */
+  resolveDictation(dictationId: string, emrPatientId: string): boolean {
     const index = this.data.dictations.findIndex((d) => d.id === dictationId)
     const dictation = this.data.dictations[index]
     const patient = this.data.patients.find((p) => p.emrPatientId === emrPatientId)
-    if (!dictation || !patient) return undefined
-    if (!dictation.candidates.some((c) => c.emrPatientId === emrPatientId)) return undefined
+    if (!dictation || !patient) return false
+    if (!dictation.candidates.some((c) => c.emrPatientId === emrPatientId)) return false
 
     this.data.dictations.splice(index, 1)
-    const visit = [...this.data.visits].reverse().find((v) => v.emrPatientId === emrPatientId)
-    const draft: Draft = {
-      id: this.id('dr'),
-      version: 1,
-      status: 'draft',
-      source: { kind: 'visit', id: visit?.id ?? this.id('v') },
-      emrPatientId,
-      focus: '(확인 필요)',
-      data: `${patient.roomLabel} ${patient.bedLabel}.`,
-      action: dictation.text,
-      response: '(확인 필요)',
-      dictation: dictation.text,
-      generatedBy: 'fallback',
-      fallCheckResult: null,
-      confirmedBy: null,
-      confirmedAt: null,
-      copiedAt: null,
-    }
-    this.data.drafts.push(draft)
-    this.emit('charting.draft.ready', { draftId: draft.id, emrPatientId })
-    return structuredClone(draft)
+    this.emit('pending.changed', {})
+
+    setTimeout(() => {
+      const visit = [...this.data.visits].reverse().find((v) => v.emrPatientId === emrPatientId)
+      const draft: Draft = {
+        id: this.id('dr'),
+        version: 1,
+        status: 'draft',
+        source: { kind: 'visit', id: visit?.id ?? this.id('v') },
+        emrPatientId,
+        focus: '(확인 필요)',
+        data: `${patient.roomLabel} ${patient.bedLabel}.`,
+        action: dictation.text,
+        response: '(확인 필요)',
+        dictation: dictation.text,
+        generatedBy: 'fallback',
+        fallCheckResult: null,
+        confirmedBy: null,
+        confirmedAt: null,
+        copiedAt: null,
+      }
+      this.data.drafts.push(draft)
+      this.emit('charting.draft.ready', { draftId: draft.id, emrPatientId })
+    }, DRAFT_DELAY_MS)
+    return true
   }
 
   /** 개발용 경보 생성. 잠시 뒤 폰 2대 수신으로 바뀐다 */
@@ -271,8 +282,41 @@ export class MockWard {
       event.arrivedBy = nurse.name
       event.arrivedAt = visit.startedAt
       this.emit('safety.event.updated', structuredClone(event))
+      setTimeout(
+        () => this.draftForEvent(event, patient.roomLabel, patient.bedLabel),
+        DRAFT_DELAY_MS,
+      )
     }
     return true
+  }
+
+  /** 도착한 간호사가 구술을 마쳤다고 치고 경보 처리 기록 초안을 만든다(차팅 시나리오 4~5단계) */
+  private draftForEvent(event: SafetyEvent, roomLabel: string, bedLabel: string) {
+    if (event.closedAt || event.draftId) return
+    const isFall = event.kind === 'fall' || event.kind === 'fall_suspected'
+    const draft: Draft = {
+      id: this.id('dr'),
+      version: 1,
+      status: 'draft',
+      source: { kind: 'event', id: event.id },
+      emrPatientId: event.emrPatientId,
+      focus: isFall ? '낙상 위험' : '이탈 위험',
+      data: `${roomLabel} ${bedLabel}. ${event.evidence}로 경보 발생.`,
+      action: isFall ? '침상 옆 바닥에 앉아 있는 환자 확인, 침상으로 이동 도움.' : UNSURE_TEXT,
+      response: UNSURE_TEXT,
+      dictation: isFall
+        ? '침대 옆에 앉아 계셨음, 외상 없음, 침상으로 옮겨 드림'
+        : '출입문 앞에서 만나 병실로 모셔 옴',
+      generatedBy: 'llm',
+      fallCheckResult: isFall ? 'sat_down' : null,
+      confirmedBy: null,
+      confirmedAt: null,
+      copiedAt: null,
+    }
+    this.data.drafts.push(draft)
+    event.draftId = draft.id
+    this.emit('safety.event.updated', structuredClone(event))
+    this.emit('charting.draft.ready', { draftId: draft.id, emrPatientId: event.emrPatientId })
   }
 
   /** 테스트·시연 패널이 임의 봉투를 보낼 때 */
