@@ -1,0 +1,80 @@
+import { config } from '../config.ts'
+
+/** RFC 9457 ProblemDetail. 백엔드는 오류를 이 형식으로 보낸다(application.yaml problemdetails). */
+export interface ProblemDetail {
+  type?: string
+  title?: string
+  status: number
+  detail?: string
+  instance?: string
+  [extra: string]: unknown
+}
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly problem: ProblemDetail
+
+  constructor(problem: ProblemDetail) {
+    super(problem.detail || problem.title || `HTTP ${problem.status}`)
+    this.name = 'ApiError'
+    this.status = problem.status
+    this.problem = problem
+  }
+
+  /** 초안 version 충돌. 최신본을 다시 불러와야 한다 */
+  get isConflict() {
+    return this.status === 409
+  }
+
+  /** 서버에 닿지 못함(오프라인, 프록시 대상 꺼짐) */
+  get isNetwork() {
+    return this.status === 0
+  }
+}
+
+export interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  body?: unknown
+  signal?: AbortSignal
+}
+
+export function apiUrl(path: string, base = config.apiBase): string {
+  // 상대 경로도 절대 URL 로 만든다. jsdom·Node fetch 는 상대 URL 을 받지 않는다.
+  return new URL(path, base || globalThis.location?.origin || 'http://localhost').toString()
+}
+
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', body, signal } = options
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+
+  let res: Response
+  try {
+    res = await fetch(apiUrl(path), {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    })
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
+    throw new ApiError({ status: 0, title: '서버에 연결할 수 없습니다' })
+  }
+
+  if (!res.ok) throw new ApiError(await readProblem(res))
+  if (res.status === 204) return undefined as T
+  const text = await res.text()
+  return (text ? JSON.parse(text) : undefined) as T
+}
+
+async function readProblem(res: Response): Promise<ProblemDetail> {
+  const fallback: ProblemDetail = { status: res.status, title: res.statusText || undefined }
+  const type = res.headers.get('Content-Type') ?? ''
+  if (!type.includes('json')) return fallback
+  try {
+    const body = (await res.json()) as Partial<ProblemDetail>
+    return { ...fallback, ...body, status: res.status }
+  } catch {
+    return fallback
+  }
+}

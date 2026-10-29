@@ -1,0 +1,307 @@
+// 메모리 안의 가짜 서버. MSW 핸들러(REST)와 가짜 WebSocket 이 같은 상태를 본다.
+// 상태를 바꾸면 실제 서버처럼 해당 봉투를 seq 를 올려 내보낸다.
+import type {
+  DevEventRequest,
+  DevProximityRequest,
+  Draft,
+  DraftConfirm,
+  DraftUpdate,
+  LoginResponse,
+  PendingItem,
+  PendingList,
+  SafetyEvent,
+  WardSnapshot,
+} from '../api/types.ts'
+import type { MessagePayloads, MessageType } from '../realtime/envelope.ts'
+import { mockLayout } from './layout.ts'
+import { createSeed, type MockData } from './seed.ts'
+
+export type Conflict = { conflict: Draft }
+
+/** "전달 안 됨"·수신 수는 서버가 정한다(계획서 6절). 목은 이 시간 뒤 2대 수신으로 바꾼다 */
+const DELIVERY_DELAY_MS = 1500
+
+export class MockWard {
+  private data: MockData
+  private seq = 0
+  private nextId = 1
+  private readonly listeners = new Set<(message: string) => void>()
+  private readonly now: () => number
+
+  constructor(now: () => number = Date.now) {
+    this.now = now
+    this.data = createSeed(now())
+  }
+
+  get wardId() {
+    return this.data.wardId
+  }
+
+  /** 시나리오 리셋. seq 는 서버 재시작처럼 0 으로 돌린다 */
+  reset() {
+    this.data = createSeed(this.now())
+    this.seq = 0
+  }
+
+  /** 가짜 WebSocket 연결. 돌려준 함수로 끊는다 */
+  connect(listener: (message: string) => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  // ---- 조회 ----
+
+  snapshot(): WardSnapshot {
+    const d = this.data
+    const lastVisits = new Map<string, (typeof d.visits)[number]>()
+    for (const v of d.visits) {
+      const current = lastVisits.get(v.emrPatientId)
+      if (!current || current.startedAt <= v.startedAt) lastVisits.set(v.emrPatientId, v)
+    }
+    return structuredClone({
+      wardId: d.wardId,
+      wardName: d.wardName,
+      seq: this.seq,
+      layout: mockLayout,
+      nurses: d.nurses,
+      patients: d.patients,
+      positions: d.positions,
+      openEvents: d.events.filter((e) => !e.closedAt),
+      lastVisits: [...lastVisits.values()],
+      devices: d.devices,
+    })
+  }
+
+  pending(): PendingList {
+    const d = this.data
+    const items: PendingItem[] = []
+    for (const e of d.events) {
+      if (e.closedAt) continue
+      items.push({
+        kind: 'unconfirmed_event',
+        id: `pending-${e.id}`,
+        eventId: e.id,
+        eventKind: e.kind,
+        emrPatientId: e.emrPatientId,
+        draftId: e.draftId,
+        occurredAt: e.occurredAt,
+      })
+    }
+    for (const dict of d.dictations) {
+      items.push({
+        kind: 'binding_needed',
+        id: `pending-${dict.id}`,
+        dictationId: dict.id,
+        text: dict.text,
+        nurseName: dict.nurseName,
+        candidates: dict.candidates,
+        createdAt: dict.createdAt,
+      })
+    }
+    for (const draft of d.drafts) {
+      if (draft.status === 'draft' && draft.source.kind === 'visit') {
+        items.push({
+          kind: 'draft_review',
+          id: `pending-${draft.id}`,
+          draftId: draft.id,
+          emrPatientId: draft.emrPatientId,
+          createdAt: this.visitStart(draft.source.id),
+        })
+      }
+      if (draft.status === 'confirmed') {
+        items.push({
+          kind: 'uncopied_record',
+          id: `pending-${draft.id}`,
+          draftId: draft.id,
+          emrPatientId: draft.emrPatientId,
+          confirmedAt: draft.confirmedAt!,
+        })
+      }
+    }
+    return structuredClone({ items })
+  }
+
+  login(loginId: string, password: string): LoginResponse | null {
+    const account = this.data.accounts.find((a) => a.loginId === loginId && a.password === password)
+    const nurse = account && this.data.nurses.find((n) => n.id === account.nurseId)
+    return nurse ? { nurse: { ...nurse }, wardId: this.data.wardId } : null
+  }
+
+  draft(id: string): Draft | undefined {
+    const draft = this.findDraft(id)
+    return draft && structuredClone(draft)
+  }
+
+  // ---- 변경 ----
+
+  updateDraft(id: string, update: DraftUpdate): Draft | Conflict | undefined {
+    const draft = this.findDraft(id)
+    if (!draft) return undefined
+    if (draft.version !== update.version || draft.status !== 'draft') {
+      return { conflict: structuredClone(draft) }
+    }
+    Object.assign(draft, {
+      focus: update.focus,
+      data: update.data,
+      action: update.action,
+      response: update.response,
+      version: draft.version + 1,
+    })
+    return structuredClone(draft)
+  }
+
+  confirmDraft(id: string, body: DraftConfirm): Draft | Conflict | undefined {
+    const draft = this.findDraft(id)
+    if (!draft) return undefined
+    if (draft.version !== body.version || draft.status !== 'draft') {
+      return { conflict: structuredClone(draft) }
+    }
+    const nurse = this.data.nurses.find((n) => n.id === body.confirmedBy)
+    Object.assign(draft, {
+      status: 'confirmed',
+      version: draft.version + 1,
+      confirmedBy: nurse?.name ?? body.confirmedBy,
+      confirmedAt: this.iso(),
+      fallCheckResult: body.fallCheckResult ?? draft.fallCheckResult,
+    })
+
+    // 경보 처리 기록을 확정하면 경보가 닫힌다(차팅 계획서 경보 상태 흐름).
+    if (draft.source.kind === 'event') {
+      const event = this.data.events.find((e) => e.id === draft.source.id)
+      if (event && !event.closedAt) {
+        event.closedAt = this.iso()
+        this.emit('safety.event.updated', structuredClone(event))
+      }
+    }
+    this.emit('pending.changed', {})
+    return structuredClone(draft)
+  }
+
+  markCopied(id: string): Draft | undefined {
+    const draft = this.findDraft(id)
+    if (!draft || draft.status === 'draft') return undefined
+    draft.status = 'copied'
+    draft.copiedAt = this.iso()
+    this.emit('pending.changed', {})
+    return structuredClone(draft)
+  }
+
+  resolveDictation(dictationId: string, emrPatientId: string): Draft | undefined {
+    const index = this.data.dictations.findIndex((d) => d.id === dictationId)
+    const dictation = this.data.dictations[index]
+    const patient = this.data.patients.find((p) => p.emrPatientId === emrPatientId)
+    if (!dictation || !patient) return undefined
+    if (!dictation.candidates.some((c) => c.emrPatientId === emrPatientId)) return undefined
+
+    this.data.dictations.splice(index, 1)
+    const visit = [...this.data.visits].reverse().find((v) => v.emrPatientId === emrPatientId)
+    const draft: Draft = {
+      id: this.id('dr'),
+      version: 1,
+      status: 'draft',
+      source: { kind: 'visit', id: visit?.id ?? this.id('v') },
+      emrPatientId,
+      focus: '(확인 필요)',
+      data: `${patient.roomLabel} ${patient.bedLabel}.`,
+      action: dictation.text,
+      response: '(확인 필요)',
+      dictation: dictation.text,
+      generatedBy: 'fallback',
+      fallCheckResult: null,
+      confirmedBy: null,
+      confirmedAt: null,
+      copiedAt: null,
+    }
+    this.data.drafts.push(draft)
+    this.emit('charting.draft.ready', { draftId: draft.id, emrPatientId })
+    return structuredClone(draft)
+  }
+
+  /** 개발용 경보 생성. 잠시 뒤 폰 2대 수신으로 바뀐다 */
+  createEvent(request: DevEventRequest): SafetyEvent | undefined {
+    const patient = this.data.patients.find((p) => p.emrPatientId === request.emrPatientId)
+    if (!patient) return undefined
+    const position = this.data.positions.find((p) => p.emrPatientId === patient.emrPatientId)
+    const event: SafetyEvent = {
+      id: this.id('ev'),
+      kind: request.kind,
+      emrPatientId: patient.emrPatientId,
+      occurredAt: this.iso(),
+      zoneId: position?.zoneId ?? patient.zoneId,
+      roomLabel: patient.roomLabel,
+      bedLabel: patient.bedLabel,
+      evidence: EVIDENCE[request.kind],
+      receivedCount: 0,
+      deliveryFailed: false,
+      arrivedBy: null,
+      arrivedAt: null,
+      closedAt: null,
+      draftId: null,
+    }
+    this.data.events.push(event)
+    this.emit('safety.event.created', structuredClone(event))
+
+    setTimeout(() => {
+      if (event.closedAt) return
+      event.receivedCount = 2
+      this.emit('safety.event.updated', structuredClone(event))
+    }, DELIVERY_DELAY_MS)
+    return structuredClone(event)
+  }
+
+  /** 개발용 근접 주입. 방문을 시작하고, 열린 경보가 있으면 도착으로 남긴다 */
+  proximity(request: DevProximityRequest): boolean {
+    const nurse = this.data.nurses.find((n) => n.id === request.nurseId)
+    const patient = this.data.patients.find((p) => p.emrPatientId === request.emrPatientId)
+    if (!nurse || !patient) return false
+
+    const visit = {
+      id: this.id('v'),
+      emrPatientId: patient.emrPatientId,
+      nurseName: nurse.name,
+      startedAt: this.iso(),
+      endedAt: null,
+      method: 'replay' as const,
+    }
+    this.data.visits.push(visit)
+    this.emit('visit.changed', structuredClone(visit))
+
+    for (const event of this.data.events) {
+      if (event.emrPatientId !== patient.emrPatientId || event.closedAt || event.arrivedAt) continue
+      event.arrivedBy = nurse.name
+      event.arrivedAt = visit.startedAt
+      this.emit('safety.event.updated', structuredClone(event))
+    }
+    return true
+  }
+
+  /** 테스트·시연 패널이 임의 봉투를 보낼 때 */
+  emit<T extends MessageType>(type: T, payload: MessagePayloads[T]) {
+    this.seq += 1
+    const message = JSON.stringify({ type, seq: this.seq, ts: this.iso(), payload })
+    this.listeners.forEach((listener) => listener(message))
+  }
+
+  private findDraft(id: string) {
+    return this.data.drafts.find((d) => d.id === id)
+  }
+
+  private visitStart(visitId: string) {
+    return this.data.visits.find((v) => v.id === visitId)?.startedAt ?? this.iso()
+  }
+
+  private iso() {
+    return new Date(this.now()).toISOString()
+  }
+
+  private id(prefix: string) {
+    return `${prefix}-mock-${this.nextId++}`
+  }
+}
+
+const EVIDENCE: Record<SafetyEvent['kind'], string> = {
+  fall: 'mmWave 바닥 체류 감지',
+  fall_suspected: 'mmWave 자세 급변 + 바닥 체류',
+  exit_approach: '출입문 3m 안 접근',
+  pattern_change: '야간 이동 3회 → 9회 (3일째)',
+}

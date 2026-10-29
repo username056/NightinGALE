@@ -1,0 +1,112 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { mockLayout } from './layout.ts'
+import { MockWard } from './ward.ts'
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-10-28T12:40:00Z'))
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+function setup() {
+  const ward = new MockWard()
+  const messages: { type: string; seq: number; payload: Record<string, unknown> }[] = []
+  ward.connect((text) => messages.push(JSON.parse(text)))
+  return { ward, messages }
+}
+
+describe('도면', () => {
+  test('sim-layout 구역·앵커를 유지하고 병실 이름을 붙인다', () => {
+    expect(mockLayout.bounds).toEqual([0, 0, 12, 7.4])
+    expect(mockLayout.anchors.map((a) => a.id)).toEqual(['A', 'B', 'C'])
+    expect(mockLayout.zones.find((z) => z.id === 'room-101')?.label).toBe('305호')
+    expect(mockLayout.zones.find((z) => z.id === 'exit-door')?.kind).toBe('exit')
+  })
+
+  test('부족 항목(침상, 출입문)을 임시로 더한다', () => {
+    expect(mockLayout.beds.every((b) => b.radiusM === 1.5)).toBe(true)
+    expect(mockLayout.doors[0].approachRadiusM).toBe(3)
+  })
+})
+
+describe('MockWard', () => {
+  test('스냅샷은 현재 seq 를 담는다', () => {
+    const { ward } = setup()
+    expect(ward.snapshot().seq).toBe(0)
+    ward.emit('pending.changed', {})
+    expect(ward.snapshot().seq).toBe(1)
+  })
+
+  test('시드 미처리는 검토 대기 초안과 확인 필요 구술이다', () => {
+    const kinds = new MockWard().pending().items.map((i) => i.kind)
+    expect(kinds).toEqual(['binding_needed', 'draft_review'])
+  })
+
+  test('경보를 만들면 created 를 보내고 잠시 뒤 수신 2대로 갱신한다', () => {
+    const { ward, messages } = setup()
+    ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-kim' })
+    expect(messages.map((m) => [m.seq, m.type])).toEqual([[1, 'safety.event.created']])
+
+    vi.advanceTimersByTime(1500)
+    expect(messages[1].type).toBe('safety.event.updated')
+    expect(messages[1].payload.receivedCount).toBe(2)
+  })
+
+  test('근접 주입은 방문을 남기고 열린 경보에 도착을 기록한다', () => {
+    const { ward, messages } = setup()
+    ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-kim' })
+    ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-kim' })
+
+    expect(messages.map((m) => m.type)).toEqual([
+      'safety.event.created',
+      'visit.changed',
+      'safety.event.updated',
+    ])
+    expect(messages[2].payload.arrivedBy).toBe('간호사 B')
+  })
+
+  test('version 이 다르면 충돌로 최신본을 돌려준다', () => {
+    const { ward } = setup()
+    const result = ward.updateDraft('dr-visit-kim-1', {
+      version: 99,
+      focus: '',
+      data: '',
+      action: '',
+      response: '',
+    })
+    expect(result && 'conflict' in result && result.conflict.version).toBe(1)
+  })
+
+  test('확정하면 복사 안 한 기록이 되고, 복사하면 미처리에서 빠진다', () => {
+    const { ward, messages } = setup()
+    ward.confirmDraft('dr-visit-kim-1', { version: 1, confirmedBy: 'nurse-a' })
+    expect(ward.draft('dr-visit-kim-1')?.confirmedBy).toBe('간호사 A')
+    expect(ward.pending().items.map((i) => i.kind)).toContain('uncopied_record')
+
+    ward.markCopied('dr-visit-kim-1')
+    expect(ward.pending().items.map((i) => i.kind)).toEqual(['binding_needed'])
+    expect(messages.map((m) => m.type)).toEqual(['pending.changed', 'pending.changed'])
+  })
+
+  test('확인 필요 구술에서 후보를 고르면 초안이 생긴다', () => {
+    const { ward, messages } = setup()
+    const draft = ward.resolveDictation('dict-1', 'p-park')
+
+    expect(draft?.emrPatientId).toBe('p-park')
+    expect(messages[0].type).toBe('charting.draft.ready')
+    expect(ward.pending().items.some((i) => i.kind === 'binding_needed')).toBe(false)
+  })
+
+  test('후보에 없는 환자는 고를 수 없다', () => {
+    expect(new MockWard().resolveDictation('dict-1', 'p-lee')).toBeUndefined()
+  })
+
+  test('잘못된 비밀번호는 로그인되지 않는다', () => {
+    const ward = new MockWard()
+    expect(ward.login('nurse-a', 'x')).toBeNull()
+    expect(ward.login('nurse-a', '1234')?.nurse.name).toBe('간호사 A')
+  })
+})

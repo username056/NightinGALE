@@ -1,7 +1,28 @@
+/* 색·크기는 여기서만 정한다. 경보 단계·위치 상태 색을 한 곳에 둔다(계획서 4절). */
 :root {
+  --color-bg: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-border: #d8dce2;
+  --color-text: #1f2328;
+  --color-muted: #656d76;
+  --color-accent: #0969da;
+  --color-ok: #1a7f37;
+  --color-warning: #9a6700;
+  --color-critical: #cf222e;
+
+  /* 위치 상태(UWB 계획서 6.2). 지도에서 FE-08 이 쓴다 */
+  --position-valid: #0969da;
+  --position-degraded: #0969da;
+  --position-stale: #656d76;
+  --position-unknown: #8c959f;
+
+  --topbar-height: 48px;
+  --banner-height: 44px;
+  --side-width: 400px;
+
   font-family: system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif;
-  color: #1f2328;
-  background: #f6f7f9;
+  color: var(--color-text);
+  background: var(--color-bg);
 }
 
 *,
@@ -10,8 +31,15 @@
   box-sizing: border-box;
 }
 
+html,
+body,
+#root {
+  height: 100%;
+}
+
 body {
   margin: 0;
   min-width: 1280px;
   min-height: 720px;
+  background: var(--color-bg);
 }

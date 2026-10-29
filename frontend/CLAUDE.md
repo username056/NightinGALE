@@ -4,7 +4,8 @@
 
 ## 지금 상태
 
-- FE-01(S15P31C101-387) 프로젝트 초기화까지 끝났다. 다음은 FE-02(S15P31C101-388) 기반 모듈이다.
+- S15P31C101-382(FE-01~04)까지 끝났다. 기반 모듈, 실시간 통로, 목 환경, 화면 뼈대가 있다. 다음은 S15P31C101-383(FE-05 미처리 목록·확인 필요)이다.
+- 화면 뼈대의 각 영역은 기능 폴더의 컴포넌트 하나로 비워 두었다. 해당 하위 작업에서 그 파일만 채운다: 경보 배너 `features/alerts/AlertBanner.tsx`(FE-09), 지도 `features/map/WardMap.tsx`(FE-07·08), 환자 `features/patients/PatientList.tsx`(FE-10), 미처리 `features/pending/PendingList.tsx`(FE-05).
 - 백엔드 도메인 API는 아직 없다. `backend/`는 WebSocket `/ws/wards/{wardId}`와 `/actuator/health`만 있다. 화면은 MSW·가짜 WebSocket 목으로 먼저 완성한다(`VITE_USE_MOCK=true`).
 - 백엔드 코드는 고치지 않는다. 필요한 API·필드는 계획서 6절 초안에 맞춰 목으로 만들고, 차이는 메모로 남긴다.
 
@@ -21,9 +22,8 @@
 
 ## 브랜치·커밋
 
-- 브랜치: `feature/S15P31C101-<키>-frontend-<설명>` (dev에서 만들고 dev로 MR)
-- 커밋: `feat(frontend): <요약> [S15P31C101-<키>]`
-- 키는 하위 작업 키를 쓴다.
+- 브랜치는 스토리 단위로 하나: `feature/S15P31C101-<스토리 키>-frontend-<설명>` (dev에서 만들고 dev로 MR)
+- 커밋은 하위 작업 단위로 나눈다: `feat(frontend): <요약> [S15P31C101-<하위 작업 키>]`
 
 | 하위 작업 | 키 | 스토리 |
 |---|---|---|
@@ -43,4 +43,16 @@
 ## 환경 메모
 
 - Windows 저장소라 작업 트리가 CRLF다. 리눅스 쪽 git으로 상태를 보면 모든 파일이 바뀐 것처럼 보일 수 있으니 `git -c core.autocrlf=true`로 확인한다.
-- 목 데이터 원본: `../backend/tools/uwb_sim/layouts/sim-layout-01.json`, `../data/sim/room-to-exit-seed1/truth.csv`.
+- 목 데이터 원본: `../backend/tools/uwb_sim/layouts/sim-layout-01.json`(→ `src/mocks/data/` 에 복사), `../data/sim/room-to-exit-seed1/truth.csv`.
+- 목 구조: `src/mocks/ward.ts`의 `MockWard`가 메모리 상태를 들고, MSW 핸들러(REST)와 가짜 WebSocket(`createMockSocketFactory`)이 같은 상태를 본다. 테스트도 같은 것을 `msw/node`로 쓴다(`src/app/app.test.tsx`). 목 시험 계정은 `src/mocks/seed.ts`.
+- MSW는 3.x다. 2.x와 달리 `onUnhandledRequest` 대신 `onUnhandledFrame`이고, worker 스크립트는 `msw/vite` 플러그인이 서빙하므로 `public/`에 두지 않는다.
+
+## 계획서 6절 초안과 다른 점 (백엔드와 맞출 것)
+
+목을 만들며 초안에 없던 것을 정했다. 실제 API가 나오면 `src/api/` 안에서 흡수한다.
+
+- 스냅샷에 `nurses`(확정자 선택용)와 `seq`를 넣었다. `seq`는 S15P31C101-351에 요청한 항목이다.
+- 스냅샷 `layout`에 `beds`, `doors`, `mmwaveSensors`, 구역 `kind`·`label`을 넣었다(계획서 2절의 부족 항목).
+- 미처리 항목 종류에 `draft_review`(방문 중 구술로 만든 검토 대기 초안)를 더했다. 초안 표의 세 종류만으로는 `charting.draft.ready`를 담을 곳이 없다.
+- 로그인은 `{loginId, password}` → `{nurse, wardId}`로 가정했다.
+- 초안 확정 요청에도 `version`을 넣었다(PUT과 같은 충돌 처리).

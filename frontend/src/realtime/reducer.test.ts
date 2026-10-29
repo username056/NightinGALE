@@ -1,0 +1,172 @@
+import { describe, expect, test } from 'vitest'
+import { envelope, eventFixture, positionFixture, snapshotFixture } from '../test/fixtures.ts'
+import { applyMessage, fromSnapshot, ingest } from './reducer.ts'
+
+const base = () =>
+  fromSnapshot(
+    snapshotFixture({
+      seq: 10,
+      positions: [positionFixture()],
+      openEvents: [eventFixture()],
+      lastVisits: [
+        {
+          id: 'v-1',
+          emrPatientId: 'p-kim',
+          nurseName: '간호사 A',
+          startedAt: '2026-10-28T11:30:00Z',
+          endedAt: '2026-10-28T11:35:00Z',
+          method: 'uwb',
+        },
+      ],
+    }),
+  )
+
+describe('fromSnapshot', () => {
+  test('목록을 id 로 찾는 맵으로 바꾸고 seq 를 가져온다', () => {
+    const state = base()
+    expect(state.seq).toBe(10)
+    expect(state.positions['tag-01'].x).toBe(3)
+    expect(state.openEvents['ev-1'].kind).toBe('fall_suspected')
+    expect(state.lastVisits['p-kim'].nurseName).toBe('간호사 A')
+    expect(state.pendingRevision).toBe(0)
+  })
+})
+
+describe('ingest: seq 순서', () => {
+  test('마지막+1 이면 적용하고 seq 를 올린다', () => {
+    const result = ingest(base(), envelope(11, 'position.updated', positionFixture({ x: 4 })))
+    expect(result.kind).toBe('applied')
+    if (result.kind !== 'applied') return
+    expect(result.state.seq).toBe(11)
+    expect(result.state.positions['tag-01'].x).toBe(4)
+  })
+
+  test('마지막 이하면 중복으로 무시한다', () => {
+    const state = base()
+    expect(ingest(state, envelope(10, 'pending.changed', {})).kind).toBe('duplicate')
+    expect(ingest(state, envelope(3, 'pending.changed', {})).kind).toBe('duplicate')
+  })
+
+  test('건너뛰면 gap 과 기대 순번을 알린다', () => {
+    expect(ingest(base(), envelope(13, 'pending.changed', {}))).toEqual({
+      kind: 'gap',
+      expected: 11,
+      got: 13,
+    })
+  })
+
+  test('원래 상태는 바꾸지 않는다', () => {
+    const state = base()
+    ingest(state, envelope(11, 'position.updated', positionFixture({ x: 9 })))
+    expect(state.positions['tag-01'].x).toBe(3)
+    expect(state.seq).toBe(10)
+  })
+})
+
+describe('applyMessage: 종류별', () => {
+  test('position.updated 는 대상별로 바꾼다', () => {
+    const next = applyMessage(
+      base(),
+      envelope(
+        11,
+        'position.updated',
+        positionFixture({ targetId: 'tag-02', state: 'stale', x: null, y: null }),
+      ),
+    )
+    expect(next.positions['tag-02'].state).toBe('stale')
+    expect(next.positions['tag-01'].x).toBe(3)
+  })
+
+  test('safety.event.created 는 열린 경보에 넣고 미처리를 다시 부르게 한다', () => {
+    const next = applyMessage(
+      base(),
+      envelope(11, 'safety.event.created', eventFixture({ id: 'ev-2', kind: 'exit_approach' })),
+    )
+    expect(Object.keys(next.openEvents)).toEqual(['ev-1', 'ev-2'])
+    expect(next.pendingRevision).toBe(1)
+  })
+
+  test('safety.event.updated 는 수신·도착을 반영한다', () => {
+    const next = applyMessage(
+      base(),
+      envelope(
+        11,
+        'safety.event.updated',
+        eventFixture({
+          receivedCount: 2,
+          arrivedBy: '간호사 B',
+          arrivedAt: '2026-10-28T12:42:00Z',
+        }),
+      ),
+    )
+    expect(next.openEvents['ev-1'].receivedCount).toBe(2)
+    expect(next.openEvents['ev-1'].arrivedBy).toBe('간호사 B')
+  })
+
+  test('safety.event.updated 에 closedAt 이 있으면 열린 경보에서 뺀다', () => {
+    const next = applyMessage(
+      base(),
+      envelope(11, 'safety.event.updated', eventFixture({ closedAt: '2026-10-28T12:50:00Z' })),
+    )
+    expect(next.openEvents['ev-1']).toBeUndefined()
+  })
+
+  test('visit.changed 는 더 최근 방문만 마지막 방문으로 둔다', () => {
+    const newer = applyMessage(
+      base(),
+      envelope(11, 'visit.changed', {
+        id: 'v-2',
+        emrPatientId: 'p-kim',
+        nurseName: '간호사 B',
+        startedAt: '2026-10-28T12:42:00Z',
+        endedAt: null,
+        method: 'uwb',
+      }),
+    )
+    expect(newer.lastVisits['p-kim'].nurseName).toBe('간호사 B')
+
+    const older = applyMessage(
+      base(),
+      envelope(11, 'visit.changed', {
+        id: 'v-0',
+        emrPatientId: 'p-kim',
+        nurseName: '간호사 C',
+        startedAt: '2026-10-28T10:00:00Z',
+        endedAt: '2026-10-28T10:05:00Z',
+        method: 'manual',
+      }),
+    )
+    expect(older.lastVisits['p-kim'].nurseName).toBe('간호사 A')
+  })
+
+  test.each([
+    ['charting.binding.needed', { dictationId: 'd-1' }],
+    ['charting.draft.ready', { draftId: 'dr-1', emrPatientId: 'p-kim' }],
+    ['pending.changed', {}],
+  ] as const)('%s 는 미처리 목록을 다시 부르게 한다', (type, payload) => {
+    const next = applyMessage(base(), envelope(11, type, payload as never))
+    expect(next.pendingRevision).toBe(1)
+  })
+
+  test('device.status 는 장치별로 바꾼다', () => {
+    const next = applyMessage(
+      base(),
+      envelope(11, 'device.status', {
+        deviceId: 'anchor-A',
+        kind: 'anchor',
+        label: '앵커 A',
+        online: false,
+        battery: null,
+        lastSeenAt: '2026-10-28T12:39:00Z',
+      }),
+    )
+    expect(next.devices['anchor-A'].online).toBe(false)
+  })
+
+  test('모르는 type 은 seq 만 올린다', () => {
+    const state = base()
+    const next = applyMessage(state, { type: 'task.changed', seq: 11, ts: '', payload: {} })
+    expect(next.seq).toBe(11)
+    expect(next.positions).toBe(state.positions)
+  })
+})

@@ -1,0 +1,23 @@
+.empty,
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 100%;
+  padding: 0 16px;
+  font-size: 15px;
+}
+
+.empty {
+  color: var(--color-muted);
+}
+
+.banner {
+  color: #fff;
+  background: var(--color-critical);
+}
+
+.more {
+  margin-left: auto;
+  font-weight: 600;
+}

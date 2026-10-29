@@ -33,6 +33,29 @@ pnpm dev                     # http://localhost:5173
 
 개발 서버는 `/api`, `/ws`, `/actuator`를 `DEV_PROXY_TARGET`(기본 `http://localhost:8080`)으로 넘긴다. 백엔드를 띄운 뒤 http://localhost:5173/actuator/health 가 열리면 프록시가 동작하는 것이다.
 
+### 목 모드
+
+백엔드 도메인 API가 나오기 전까지는 `VITE_USE_MOCK=true`(기본)로 쓴다. REST는 MSW가, WebSocket은 가짜 소켓이 받고, 둘 다 `src/mocks/ward.ts`의 메모리 상태를 본다. 시험 계정은 `nurse-a` / `1234` (`src/mocks/seed.ts`).
+
+브라우저 콘솔에서 개발용 API를 부르면 경보·도착이 실시간으로 반영된다.
+
+```js
+fetch('/api/dev/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'fall_suspected', emrPatientId: 'p-kim' }) })
+fetch('/api/dev/proximity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nurseId: 'nurse-b', emrPatientId: 'p-kim' }) })
+```
+
+## 폴더
+
+| 폴더 | 내용 |
+|---|---|
+| `src/api/` | fetch 래퍼(ProblemDetail → `ApiError`), 엔드포인트, 타입 |
+| `src/realtime/` | 봉투 리듀서(seq), 재연결 소켓, 동기화(`WardSync`), Zustand 스토어 |
+| `src/platform/` | 소리·클립보드·알림·전체 화면·세션 저장. 브라우저 기능은 여기서만 (ESLint가 막는다) |
+| `src/lib/` | 시각·좌표 순수 함수 |
+| `src/features/` | 화면 기능별 컴포넌트 (auth, ward, alerts, map, patients, pending) |
+| `src/mocks/` | 목 서버 상태, MSW 핸들러, 가짜 WebSocket, 시드 |
+| `src/app/` | 라우터(`/login`, `/wards/:wardId`)와 Provider |
+
 ## 명령
 
 ```bash

@@ -1,0 +1,106 @@
+// 화면 상태 = 스냅샷 + 그 뒤 봉투(계획서 5절). 모두 순수 함수다.
+import type {
+  DeviceStatus,
+  Nurse,
+  Patient,
+  Position,
+  SafetyEvent,
+  Visit,
+  WardLayout,
+  WardSnapshot,
+} from '../api/types.ts'
+import type { Envelope, WardMessage } from './envelope.ts'
+
+export interface WardState {
+  wardId: string
+  wardName: string
+  /** 마지막으로 반영한 봉투 순번 */
+  seq: number
+  layout: WardLayout
+  nurses: Nurse[]
+  patients: Patient[]
+  /** targetId → 위치 */
+  positions: Record<string, Position>
+  /** eventId → 닫히지 않은 경보 */
+  openEvents: Record<string, SafetyEvent>
+  /** emrPatientId → 마지막 방문 */
+  lastVisits: Record<string, Visit>
+  /** deviceId → 상태 */
+  devices: Record<string, DeviceStatus>
+  /** 미처리 목록을 다시 조회해야 할 때마다 1씩 오른다. 미처리 자체는 REST 로 받는다 */
+  pendingRevision: number
+}
+
+function byKey<T>(items: T[], key: (item: T) => string): Record<string, T> {
+  return Object.fromEntries(items.map((item) => [key(item), item]))
+}
+
+export function fromSnapshot(s: WardSnapshot): WardState {
+  return {
+    wardId: s.wardId,
+    wardName: s.wardName,
+    seq: s.seq,
+    layout: s.layout,
+    nurses: s.nurses,
+    patients: s.patients,
+    positions: byKey(s.positions, (p) => p.targetId),
+    openEvents: byKey(
+      s.openEvents.filter((e) => !e.closedAt),
+      (e) => e.id,
+    ),
+    lastVisits: byKey(s.lastVisits, (v) => v.emrPatientId),
+    devices: byKey(s.devices, (d) => d.deviceId),
+    pendingRevision: 0,
+  }
+}
+
+export type IngestResult =
+  | { kind: 'applied'; state: WardState }
+  | { kind: 'duplicate' }
+  | { kind: 'gap'; expected: number; got: number }
+
+/** seq 를 검사하고 적용한다. gap 이면 호출한 쪽이 스냅샷부터 다시 맞춘다 */
+export function ingest(state: WardState, env: Envelope): IngestResult {
+  const expected = state.seq + 1
+  if (env.seq < expected) return { kind: 'duplicate' }
+  if (env.seq > expected) return { kind: 'gap', expected, got: env.seq }
+  return { kind: 'applied', state: applyMessage(state, env) }
+}
+
+/** seq 검사 없이 봉투 하나를 반영한다. 모르는 type 은 seq 만 올린다 */
+export function applyMessage(state: WardState, env: Envelope): WardState {
+  const next = { ...state, seq: env.seq }
+  const msg = env as WardMessage
+
+  switch (msg.type) {
+    case 'position.updated':
+      return { ...next, positions: { ...state.positions, [msg.payload.targetId]: msg.payload } }
+
+    case 'safety.event.created':
+    case 'safety.event.updated': {
+      const event = msg.payload
+      const openEvents = { ...state.openEvents }
+      if (event.closedAt) delete openEvents[event.id]
+      else openEvents[event.id] = event
+      return { ...next, openEvents, pendingRevision: state.pendingRevision + 1 }
+    }
+
+    case 'visit.changed': {
+      const visit = msg.payload
+      const current = state.lastVisits[visit.emrPatientId]
+      if (current && current.id !== visit.id && current.startedAt > visit.startedAt) return next
+      return { ...next, lastVisits: { ...state.lastVisits, [visit.emrPatientId]: visit } }
+    }
+
+    case 'charting.binding.needed':
+    case 'charting.draft.ready':
+    case 'pending.changed':
+      return { ...next, pendingRevision: state.pendingRevision + 1 }
+
+    case 'device.status':
+      return { ...next, devices: { ...state.devices, [msg.payload.deviceId]: msg.payload } }
+
+    default:
+      return next
+  }
+}

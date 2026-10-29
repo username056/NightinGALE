@@ -1,0 +1,79 @@
+// 계획서 6절 REST 초안의 MSW 핸들러. 브라우저(setupWorker)와 테스트(setupServer)가 같이 쓴다.
+import { http, HttpResponse } from 'msw'
+import type {
+  DevEventRequest,
+  DevProximityRequest,
+  DraftConfirm,
+  DraftUpdate,
+  LoginRequest,
+} from '../api/types.ts'
+import type { MockWard } from './ward.ts'
+
+function problem(status: number, title: string, detail?: string) {
+  return HttpResponse.json(
+    { type: 'about:blank', title, status, detail },
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  )
+}
+
+const notFound = () => problem(404, 'Not Found', '대상을 찾을 수 없습니다')
+const conflict = () =>
+  problem(409, 'Conflict', '다른 곳에서 먼저 고쳤습니다. 최신본을 다시 불러옵니다')
+
+export function createHandlers(ward: MockWard) {
+  return [
+    http.post('*/api/auth/login', async ({ request }) => {
+      const body = (await request.json()) as LoginRequest
+      const result = ward.login(body.loginId, body.password)
+      return result
+        ? HttpResponse.json(result)
+        : problem(401, 'Unauthorized', '아이디 또는 비밀번호가 맞지 않습니다')
+    }),
+
+    http.get('*/api/wards/:wardId/snapshot', ({ params }) =>
+      params.wardId === ward.wardId ? HttpResponse.json(ward.snapshot()) : notFound(),
+    ),
+
+    http.get('*/api/wards/:wardId/pending', ({ params }) =>
+      params.wardId === ward.wardId ? HttpResponse.json(ward.pending()) : notFound(),
+    ),
+
+    http.get('*/api/drafts/:id', ({ params }) => {
+      const draft = ward.draft(String(params.id))
+      return draft ? HttpResponse.json(draft) : notFound()
+    }),
+
+    http.put('*/api/drafts/:id', async ({ params, request }) => {
+      const result = ward.updateDraft(String(params.id), (await request.json()) as DraftUpdate)
+      if (!result) return notFound()
+      return 'conflict' in result ? conflict() : HttpResponse.json(result)
+    }),
+
+    http.post('*/api/drafts/:id/confirm', async ({ params, request }) => {
+      const result = ward.confirmDraft(String(params.id), (await request.json()) as DraftConfirm)
+      if (!result) return notFound()
+      return 'conflict' in result ? conflict() : HttpResponse.json(result)
+    }),
+
+    http.post('*/api/drafts/:id/copied', ({ params }) => {
+      const result = ward.markCopied(String(params.id))
+      return result ? HttpResponse.json(result) : notFound()
+    }),
+
+    http.post('*/api/dictations/:id/resolve', async ({ params, request }) => {
+      const { emrPatientId } = (await request.json()) as { emrPatientId: string }
+      const result = ward.resolveDictation(String(params.id), emrPatientId)
+      return result ? HttpResponse.json(result) : notFound()
+    }),
+
+    http.post('*/api/dev/events', async ({ request }) => {
+      const result = ward.createEvent((await request.json()) as DevEventRequest)
+      return result ? new HttpResponse(null, { status: 204 }) : notFound()
+    }),
+
+    http.post('*/api/dev/proximity', async ({ request }) => {
+      const ok = ward.proximity((await request.json()) as DevProximityRequest)
+      return ok ? new HttpResponse(null, { status: 204 }) : notFound()
+    }),
+  ]
+}
