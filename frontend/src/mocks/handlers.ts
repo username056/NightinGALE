@@ -62,8 +62,9 @@ export function createHandlers(ward: MockWard) {
 
     http.post('*/api/dictations/:id/resolve', async ({ params, request }) => {
       const { emrPatientId } = (await request.json()) as { emrPatientId: string }
-      const result = ward.resolveDictation(String(params.id), emrPatientId)
-      return result ? HttpResponse.json(result) : notFound()
+      // 초안은 나중에 charting.draft.ready 로 온다. 받아들였다는 뜻으로 202 만 돌려준다
+      const ok = ward.resolveDictation(String(params.id), emrPatientId)
+      return ok ? new HttpResponse(null, { status: 202 }) : notFound()
     }),
 
     http.post('*/api/dev/events', async ({ request }) => {

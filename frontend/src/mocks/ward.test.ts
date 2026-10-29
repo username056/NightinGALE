@@ -68,6 +68,24 @@ describe('MockWard', () => {
     expect(messages[2].payload.arrivedBy).toBe('간호사 B')
   })
 
+  test('경보에 도착하면 잠시 뒤 경보 처리 기록 초안이 생기고, 확정하면 경보가 닫힌다', () => {
+    const { ward, messages } = setup()
+    const event = ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-kim' })!
+    ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-kim' })
+    vi.advanceTimersByTime(800)
+
+    expect(messages.slice(-2).map((m) => m.type)).toEqual([
+      'safety.event.updated',
+      'charting.draft.ready',
+    ])
+    const draftId = String(messages.at(-1)!.payload.draftId)
+    expect(ward.pending().items[0]).toMatchObject({ kind: 'unconfirmed_event', draftId })
+    expect(ward.draft(draftId)?.fallCheckResult).toBe('sat_down')
+
+    ward.confirmDraft(draftId, { version: 1, confirmedBy: 'nurse-b' })
+    expect(ward.snapshot().openEvents.map((e) => e.id)).not.toContain(event.id)
+  })
+
   test('version 이 다르면 충돌로 최신본을 돌려준다', () => {
     const { ward } = setup()
     const result = ward.updateDraft('dr-visit-kim-1', {
@@ -91,17 +109,25 @@ describe('MockWard', () => {
     expect(messages.map((m) => m.type)).toEqual(['pending.changed', 'pending.changed'])
   })
 
-  test('확인 필요 구술에서 후보를 고르면 초안이 생긴다', () => {
+  test('확인 필요 구술에서 후보를 고르면 바로 빠지고, 초안은 잠시 뒤 도착한다', () => {
     const { ward, messages } = setup()
-    const draft = ward.resolveDictation('dict-1', 'p-park')
+    expect(ward.resolveDictation('dict-1', 'p-park')).toBe(true)
 
-    expect(draft?.emrPatientId).toBe('p-park')
-    expect(messages[0].type).toBe('charting.draft.ready')
+    expect(messages.map((m) => m.type)).toEqual(['pending.changed'])
     expect(ward.pending().items.some((i) => i.kind === 'binding_needed')).toBe(false)
+
+    vi.advanceTimersByTime(800)
+    expect(messages[1].type).toBe('charting.draft.ready')
+    expect(messages[1].payload.emrPatientId).toBe('p-park')
+    const review = ward.pending().items.filter((i) => i.kind === 'draft_review')
+    expect(review.map((i) => i.kind === 'draft_review' && i.emrPatientId)).toEqual([
+      'p-kim',
+      'p-park',
+    ])
   })
 
   test('후보에 없는 환자는 고를 수 없다', () => {
-    expect(new MockWard().resolveDictation('dict-1', 'p-lee')).toBeUndefined()
+    expect(new MockWard().resolveDictation('dict-1', 'p-lee')).toBe(false)
   })
 
   test('잘못된 비밀번호는 로그인되지 않는다', () => {

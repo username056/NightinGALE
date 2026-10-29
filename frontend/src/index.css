@@ -19,6 +19,8 @@
   --topbar-height: 48px;
   --banner-height: 44px;
   --side-width: 400px;
+  /* 초안 패널은 지도 위까지 덮는다. 1280 폭에서도 지도가 절반쯤 보이게 */
+  --draft-width: 760px;
 
   font-family: system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif;
   color: var(--color-text);

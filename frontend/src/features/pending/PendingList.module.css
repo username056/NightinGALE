@@ -5,9 +5,77 @@
 }
 
 .item {
-  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'badge title'
+    'badge meta';
+  column-gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 12px;
+  font: inherit;
   font-size: 14px;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
   border-bottom: 1px solid var(--color-border);
+  cursor: pointer;
+}
+
+.item:hover:not(:disabled) {
+  background: var(--color-bg);
+}
+
+.item[aria-current='true'] {
+  background: #ddf4ff;
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+.item:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.badge {
+  grid-area: badge;
+  min-width: 64px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  border-radius: 4px;
+  color: var(--color-accent);
+  background: #ddf4ff;
+}
+
+.item[data-kind='unconfirmed_event'] .badge {
+  color: var(--color-critical);
+  background: #ffebe9;
+}
+
+.item[data-kind='binding_needed'] .badge {
+  color: var(--color-warning);
+  background: #fff8c5;
+}
+
+.item[data-kind='uncopied_record'] .badge {
+  color: var(--color-ok);
+  background: #dafbe1;
+}
+
+.title {
+  grid-area: title;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  grid-area: meta;
+  font-size: 12px;
+  color: var(--color-muted);
 }
 
 .note {

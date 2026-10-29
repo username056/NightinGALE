@@ -1,12 +1,23 @@
 // 병동 화면 하나에 모든 것을 둔다. 왼쪽은 "어디에 누가 있나", 오른쪽은 "무엇을 처리해야 하나"(계획서 3절).
+import { useCallback, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useNow } from '../../hooks/useNow.ts'
-import { useWardStore, useWardSync } from '../../realtime/index.ts'
+import {
+  useWardStore,
+  useWardSync,
+  type ConnectionStatus,
+  type WardState,
+} from '../../realtime/index.ts'
 import { AlertBanner } from '../alerts/AlertBanner.tsx'
 import { useAuth } from '../auth/session.ts'
+import { BindingPanel } from '../drafts/BindingPanel.tsx'
+import { DraftPanel } from '../drafts/DraftPanel.tsx'
+import type { Selection } from '../drafts/selection.ts'
+import { SidePanel } from '../drafts/SidePanel.tsx'
 import { WardMap } from '../map/WardMap.tsx'
 import { PatientList } from '../patients/PatientList.tsx'
 import { PendingList } from '../pending/PendingList.tsx'
+import { usePending } from '../pending/usePending.ts'
 import { TopBar } from './TopBar.tsx'
 import styles from './WardPage.module.css'
 
@@ -33,35 +44,86 @@ export function WardPage() {
         />
       </div>
       {ward ? (
-        <>
-          <section className={styles.banner} aria-label="경보">
-            <AlertBanner ward={ward} />
-          </section>
-          <main className={styles.map}>
-            <WardMap layout={ward.layout} />
-          </main>
-          <aside className={styles.side}>
-            <section className={styles.panel} aria-labelledby="patients-title">
-              <h2 id="patients-title" className={styles.panelTitle}>
-                환자
-              </h2>
-              <div className={styles.panelBody}>
-                <PatientList ward={ward} now={now} />
-              </div>
-            </section>
-            <section className={styles.panel} aria-labelledby="pending-title">
-              <h2 id="pending-title" className={styles.panelTitle}>
-                미처리
-              </h2>
-              <div className={styles.panelBody}>
-                <PendingList ward={ward} status={status} />
-              </div>
-            </section>
-          </aside>
-        </>
+        <WardBody key={ward.wardId} ward={ward} status={status} now={now} />
       ) : (
         <p className={styles.loading}>병동 상태를 불러오는 중…</p>
       )}
     </div>
+  )
+}
+
+function WardBody({
+  ward,
+  status,
+  now,
+}: {
+  ward: WardState
+  status: ConnectionStatus
+  now: number
+}) {
+  const pending = usePending(ward.wardId, ward.pendingRevision, status)
+  const [selection, setSelection] = useState<Selection | null>(null)
+  const close = useCallback(() => setSelection(null), [])
+  const openDraft = useCallback((draftId: string) => setSelection({ kind: 'draft', draftId }), [])
+  const pendingItems = pending.data?.items ?? []
+
+  return (
+    <>
+      <section className={styles.banner} aria-label="경보">
+        <AlertBanner ward={ward} />
+      </section>
+      <main className={styles.map}>
+        <WardMap layout={ward.layout} />
+      </main>
+      <aside className={styles.side}>
+        <section className={styles.panel} aria-labelledby="patients-title">
+          <h2 id="patients-title" className={styles.panelTitle}>
+            환자
+          </h2>
+          <div className={styles.panelBody}>
+            <PatientList ward={ward} now={now} />
+          </div>
+        </section>
+        <section className={styles.panel} aria-labelledby="pending-title">
+          <h2 id="pending-title" className={styles.panelTitle}>
+            미처리
+          </h2>
+          <div className={styles.panelBody}>
+            <PendingList
+              query={pending}
+              ward={ward}
+              now={now}
+              selected={selection}
+              onSelect={setSelection}
+            />
+          </div>
+        </section>
+      </aside>
+
+      {/* 미처리 항목을 누르면 오른쪽 열을 덮으며 열린다(계획서 3절). 아래 목록은 그대로 살아 있다 */}
+      {selection?.kind === 'binding' && (
+        <div className={styles.overlay}>
+          <SidePanel key={selection.dictationId} title="확인 필요" onClose={close}>
+            <BindingPanel
+              item={pendingItems.find(
+                (i): i is Extract<typeof i, { kind: 'binding_needed' }> =>
+                  i.kind === 'binding_needed' && i.dictationId === selection.dictationId,
+              )}
+              pendingItems={pendingItems}
+              now={now}
+              onDraftReady={openDraft}
+            />
+          </SidePanel>
+        </div>
+      )}
+      {selection?.kind === 'draft' && (
+        // 구술 원문과 DAR 을 나란히 두려고 오른쪽 열보다 넓게 연다
+        <div className={`${styles.overlay} ${styles.wide}`}>
+          <SidePanel key={selection.draftId} title="간호기록 초안" onClose={close}>
+            <DraftPanel draftId={selection.draftId} ward={ward} />
+          </SidePanel>
+        </div>
+      )}
+    </>
   )
 }

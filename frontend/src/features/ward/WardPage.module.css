@@ -58,6 +58,20 @@
   overflow-y: auto;
 }
 
+/* 초안 패널·확인 필요 선택. 오른쪽 열 자리에 겹쳐 그린다 */
+.overlay {
+  grid-row: 3;
+  grid-column: 2;
+  z-index: 1;
+  min-height: 0;
+}
+
+.wide {
+  grid-column: 1 / -1;
+  justify-self: end;
+  width: var(--draft-width);
+}
+
 .loading {
   grid-column: 1 / -1;
   margin: 24px;

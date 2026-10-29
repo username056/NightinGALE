@@ -52,7 +52,7 @@ fetch('/api/dev/proximity', { method: 'POST', headers: { 'Content-Type': 'applic
 | `src/realtime/` | 봉투 리듀서(seq), 재연결 소켓, 동기화(`WardSync`), Zustand 스토어 |
 | `src/platform/` | 소리·클립보드·알림·전체 화면·세션 저장. 브라우저 기능은 여기서만 (ESLint가 막는다) |
 | `src/lib/` | 시각·좌표 순수 함수 |
-| `src/features/` | 화면 기능별 컴포넌트 (auth, ward, alerts, map, patients, pending) |
+| `src/features/` | 화면 기능별 컴포넌트 (auth, ward, alerts, map, patients, pending, drafts) |
 | `src/mocks/` | 목 서버 상태, MSW 핸들러, 가짜 WebSocket, 시드 |
 | `src/app/` | 라우터(`/login`, `/wards/:wardId`)와 Provider |
 

@@ -36,8 +36,9 @@ export const api = {
   markCopied: (draftId: string) =>
     request<Draft>(`/api/drafts/${seg(draftId)}/copied`, { method: 'POST' }),
 
+  /** 202. 초안은 나중에 charting.draft.ready 로 따로 온다 */
   resolveDictation: (dictationId: string, emrPatientId: string) =>
-    request<Draft>(`/api/dictations/${seg(dictationId)}/resolve`, {
+    request<void>(`/api/dictations/${seg(dictationId)}/resolve`, {
       method: 'POST',
       body: { emrPatientId },
     }),

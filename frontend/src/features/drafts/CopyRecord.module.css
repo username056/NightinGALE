@@ -1,0 +1,53 @@
+.copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ok {
+  font-size: 13px;
+  color: var(--color-ok);
+}
+
+.error {
+  margin: 0;
+  color: var(--color-critical);
+}
+
+.manual {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px;
+  background: #fff8c5;
+  border-radius: 6px;
+}
+
+.reason {
+  margin: 0;
+  font-size: 13px;
+}
+
+.text {
+  width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  resize: none;
+}
+
+.primary {
+  composes: primary from './buttons.module.css';
+}
+
+.secondary {
+  composes: secondary from './buttons.module.css';
+}
