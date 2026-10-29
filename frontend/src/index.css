@@ -1,0 +1,17 @@
+:root {
+  font-family: system-ui, 'Segoe UI', 'Malgun Gothic', sans-serif;
+  color: #1f2328;
+  background: #f6f7f9;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 1280px;
+  min-height: 720px;
+}
