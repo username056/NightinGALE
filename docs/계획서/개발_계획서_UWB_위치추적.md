@@ -228,7 +228,7 @@ Jetpack UWB는 거리를 **m(float)**로 준다(`RangingPosition.getDistance().g
   "distance_m": 3.12,
   "status": "ok",
   "raw_status": 0,
-  "config_version": "layout-01"
+  "config_version": "sim-layout-01"
 }
 ```
 
