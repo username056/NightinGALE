@@ -74,5 +74,4 @@ nightingale:
     path-style: true
     create-bucket: false # local 프로파일에서만 true
   emr:
-    mode: ${EMR_MODE:mock} # mock | fhir
-    fhir-base-url: ${EMR_FHIR_BASE_URL:http://localhost:8090/fhir}
+    base-url: ${EMR_BASE_URL:http://localhost:8091} # Mock EMR (compose 의 mock-emr)

@@ -45,8 +45,8 @@ public record NightingaleProperties(
       @DefaultValue("true") boolean pathStyle,
       @DefaultValue("false") boolean createBucket) {}
 
-  /** EMR 연동. mode 는 mock(인메모리) 또는 fhir(HAPI FHIR 등 FHIR 서버). */
-  public record Emr(@DefaultValue("mock") String mode, String fhirBaseUrl) {}
+  /** EMR 연동. baseUrl 은 Mock EMR(backend/mock-emr) 주소다. */
+  public record Emr(String baseUrl) {}
 
   /** 개발·시연 전용 기능. enabled 가 true 일 때만 {@code dev} 패키지의 빈을 만든다. local·test 에서만 켠다. */
   public record Dev(@DefaultValue("false") boolean enabled) {}
