@@ -2,6 +2,11 @@
 nightingale:
   security:
     permit-all: true
+    service-keys:
+      "[FALL_AI]": test-fall-ai-service-key
+      "[REPLAY]": test-replay-service-key
+  dev:
+    enabled: true
   storage:
     enabled: false # 테스트는 객체 저장소를 띄우지 않는다
 
