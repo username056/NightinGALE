@@ -1,6 +1,6 @@
 # backend
 
-스마트 요양병원 시스템의 관제·기록 서버(NightinGALE). 앵커·앱이 올리는 측거·음성·이벤트를 받아 위치 계산, 안전 이벤트, 차팅, 인계를 처리하고, 대시보드·앱에 REST 와 WebSocket 으로 제공한다.
+스마트 요양병원 시스템의 관제·기록 서버(NightinGALE). 위치 팀이 계산한 위치와 앱이 올리는 음성·이벤트를 받아 위치 표시·감시, 안전 이벤트, 차팅, 인계를 처리하고, 대시보드·앱에 REST 와 WebSocket 으로 제공한다.
 
 | 항목 | 선택 | 비고 |
 |---|---|---|
@@ -79,10 +79,10 @@ backend/
 │   ├── common/        config(보안·CORS·OpenAPI·설정 프로퍼티), storage(S3 클라이언트)
 │   ├── realtime/      WebSocket 설정, 병동 구독·브로드캐스트, Envelope
 │   ├── ward/          병동·도면·구역·경계·관리자 설정, 스냅샷
-│   ├── patient/       PatientLink(EMR 환자 ID ↔ 태그·침상), 외출 허가
+│   ├── patient/       PatientLink(EMR 환자 ID ↔ 태그, 연결 기간), 외출 허가
 │   ├── nurse/         계정·역할·로그인(JWT 예정)
-│   ├── device/        태그·앵커·센서 등록, ingest API(앵커·폰 측거 수신)
-│   ├── positioning/   시각 정렬 → 삼변측량 → PatientPosition·경로, 근접 환자 선택
+│   ├── device/        태그·앵커·센서 등록, 장비 목록·연결 상태
+│   ├── positioning/   받은 위치 저장(POST /api/positions, 같은 서버의 위치 팀 프로그램이 계산), 환자 연결해 전송, 감시 공백 판단
 │   ├── safety/        SafetyEvent(낙상 의심·이탈·장시간 미동·패턴 변화), 경보 수락·에스컬레이션
 │   ├── charting/      Visit·RecordingSession·Utterance·ChartDraft·NursingRecord·Consent
 │   ├── handover/      SBAR 인계 초안·수신 확인
@@ -102,7 +102,7 @@ backend/
 
 **API**
 
-- 경로는 `/api/...`. 계획서의 예시 경로(`/api/ingest/anchor`, `/api/wards/{id}/snapshot` 등)를 출발점으로 쓴다.
+- 경로는 `/api/...`. 계획서·노션 API 명세의 경로(`/api/positions`, `/api/wards/{id}/snapshot` 등)를 출발점으로 쓴다.
 - 요청·응답 DTO 는 `record`. 엔티티를 그대로 반환하지 않는다.
 - 오류 응답은 Spring 의 ProblemDetail(RFC 9457) 형식이다. 도메인 오류는 `ErrorResponseException` 을 상속하거나 `@ExceptionHandler` 에서 `ProblemDetail` 을 만든다.
 - 모든 컨트롤러에 `@Tag`, 주요 엔드포인트에 `@Operation(summary=...)` 를 붙여 Swagger 에서 바로 읽히게 한다.
@@ -128,11 +128,14 @@ backend/
 
 ```json
 { "type": "position.updated", "seq": 1024, "ts": "2026-11-05T13:21:03.120Z",
-  "payload": { "targetId": "patient-tag-01", "x": 3.12, "y": 1.80, "zoneId": "corridor", "state": "valid" } }
+  "payload": { "targetId": "patient-tag-01", "targetKind": "patient_tag", "emrPatientId": "P-0003",
+               "x": 3.12, "y": 1.80, "zoneId": "corridor", "state": "valid",
+               "measuredAt": "2026-11-05T13:21:02.900Z", "replay": false } }
 ```
 
-- `type` 은 `영역.동작`(예: `safety.event.created`, `task.changed`). `seq` 는 병동별 순번이라 끊긴 구간을 알 수 있다. 끊기면 `GET /api/wards/{id}/snapshot` 으로 다시 맞춘다.
-- 보내는 쪽은 `WardSocketHandler.broadcast(wardId, type, payload)` 를 호출한다.
+- `type` 은 `영역.동작`. 위치·감시·패턴·EMR·장비 메시지는 `realtime.MessageTypes` 상수(`position.updated`, `monitoring.changed`, `pattern.detected`, `patient.changed`, `device.status`), 경보·방문·차팅·미처리는 `safety.event.*`, `visit.changed`, `charting.*`, `pending.changed`. 이름·payload 는 웹 대시보드 `frontend/src/realtime/envelope.ts`·`frontend/src/api/types.ts` 와 노션 API 명세서 'WebSocket 메시지' 절이 같다.
+- `seq` 는 병동별 순번이다. 동시에 보내도 모든 구독자가 같은 seq 순서로 받는다. 연결마다 보낼 줄과 전송 스레드가 따로 있어, 응답 없는 연결 하나가 다른 구독자나 보내는 쪽을 막지 않는다(줄이 256개를 넘으면 그 연결을 끊는다). 건너뛰면 `GET /api/wards/{id}/snapshot` 으로 다시 맞춘다. 서버가 재시작하면 0부터 다시 센다.
+- 보내는 쪽은 `RealtimePublisher` 를 주입받아 `broadcast(wardId, type, payload)` 를 호출한다. 스냅샷의 `seq`(그 스냅샷에 반영된 마지막 순번)는 `currentSeq(wardId)`.
 
 **코드**
 
@@ -157,7 +160,7 @@ backend/
 
 - `@SpringBootTest` 는 `TestcontainersConfiguration` 을 `@Import` 하고 `@ActiveProfiles("test")` 를 붙인다. PostgreSQL 컨테이너가 자동으로 뜨고 Flyway 가 적용된다.
 - Docker 가 꺼져 있으면 DB 테스트가 실패한다. 순수 단위 테스트는 `@SpringBootTest` 없이 작성한다.
-- 들어 있는 테스트: 컨텍스트 기동(`NightingaleApplicationTests`), 헬스·OpenAPI(`HealthEndpointTest`), WebSocket 브로드캐스트(`WardSocketHandlerTest`).
+- 들어 있는 테스트: 컨텍스트 기동(`NightingaleApplicationTests`), 헬스·OpenAPI(`HealthEndpointTest`), WebSocket 브로드캐스트·동시 전송 순서(`WardSocketHandlerTest`), 멈춘 연결 격리(`WardSocketHandlerSlowClientTest`, Docker 불필요).
 
 ## 아직 없는 것
 
