@@ -1,5 +1,13 @@
 // backend realtime/Envelope 와 같은 모양. {type, seq, ts, payload}
-import type { DeviceStatus, IsoTime, Position, SafetyEvent, Visit } from '../api/types.ts'
+import type {
+  DeviceStatus,
+  IsoTime,
+  MonitoringChange,
+  PatientChange,
+  Position,
+  SafetyEvent,
+  Visit,
+} from '../api/types.ts'
 
 export interface Envelope<T extends string = string, P = unknown> {
   type: T
@@ -19,6 +27,8 @@ export interface MessagePayloads {
   'charting.draft.ready': { draftId: string; emrPatientId: string }
   'pending.changed': Record<string, never>
   'device.status': DeviceStatus
+  'monitoring.changed': MonitoringChange
+  'patient.changed': PatientChange
 }
 
 export type MessageType = keyof MessagePayloads

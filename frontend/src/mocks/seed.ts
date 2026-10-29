@@ -4,6 +4,7 @@ import type {
   BindingCandidate,
   DeviceStatus,
   Draft,
+  MonitoringChange,
   Nurse,
   Patient,
   Position,
@@ -36,6 +37,7 @@ export interface MockData {
   events: SafetyEvent[]
   visits: Visit[]
   devices: DeviceStatus[]
+  monitoring: MonitoringChange[]
   drafts: Draft[]
   dictations: MockDictation[]
 }
@@ -159,6 +161,13 @@ export function createSeed(nowMs: number): MockData {
       device('phone-a', 'nurse_phone', '간호사 A 폰', 64),
       device('phone-b', 'nurse_phone', '간호사 B 폰', 91),
     ],
+    // 모두 감시 중으로 시작한다. 재생이 위치 미상 구간에 들어가면 박OO 이 감시 안 됨이 된다
+    monitoring: patients.map((p) => ({
+      emrPatientId: p.emrPatientId,
+      status: 'monitoring' as const,
+      reason: null,
+      since: ago(60),
+    })),
     drafts: [
       {
         id: 'dr-visit-kim-1',

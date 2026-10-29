@@ -77,6 +77,13 @@
   color: var(--alert-pattern);
 }
 
+/* 감시 안 됨. 경보처럼 급하지 않으니 회색으로 */
+.unmonitored {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--position-unknown);
+}
+
 .line {
   font-size: 12px;
   color: var(--color-muted);

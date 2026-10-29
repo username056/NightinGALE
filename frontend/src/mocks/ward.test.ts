@@ -132,6 +132,8 @@ describe('MockWard', () => {
 
   test('위치 재생은 프레임 시각대로 position.updated 를 보내고 스냅샷에도 남긴다', () => {
     const { ward, messages } = setup()
+    const positions = () => messages.filter((m) => m.type === 'position.updated')
+    const monitoring = () => messages.filter((m) => m.type === 'monitoring.changed')
     ward.startReplay(
       [
         { atMs: 0, state: 'valid', x: 2, y: 5, zoneId: 'room-101', measuredAtMs: 0 },
@@ -143,8 +145,8 @@ describe('MockWard', () => {
     )
 
     vi.advanceTimersByTime(200)
-    expect(messages.map((m) => m.payload.state)).toEqual(['valid', 'stale'])
-    expect(messages[1].payload).toMatchObject({
+    expect(positions().map((m) => m.payload.state)).toEqual(['valid', 'stale'])
+    expect(positions()[1].payload).toMatchObject({
       emrPatientId: 'p-park',
       replay: true,
       measuredAt: '2026-10-28T12:40:00.000Z',
@@ -153,10 +155,19 @@ describe('MockWard', () => {
     vi.advanceTimersByTime(200)
     const park = ward.snapshot().positions.find((p) => p.targetId === 'patient-tag-01')
     expect(park).toMatchObject({ state: 'unknown', x: null })
+    // 위치 미상이 되면 감시 안 됨. 상태가 바뀔 때만 보낸다
+    expect(monitoring().map((m) => m.payload)).toEqual([
+      expect.objectContaining({
+        emrPatientId: 'p-park',
+        status: 'not_monitoring',
+        reason: 'position_unknown',
+      }),
+    ])
 
     // 끝나고 1초 뒤 처음부터(다음 회차 첫 프레임은 그다음 틱)
     vi.advanceTimersByTime(1001)
-    expect(messages.at(-1)?.payload.state).toBe('valid')
+    expect(positions().at(-1)?.payload.state).toBe('valid')
+    expect(monitoring().at(-1)?.payload).toMatchObject({ status: 'monitoring', reason: null })
 
     ward.stopReplay()
     const count = messages.length
