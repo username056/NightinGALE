@@ -4,8 +4,9 @@
 
 ## 지금 상태
 
-- S15P31C101-384(FE-07·08)까지 끝났다. 미처리·초안 패널(`features/drafts/`)에 더해 병동 도면 SVG와 환자 위치 마커가 있다(`features/map/`). 목은 켜지면 박OO 태그의 truth.csv 재생(305호 → 출입문)을 되풀이한다. 다음은 S15P31C101-385(FE-09 경보 배너·경보음)다.
-- 아직 비워 둔 영역은 기능 폴더의 컴포넌트 하나씩이다. 해당 하위 작업에서 그 파일을 채운다: 경보 배너 `features/alerts/AlertBanner.tsx`(FE-09), 환자 `features/patients/PatientList.tsx`(FE-10).
+- S15P31C101-385(FE-09·10)까지 끝났다. 화면 뼈대의 영역은 모두 채웠다: 경보 배너·경보음(`features/alerts/`), 병동 지도(`features/map/`), 환자 카드(`features/patients/`), 미처리·초안 패널(`features/drafts/`). 목은 켜지면 박OO 태그의 truth.csv 재생(305호 → 출입문)을 되풀이한다. 다음은 S15P31C101-386(FE-11 시연 패널·목 시나리오)이다.
+- 경보음은 `useAlertSound`가 새로 열린 경보에만 낸다(처음 화면을 열 때 이미 열린 경보는 울리지 않음). 소리가 잠겨 있으면 배너에 "소리 꺼짐"을 보인다.
+- 환자 카드와 지도 마커는 `WardPage`의 고른 환자(`patientId`)를 같이 본다. 마커를 누르면 카드로 스크롤한다.
 - 지도 좌표 변환(y 축 방향)은 `features/map/projection.ts`의 `FLIP_Y` 한 곳에서만 정한다. 지금은 uwb_sim plot처럼 y가 위로 커진다고 가정했다(UWB 팀 확인 전).
 - 초안 패널·확인 필요는 `WardPage`의 선택 상태(`features/drafts/selection.ts`)로 오른쪽 열 위에 겹쳐 연다. 초안 패널은 구술 원문과 DAR을 나란히 두려고 `--draft-width`(760px)로 지도 위까지 덮는다.
 - 통합 테스트는 `src/test/mockApp.tsx`의 `setupMockApp()`으로 앱 전체를 목과 함께 띄운다.
@@ -66,3 +67,4 @@
 - 복사 글 형식은 `Focus: … / D: … / A: … / R: …` 네 줄이다(`features/drafts/format.ts`). Mock EMR 입력창 형식이 정해지면 맞춘다.
 - 위치 미상(unknown)도 `position.updated`로 보내며 `x`·`y`는 null, `zoneId`는 마지막 구역, `measuredAt`은 마지막 측정 시각이라고 가정했다. stale은 마지막 좌표를 그대로 둔다. 화면은 `measuredAt`으로 "n초 전"을 그린다.
 - 시뮬레이터 태그 `patient-tag-01`을 목에서는 305호 박OO에게 달았다(재생 경로가 room-101에서 시작한다).
+- 개발용 경보 생성(`POST /api/dev/events`)에 `deliver: false`를 더했다. 아무 폰도 받지 못한 경우("전달 안 됨", `deliveryFailed: true`)를 재현한다.

@@ -263,6 +263,8 @@ export interface LoginResponse {
 export interface DevEventRequest {
   kind: SafetyEventKind
   emrPatientId: string
+  /** false 면 아무 폰도 받지 못한 경우("전달 안 됨")를 재현한다. 기본 true */
+  deliver?: boolean
 }
 
 export interface DevProximityRequest {

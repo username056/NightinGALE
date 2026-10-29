@@ -1,37 +1,126 @@
-// 뼈대: 이름·병실·침상·낙상 고위험·마지막 방문. 카드 모양과 지도 연동은 FE-10 에서 채운다.
-import { formatAgo } from '../../lib/time.ts'
+// 환자 카드: 이름·병실·침상·낙상 고위험(EMR), 열린 경보, 지금 위치, 마지막 방문(계획서 3절 W4).
+// 경보 있는 환자가 위로 온다. 카드를 누르면 지도 마커와 함께 강조되고, 마커를 누르면 그 카드로 스크롤한다.
+import { useEffect, useRef } from 'react'
+import type { Patient } from '../../api/types.ts'
+import { formatAgo, formatTime } from '../../lib/time.ts'
 import type { WardState } from '../../realtime/index.ts'
+import { EVENT_KIND_LABEL } from '../alerts/labels.ts'
+import { POSITION_STATE_LABEL } from '../map/labels.ts'
 import styles from './PatientList.module.css'
 
-export function PatientList({ ward, now }: { ward: WardState; now: number }) {
-  const withAlert = new Set(Object.values(ward.openEvents).map((e) => e.emrPatientId))
-  // 경보 있는 환자가 위로(계획서 3절)
+interface Props {
+  ward: WardState
+  now: number
+  selectedId: string | null
+  onSelect(emrPatientId: string): void
+}
+
+export function PatientList({ ward, now, selectedId, onSelect }: Props) {
+  const events = Object.values(ward.openEvents)
+  const alertOf = (id: string) =>
+    events
+      .filter((e) => e.emrPatientId === id)
+      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))[0]
+  // 경보 있는 환자가 위로. 나머지는 명단 순서를 지킨다(sort 는 안정 정렬)
   const patients = [...ward.patients].sort(
-    (a, b) => Number(withAlert.has(b.emrPatientId)) - Number(withAlert.has(a.emrPatientId)),
+    (a, b) => Number(!!alertOf(b.emrPatientId)) - Number(!!alertOf(a.emrPatientId)),
   )
 
   return (
-    <ul className={styles.list}>
-      {patients.map((p) => {
-        const visit = ward.lastVisits[p.emrPatientId]
-        return (
-          <li key={p.emrPatientId} className={styles.item}>
-            <div className={styles.head}>
-              <strong>{p.name}</strong>
-              <span>
-                {p.roomLabel} {p.bedLabel}
-              </span>
-              {p.fallHighRisk && <span className={styles.risk}>낙상 고위험</span>}
-              {withAlert.has(p.emrPatientId) && <span className={styles.alert}>경보</span>}
-            </div>
-            <div className={styles.visit}>
-              {visit
-                ? `마지막 방문: ${visit.nurseName} · ${formatAgo(visit.startedAt, now)}`
-                : '방문 기록 없음'}
-            </div>
-          </li>
-        )
-      })}
+    <ul className={styles.list} aria-label="환자 목록">
+      {patients.map((p) => (
+        <PatientCard
+          key={p.emrPatientId}
+          patient={p}
+          ward={ward}
+          now={now}
+          alert={alertOf(p.emrPatientId)}
+          selected={p.emrPatientId === selectedId}
+          onSelect={() => onSelect(p.emrPatientId)}
+        />
+      ))}
     </ul>
+  )
+}
+
+function PatientCard({
+  patient: p,
+  ward,
+  now,
+  alert,
+  selected,
+  onSelect,
+}: {
+  patient: Patient
+  ward: WardState
+  now: number
+  alert: WardState['openEvents'][string] | undefined
+  selected: boolean
+  onSelect(): void
+}) {
+  const ref = useRef<HTMLButtonElement>(null)
+  // 지도에서 골랐을 때도 카드가 보이게 한다
+  useEffect(() => {
+    if (selected) ref.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [selected])
+
+  const visit = ward.lastVisits[p.emrPatientId]
+  const position = Object.values(ward.positions).find((x) => x.emrPatientId === p.emrPatientId)
+  const zone = ward.layout.zones.find((z) => z.id === position?.zoneId)
+
+  return (
+    <li>
+      <button
+        ref={ref}
+        type="button"
+        className={styles.card}
+        aria-pressed={selected}
+        data-alert={alert ? alert.kind : undefined}
+        onClick={onSelect}
+      >
+        <span className={styles.head}>
+          <strong className={styles.name}>{p.name}</strong>
+          <span>
+            {p.roomLabel} {p.bedLabel}
+          </span>
+          {p.fallHighRisk && <span className={styles.risk}>낙상 고위험</span>}
+        </span>
+
+        {alert && (
+          <span className={styles.alert}>
+            <strong>{EVENT_KIND_LABEL[alert.kind]}</strong> {formatTime(alert.occurredAt)} ·{' '}
+            {alert.deliveryFailed
+              ? '전달 안 됨'
+              : alert.arrivedBy
+                ? `${alert.arrivedBy} 도착`
+                : '도착 대기'}
+          </span>
+        )}
+
+        <span className={styles.line}>
+          위치:{' '}
+          {position ? (
+            <>
+              {zone?.label ?? '구역 모름'}
+              {position.state !== 'valid' && (
+                <span className={styles.state} data-state={position.state}>
+                  {' '}
+                  · {POSITION_STATE_LABEL[position.state]}
+                  {position.state !== 'degraded' && ` (${formatAgo(position.measuredAt, now)})`}
+                </span>
+              )}
+            </>
+          ) : (
+            '태그 없음'
+          )}
+        </span>
+
+        <span className={styles.line}>
+          {visit
+            ? `마지막 방문: ${visit.nurseName} · ${formatAgo(visit.startedAt, now)}`
+            : '방문 기록 없음'}
+        </span>
+      </button>
+    </li>
   )
 }

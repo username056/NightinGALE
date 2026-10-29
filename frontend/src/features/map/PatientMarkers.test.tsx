@@ -65,12 +65,12 @@ function renderMap() {
 test('위치 상태마다 다르게 그린다', () => {
   const markers = renderMap()
 
-  expect(markers.getByRole('img', { name: '김OO 측정' })).toHaveAttribute('data-state', 'valid')
-  expect(markers.getByRole('img', { name: '박OO 부정확 재생' })).toHaveAttribute(
+  expect(markers.getByRole('button', { name: '김OO 측정' })).toHaveAttribute('data-state', 'valid')
+  expect(markers.getByRole('button', { name: '박OO 부정확 재생' })).toHaveAttribute(
     'data-state',
     'degraded',
   )
-  const stale = markers.getByRole('img', { name: '이OO 오래됨' })
+  const stale = markers.getByRole('button', { name: '이OO 오래됨' })
   expect(stale).toHaveAttribute('data-state', 'stale')
   expect(stale).toHaveTextContent('12초 전')
 })
@@ -78,22 +78,24 @@ test('위치 상태마다 다르게 그린다', () => {
 test('측정 좌표(m)를 뒤집은 SVG 좌표로 옮긴다', () => {
   const markers = renderMap()
   // y 5.4 → 7.4 - 5.4 = 2
-  expect(markers.getByRole('img', { name: '김OO 측정' })).toHaveStyle({
+  expect(markers.getByRole('button', { name: '김OO 측정' })).toHaveStyle({
     transform: 'translate(3px, 2px)',
   })
 })
 
 test('위치 미상은 점 없이 마지막 구역에 이름만 쓴다', () => {
   const markers = renderMap()
-  const lost = markers.getByRole('img', { name: '최OO 위치 미상' })
+  const lost = markers.getByRole('button', { name: '최OO 위치 미상' })
 
   expect(lost.tagName).toBe('text')
   expect(lost).toHaveTextContent('최OO · 위치 미상 (20초 전)')
-  expect(markers.queryAllByRole('img').filter((m) => m.tagName === 'g')).toHaveLength(3)
+  expect(markers.queryAllByRole('button').filter((m) => m.tagName === 'g')).toHaveLength(3)
 })
 
 test('재생 데이터에는 재생 배지를 붙인다', () => {
   const markers = renderMap()
-  expect(within(markers.getByRole('img', { name: /박OO/ })).getByText('재생')).toBeInTheDocument()
-  expect(within(markers.getByRole('img', { name: /김OO/ })).queryByText('재생')).toBeNull()
+  expect(
+    within(markers.getByRole('button', { name: /박OO/ })).getByText('재생'),
+  ).toBeInTheDocument()
+  expect(within(markers.getByRole('button', { name: /김OO/ })).queryByText('재생')).toBeNull()
 })

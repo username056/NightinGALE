@@ -255,9 +255,11 @@ export class MockWard {
     this.data.events.push(event)
     this.emit('safety.event.created', structuredClone(event))
 
+    // 서버가 정한 시간 안에 받은 폰 수를 알린다. 0대면 "전달 안 됨"
     setTimeout(() => {
       if (event.closedAt) return
-      event.receivedCount = 2
+      if (request.deliver === false) event.deliveryFailed = true
+      else event.receivedCount = 2
       this.emit('safety.event.updated', structuredClone(event))
     }, DELIVERY_DELAY_MS)
     return structuredClone(event)

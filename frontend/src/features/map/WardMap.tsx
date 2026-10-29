@@ -19,9 +19,23 @@ interface Props {
   patients: Patient[]
   positions: Position[]
   now: number
+  /** 열린 경보가 있는 환자. 마커를 경보 색으로 그린다 */
+  alerted?: Set<string>
+  selectedId?: string | null
+  onSelect?(emrPatientId: string): void
 }
 
-export function WardMap({ layout, patients, positions, now }: Props) {
+const NONE = new Set<string>()
+
+export function WardMap({
+  layout,
+  patients,
+  positions,
+  now,
+  alerted = NONE,
+  selectedId = null,
+  onSelect = () => {},
+}: Props) {
   const projection = projectionOf(layout)
   const p = (x: number, y: number) => svgPoint(projection, x, y)
   // useId 의 특수문자는 url(#…) 안에서 깨질 수 있어 뺀다
@@ -159,6 +173,9 @@ export function WardMap({ layout, patients, positions, now }: Props) {
           patients={patients}
           positions={positions}
           now={now}
+          alerted={alerted}
+          selectedId={selectedId}
+          onSelect={onSelect}
         />
       </svg>
       <MapLegend />

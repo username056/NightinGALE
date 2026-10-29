@@ -1,11 +1,23 @@
+/* 종류별 색은 index.css 의 --alert-* */
+.wrap {
+  position: relative;
+  height: 100%;
+}
+
 .empty,
-.banner {
+.banner,
+.other {
   display: flex;
   align-items: center;
-  gap: 16px;
-  height: 100%;
+  gap: 14px;
   padding: 0 16px;
-  font-size: 15px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.empty,
+.banner {
+  height: 100%;
 }
 
 .empty {
@@ -14,10 +26,106 @@
 
 .banner {
   color: #fff;
-  background: var(--color-critical);
+  background: var(--alert-fall);
+}
+
+.banner[data-kind='exit_approach'] {
+  background: var(--alert-exit);
+}
+
+.banner[data-kind='pattern_change'] {
+  background: var(--alert-pattern);
+}
+
+.kind {
+  font-size: 16px;
+}
+
+.who {
+  font-weight: 600;
+}
+
+/* 근거는 길 수 있어 남는 폭만 쓰고 줄인다 */
+.evidence {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.9;
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+.failed {
+  padding: 2px 8px;
+  font-weight: 700;
+  color: var(--alert-fall);
+  background: #fff;
+  border-radius: 4px;
+}
+
+.waiting {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.soundOff {
+  padding: 2px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+  background: #fff8c5;
+  border-radius: 4px;
 }
 
 .more {
   margin-left: auto;
-  font-weight: 600;
+  padding: 2px 10px;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  background: rgb(255 255 255 / 20%);
+  border: 1px solid rgb(255 255 255 / 60%);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.others {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 3;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+
+.other {
+  height: 40px;
+  color: var(--color-text);
+  border-left: 6px solid var(--alert-fall);
+}
+
+.other + .other {
+  border-top: 1px solid var(--color-border);
+}
+
+.other[data-kind='exit_approach'] {
+  border-left-color: var(--alert-exit);
+}
+
+.other[data-kind='pattern_change'] {
+  border-left-color: var(--alert-pattern);
+}
+
+.other .failed {
+  color: #fff;
+  background: var(--alert-fall);
 }
