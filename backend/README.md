@@ -168,6 +168,6 @@ backend/
 | `EmrAdapter` 인터페이스와 Mock EMR 구현 | `emr`/`charting` 착수 시 |
 | 도메인 테이블(V2~) 과 엔티티 | 각 기능 브랜치 |
 | STT 연동 | 차팅 계획서대로 서비스 선정 후 |
-| GitLab CI (`.gitlab-ci.yml`) | lab.ssafy.com Runner 확인 후. 그 전엔 `./gradlew build` 를 로컬에서 |
-| EC2 배포(compose + Nginx + HTTPS) | EC2 지급 후 `backend/deploy/` 에 |
+| GitLab CI (`.gitlab-ci.yml`) | 서버 3단계(Runner 등록 가능 확인됨). 그 전엔 `./gradlew build` 를 로컬에서 |
+| 서버 배포(운영 compose, 백엔드 Dockerfile) | 서버 2단계. 서버 세팅·Nginx·HTTPS 는 [../infra/README.md](../infra/README.md) |
 | Redis | 서버 인스턴스를 늘리거나 큐가 필요해질 때 |
