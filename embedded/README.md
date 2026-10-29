@@ -113,11 +113,59 @@ $libs = "$env:USERPROFILE\Documents\Arduino\libraries"
 | Stella | `UWB_Tracker`, `UWB_RangingControlee`, `UWB_MulticastResponder`, `UWB_OneToMany` | 54% |
 | Stella | `NearbyDemo` | 55% |
 
+### 업로드와 1:1 측거 확인
+
+2026-10-29, Windows 11에서 Portenta C33 + UWB Shield 두 대로 먼저 확인하고, 이어서 Shield ↔ Stella 짝을 확인했다(S15P31C101-306).
+
+| 짝 | Controller (MAC 0x1111) | Controlee (MAC 0x2222) | 결과 |
+|---|---|---|---|
+| C33 ↔ C33 | [`uwb_twr/c33_controller`](uwb_twr/c33_controller/c33_controller.ino) | [`uwb_twr/c33_controlee`](uwb_twr/c33_controlee/c33_controlee.ino) | 양쪽 거리 출력 |
+| Shield ↔ Stella (계획서 U2 구성) | [`uwb_twr/c33_controller`](uwb_twr/c33_controller/c33_controller.ino) | [`uwb_twr/stella_controlee`](uwb_twr/stella_controlee/stella_controlee.ino) | 양쪽 거리 출력 |
+
+세션 ID는 모두 `0x11223344`이다. 아래는 C33 ↔ C33에서 원인을 좁힌 과정이다.
+
+| 단계 | 결과 |
+|---|---|
+| USB 연결 | 충전 전용 USB-C 케이블이면 LED(빨·초·파 순환, 출고 시 스케치)는 켜지지만 PC에 장치가 안 잡힌다. 데이터 케이블로 바꾸면 `USB 직렬 장치(COMn)`로 잡힌다 |
+| `Serial.println` 스케치 | 업로드, 115200 baud 출력 정상 |
+| 공식 `UWB_RangingController`·`UWB_RangingControlee` | 업로드는 되지만 Controller 세션 시작 실패(아래 로그). 거리값 없음 |
+| [`uwb_twr/c33_controller`](uwb_twr/c33_controller/c33_controller.ino)·[`uwb_twr/c33_controlee`](uwb_twr/c33_controlee/c33_controlee.ino) | `[START] Status: 0x0`, `Status: 0` 거리값이 연속 출력. 1:1 측거 성공 |
+
+공식 예제의 Controller 로그. `init()`은 0, `start()`는 2를 돌려준다.
+
+```
+APP     :ERROR:UWBD IO GPIO Pin not supported 6
+APP     :ERROR:UWBD IO GPIO Pin not supported 6
+HALUCI  :INFO :FW Download done.
+...
+No handler for notification type: 9
+UWBAPI  :ERROR:UwbApi_StartRangingSession: waitforNotification for event 162 Failed
+APP     :ERROR:uwb_bus_io_irq_wait: phOsalUwb_ConsumeSemaphore_WithTimeout failed
+```
+
+`uwb_twr/`의 두 스케치는 [이슈 #5 댓글](https://github.com/Truesense-it/PortentaUWBShield/issues/5#issuecomment-6439233572)의 코드를 그대로 옮긴 것이다. 공식 예제와 다른 점은 시작 후 2초 대기, 세션 객체 `static`, `UWB_RX_LEVEL` 상세 로그, `init()` 뒤 500ms 대기, `init()`·`start()` 반환값 출력이다. 이 중 어느 것이 효과를 냈는지는 하나씩 바꿔 보지 않아 모른다. `GPIO Pin not supported 6`는 성공한 경우에도 나오는지 확인하지 않았다.
+
+성공 시 출력 예. 두 보드를 대략 1m 떨어뜨렸고 줄자로 재지는 않았다. 이후 100·106·110·122도 나왔다.
+
+```
+[RANGING] Type: 1 | Measurement: 1
+[MEASUREMENT] Status: 0 | Distance raw: 97
+[OK] Distance: 97 cm
+```
+
+Shield ↔ Stella에서는 같은 시각에 Shield `72`, Stella `69`~`80`이 나왔다(거리는 재지 않음). Shield 상세 로그의 Ranging Data Notification에서 상대 주소 `2222`를 확인했다. 같은 패킷의 `C8000000`은 측거 주기 200ms로 보인다(필드 위치는 미확인).
+
+Stella 스케치는 공식 `StellaUWB/UWB_Tracker`에서 세션 생성만 예제 주석에 적힌 RESPONDER/CONTROLEE 형태(`UWBTracker(0x11223344, dstAddr, srcAddr, uwb::DeviceRole::RESPONDER, uwb::DeviceType::CONTROLEE)`)로 바꾼 것이다. 원본 예제의 변수 이름과 주석은 Controller 기준이라 `dstAddr`(0x2222)가 이 보드의 주소가 된다. 공식 `StellaUWB/UWB_RangingControlee`로는 시험하지 않았다.
+
+`cm`는 스케치가 붙인 글자이고 라이브러리가 알려준 단위가 아니다. 값의 크기로는 cm일 가능성이 높지만, 단위는 S15P31C101-307에서 줄자로 확정한다(계획서 C1).
+
+원인 후보(미확인): 공식 Controller 예제의 SET_APP_CONFIG 패킷(`UWB_RX_LEVEL` 로그)에서 상대 주소가 `0x2222` 2바이트가 아니라 8바이트(`51 07 00 …`)로 나갔다. `UWBAppParamList::destinationMacAddr`이 주소 바이트를 복사하지 않고 생성자 인자의 포인터를 저장하기 때문으로 보인다. 이 상태에서 `RANGE_START`는 성공 응답 뒤 곧바로 `SESSION_STATUS_NTF`(상태 IDLE, 이유 `0x8D`)로 끝났다. 이 측정은 상대 보드 없이 한 것이다.
+
 ### 주의
 
 - **두 UWB 라이브러리 모두 ArduinoBLE이 있어야 컴파일된다.** BLE를 쓰지 않는 예제도 `UWBSessionManager.hpp`가 `ArduinoBLE.h`를 include한다. PortentaUWBShield의 `library.properties`에는 이 의존성이 적혀 있지 않다.
 - **C33용과 Stella용 스케치를 따로 둔다.** 두 라이브러리가 같은 include guard(`ARDUWB_H`)를 쓴다(계획서 C8).
 - **C33에서 UWB와 Wi-Fi 동시 사용이 안 될 수 있다.** Truesense가 SPI 버스 공유 때문이라고 답변했다([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12)). U2 직후 실물로 확인한다(계획서 C15).
-- **업로드 후 `UWBD IO GPIO Pin not supported 6` 로그와 세션 시작 실패가 보고되어 있다**([이슈 #5](https://github.com/Truesense-it/PortentaUWBShield/issues/5)). 우리 보드에서는 아직 확인하지 않았다.
+- **업로드 후 `UWBD IO GPIO Pin not supported 6` 로그와 세션 시작 실패가 보고되어 있다**([이슈 #5](https://github.com/Truesense-it/PortentaUWBShield/issues/5)). 우리 C33에서도 공식 1:1 예제로 재현됐고, `uwb_twr/` 스케치로 우회했다(위 「업로드와 1:1 측거 확인」).
 - **공식 1:1 예제의 역할은 계획서 U2와 반대다.** 매뉴얼은 Stella가 Controller(`UWBTracker`), Shield가 Controlee(`UWBRangingControlee`)다. 세션 ID `0x11223344`, 주소 Stella `0x2222` ↔ Shield `0x1111`.
 - **거리 단위**: 매뉴얼은 시리얼 모니터 거리를 mm로 설명한다. 계획서 4.4는 cm로 추정했으므로 C1에서 실측으로 정한다.
