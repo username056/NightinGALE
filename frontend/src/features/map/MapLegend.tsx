@@ -22,6 +22,14 @@ export function MapLegend() {
         </li>
       ))}
       <li>
+        <svg viewBox="-0.35 -0.35 0.7 0.7" className={styles.swatch} aria-hidden>
+          <g className={markerStyles.marker} data-state="valid" data-alert>
+            <circle className={markerStyles.dot} r={0.26} />
+          </g>
+        </svg>
+        경보
+      </li>
+      <li>
         <span className={styles.lost}>이름 · 위치 미상</span>
       </li>
       <li>

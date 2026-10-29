@@ -64,7 +64,7 @@ test('WebSocket 으로 온 경보가 배너와 미처리에 반영된다', async
   expect(await screen.findByText('수신 2대', {}, { timeout: 3000 })).toBeInTheDocument()
 
   ctx.ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-kim' })
-  expect(await screen.findByText('간호사 B 도착')).toBeInTheDocument()
+  expect(await screen.findByText(/^간호사 B 도착 · \d{2}:\d{2}$/)).toBeInTheDocument()
 })
 
 test('근무 시작을 누르면 소리가 켜진다', async () => {

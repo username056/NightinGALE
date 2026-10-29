@@ -16,6 +16,11 @@
   --position-stale: #656d76;
   --position-unknown: #8c959f;
 
+  /* 경보 종류. 낙상이 가장 급하다 */
+  --alert-fall: #cf222e;
+  --alert-exit: #bc4c00;
+  --alert-pattern: #8250df;
+
   /* 도면 */
   --map-room: #eaf3fc;
   --map-corridor: #ffffff;

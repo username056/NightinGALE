@@ -55,3 +55,51 @@
   font-style: italic;
   fill: var(--position-unknown);
 }
+
+[role='button'].marker,
+[role='button'].lost {
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 고른 환자 고리. 평소에는 숨긴다 */
+.ring {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 0.08;
+  opacity: 0;
+}
+
+.marker[aria-pressed='true'] .ring,
+.marker:focus-visible .ring {
+  opacity: 1;
+}
+
+.marker[aria-pressed='true'] .name {
+  fill: var(--color-accent);
+}
+
+.lost[aria-pressed='true'] {
+  fill: var(--color-accent);
+  font-weight: 600;
+}
+
+/* 열린 경보가 있는 환자 */
+.marker[data-alert] .dot {
+  fill: var(--alert-fall);
+  stroke: #fff;
+}
+
+.marker[data-alert][data-state='degraded'] .dot {
+  stroke: var(--alert-fall);
+}
+
+.marker[data-alert][data-state='stale'] .dot {
+  fill: var(--color-surface);
+  stroke: var(--alert-fall);
+}
+
+.lost[data-alert] {
+  fill: var(--alert-fall);
+}

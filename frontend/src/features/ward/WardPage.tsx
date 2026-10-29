@@ -1,5 +1,5 @@
 // 병동 화면 하나에 모든 것을 둔다. 왼쪽은 "어디에 누가 있나", 오른쪽은 "무엇을 처리해야 하나"(계획서 3절).
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useNow } from '../../hooks/useNow.ts'
 import {
@@ -9,6 +9,7 @@ import {
   type WardState,
 } from '../../realtime/index.ts'
 import { AlertBanner } from '../alerts/AlertBanner.tsx'
+import { useAlertSound } from '../alerts/useAlertSound.ts'
 import { useAuth } from '../auth/session.ts'
 import { BindingPanel } from '../drafts/BindingPanel.tsx'
 import { DraftPanel } from '../drafts/DraftPanel.tsx'
@@ -66,11 +67,23 @@ function WardBody({
   const close = useCallback(() => setSelection(null), [])
   const openDraft = useCallback((draftId: string) => setSelection({ kind: 'draft', draftId }), [])
   const pendingItems = pending.data?.items ?? []
+  useAlertSound(ward)
+
+  // 환자 카드와 지도 마커가 같이 강조할 환자. 같은 환자를 다시 누르면 푼다
+  const [patientId, setPatientId] = useState<string | null>(null)
+  const togglePatient = useCallback(
+    (id: string) => setPatientId((current) => (current === id ? null : id)),
+    [],
+  )
+  const alerted = useMemo(
+    () => new Set(Object.values(ward.openEvents).map((e) => e.emrPatientId)),
+    [ward.openEvents],
+  )
 
   return (
     <>
       <section className={styles.banner} aria-label="경보">
-        <AlertBanner ward={ward} />
+        <AlertBanner ward={ward} now={now} />
       </section>
       <main className={styles.map}>
         <WardMap
@@ -78,6 +91,9 @@ function WardBody({
           patients={ward.patients}
           positions={Object.values(ward.positions)}
           now={now}
+          alerted={alerted}
+          selectedId={patientId}
+          onSelect={togglePatient}
         />
       </main>
       <aside className={styles.side}>
@@ -86,7 +102,7 @@ function WardBody({
             환자
           </h2>
           <div className={styles.panelBody}>
-            <PatientList ward={ward} now={now} />
+            <PatientList ward={ward} now={now} selectedId={patientId} onSelect={togglePatient} />
           </div>
         </section>
         <section className={styles.panel} aria-labelledby="pending-title">

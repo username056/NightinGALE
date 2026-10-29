@@ -1,5 +1,7 @@
 // 환자 태그 위치. 상태는 서버가 정한 그대로 그린다(UWB 계획서 6.2, 계획서 3절).
 // valid 실선, degraded 반투명, stale 점선 + "n초 전", unknown 은 점 없이 마지막 구역에 이름만.
+// 열린 경보가 있는 환자는 경보 색, 고른 환자는 고리로 강조한다. 누르면 환자 카드와 함께 강조된다.
+import type { KeyboardEvent } from 'react'
 import type { Patient, Position, WardLayout } from '../../api/types.ts'
 import type { Projection } from '../../lib/geometry.ts'
 import { formatAgo, formatTimeWithSeconds } from '../../lib/time.ts'
@@ -16,9 +18,22 @@ interface Props {
   patients: Patient[]
   positions: Position[]
   now: number
+  /** 열린 경보가 있는 환자 */
+  alerted: Set<string>
+  selectedId: string | null
+  onSelect(emrPatientId: string): void
 }
 
-export function PatientMarkers({ layout, projection, patients, positions, now }: Props) {
+export function PatientMarkers({
+  layout,
+  projection,
+  patients,
+  positions,
+  now,
+  alerted,
+  selectedId,
+  onSelect,
+}: Props) {
   const nameOf = (p: Position) =>
     patients.find((x) => x.emrPatientId === p.emrPatientId)?.name ?? p.targetId
   const tags = positions.filter((p) => p.targetKind === 'patient_tag')
@@ -32,6 +47,25 @@ export function PatientMarkers({ layout, projection, patients, positions, now }:
     byZone.set(zoneId, [...(byZone.get(zoneId) ?? []), p])
   }
   const height = layout.bounds[3] - layout.bounds[1]
+
+  // 환자에 연결된 태그만 누를 수 있다
+  const interactive = (p: Position) => {
+    const id = p.emrPatientId
+    if (!id) return { role: 'img' as const }
+    return {
+      role: 'button' as const,
+      tabIndex: 0,
+      'aria-pressed': id === selectedId,
+      'data-alert': alerted.has(id) || undefined,
+      onClick: () => onSelect(id),
+      onKeyDown: (e: KeyboardEvent) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onSelect(id)
+        }
+      },
+    }
+  }
 
   return (
     <g aria-label="환자 위치">
@@ -49,8 +83,8 @@ export function PatientMarkers({ layout, projection, patients, positions, now }:
               x={at.x}
               y={at.y + LINE_M * (i + 1)}
               textAnchor={at.anchor}
-              role="img"
               aria-label={`${name} 위치 미상`}
+              {...interactive(p)}
             >
               {name} · 위치 미상 ({formatAgo(p.measuredAt, now)})
             </text>
@@ -68,14 +102,15 @@ export function PatientMarkers({ layout, projection, patients, positions, now }:
             data-state={p.state}
             // CSS transform 이라 새 위치로 부드럽게 옮겨 간다. SVG 안에서 px 는 viewBox 단위(m)다
             style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
-            role="img"
             aria-label={`${name} ${POSITION_STATE_LABEL[p.state]}${p.replay ? ' 재생' : ''}`}
+            {...interactive(p)}
           >
             <title>
               {name} · {POSITION_STATE_LABEL[p.state]} · 측정 {formatTimeWithSeconds(p.measuredAt)}
             </title>
+            <circle className={styles.ring} r={0.42} />
             <circle className={styles.dot} r={0.26} />
-            <text className={styles.name} y={-0.42}>
+            <text className={styles.name} y={-0.48}>
               {name}
               {p.replay && (
                 <tspan className={styles.replay} dx={0.1}>
@@ -84,7 +119,7 @@ export function PatientMarkers({ layout, projection, patients, positions, now }:
               )}
             </text>
             {p.state === 'stale' && (
-              <text className={styles.age} y={0.62}>
+              <text className={styles.age} y={0.66}>
                 {formatAgo(p.measuredAt, now)}
               </text>
             )}

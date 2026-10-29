@@ -4,37 +4,86 @@
   list-style: none;
 }
 
-.item {
-  padding: 10px 12px;
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 12px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
   border-bottom: 1px solid var(--color-border);
+  cursor: pointer;
+}
+
+.card:hover {
+  background: var(--color-bg);
+}
+
+.card[aria-pressed='true'] {
+  background: #ddf4ff;
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+/* 경보 있는 카드는 종류 색 띠 */
+.card[data-alert] {
+  box-shadow: inset 4px 0 0 var(--alert-fall);
+}
+
+.card[data-alert='exit_approach'] {
+  box-shadow: inset 4px 0 0 var(--alert-exit);
+}
+
+.card[data-alert='pattern_change'] {
+  box-shadow: inset 4px 0 0 var(--alert-pattern);
+}
+
+.card[data-alert][aria-pressed='true'] {
+  background: #ddf4ff;
 }
 
 .head {
   display: flex;
   align-items: center;
   gap: 8px;
+  font-size: 14px;
+}
+
+.name {
   font-size: 15px;
 }
 
-.risk,
-.alert {
-  padding: 1px 6px;
+.risk {
+  padding: 0 6px;
   font-size: 12px;
+  color: var(--color-warning);
+  border: 1px solid currentColor;
   border-radius: 4px;
 }
 
-.risk {
-  color: var(--color-warning);
-  border: 1px solid currentColor;
-}
-
 .alert {
-  color: #fff;
-  background: var(--color-critical);
+  font-size: 13px;
+  color: var(--alert-fall);
 }
 
-.visit {
-  margin-top: 4px;
-  font-size: 13px;
+.card[data-alert='exit_approach'] .alert {
+  color: var(--alert-exit);
+}
+
+.card[data-alert='pattern_change'] .alert {
+  color: var(--alert-pattern);
+}
+
+.line {
+  font-size: 12px;
   color: var(--color-muted);
+}
+
+.state[data-state='stale'],
+.state[data-state='unknown'] {
+  color: var(--color-warning);
+  font-weight: 600;
 }
