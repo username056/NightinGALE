@@ -1,6 +1,5 @@
 # 개발용 의존 서비스. local 프로파일로 ./gradlew bootRun 하면 Spring Boot 가 자동으로 올린다.
 #   직접 올리기:        docker compose up -d
-#   HAPI FHIR 포함:     docker compose --profile fhir up -d
 #   값 바꾸기:          .env.example 을 .env 로 복사해 수정 (커밋 금지)
 # EC2 운영용 compose(Nginx, HTTPS 포함)는 나중에 backend/deploy/ 에 따로 둔다.
 name: nightingale
@@ -79,23 +78,7 @@ services:
     labels:
       org.springframework.boot.ignore: "true"
 
-  # FHIR 서버 (EMR fhir 구현 시험용, 2차). 무거워서(JVM, 1 GB+) 기본 기동에서 제외. 필요할 때 --profile fhir
-  hapi-fhir:
-    image: hapiproject/hapi:v8.12.0-2
-    container_name: nightingale-hapi-fhir
-    profiles: ["fhir"]
-    environment:
-      hapi.fhir.fhir_version: R4
-      hapi.fhir.server_address: http://localhost:${HAPI_PORT:-8090}/fhir
-    ports:
-      - "${HAPI_PORT:-8090}:8080"
-    volumes:
-      - hapi-data:/app/target # 내장 H2 DB
-    labels:
-      org.springframework.boot.ignore: "true"
-
 volumes:
   postgres-data:
   rustfs-data:
   rustfs-logs:
-  hapi-data:
