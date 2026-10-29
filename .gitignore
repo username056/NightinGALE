@@ -36,3 +36,5 @@ Thumbs.db
 
 # 낙상 모델 실험 결과
 ai/Fall/runs/
+
+skills-lock.json
