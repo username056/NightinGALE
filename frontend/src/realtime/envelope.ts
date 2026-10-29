@@ -1,0 +1,44 @@
+// backend realtime/Envelope 와 같은 모양. {type, seq, ts, payload}
+import type { DeviceStatus, IsoTime, Position, SafetyEvent, Visit } from '../api/types.ts'
+
+export interface Envelope<T extends string = string, P = unknown> {
+  type: T
+  /** 병동별로 1씩 오른다. 서버가 재시작하면 0부터 다시 시작한다 */
+  seq: number
+  ts: IsoTime
+  payload: P
+}
+
+/** 계획서 6절 WebSocket type 표 */
+export interface MessagePayloads {
+  'position.updated': Position
+  'safety.event.created': SafetyEvent
+  'safety.event.updated': SafetyEvent
+  'visit.changed': Visit
+  'charting.binding.needed': { dictationId: string }
+  'charting.draft.ready': { draftId: string; emrPatientId: string }
+  'pending.changed': Record<string, never>
+  'device.status': DeviceStatus
+}
+
+export type MessageType = keyof MessagePayloads
+
+export type WardMessage = {
+  [K in MessageType]: Envelope<K, MessagePayloads[K]>
+}[MessageType]
+
+/** 형식이 맞지 않으면 null. payload 내용은 서버를 믿고 검사하지 않는다 */
+export function parseEnvelope(text: string): Envelope | null {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (typeof value !== 'object' || value === null) return null
+  const v = value as Record<string, unknown>
+  if (typeof v.type !== 'string' || !Number.isSafeInteger(v.seq) || typeof v.ts !== 'string') {
+    return null
+  }
+  return { type: v.type, seq: v.seq as number, ts: v.ts, payload: v.payload }
+}

@@ -1,0 +1,271 @@
+// 계획서 6절 API 초안의 타입. Swagger 가 나오면 openapi-typescript 생성 타입으로 바꾸고,
+// 차이는 이 폴더(api/) 안에서만 흡수한다. 시각은 모두 UTC ISO-8601 문자열이다.
+
+export type IsoTime = string
+export type Coord = [x: number, y: number]
+
+// ---- 도면 ----
+
+export type ZoneKind = 'room' | 'corridor' | 'exit' | 'toilet'
+
+export interface Zone {
+  id: string
+  kind: ZoneKind
+  /** 화면 표시 이름. 예) 305호 */
+  label: string
+  polygon: Coord[]
+}
+
+export interface Wall {
+  id: string
+  a: Coord
+  b: Coord
+}
+
+export interface Anchor {
+  id: string
+  x: number
+  y: number
+}
+
+export interface Bed {
+  id: string
+  zoneId: string
+  /** 예) 2번 침상 */
+  label: string
+  x: number
+  y: number
+  radiusM: number
+}
+
+export interface Door {
+  id: string
+  zoneId: string
+  a: Coord
+  b: Coord
+  approachRadiusM: number
+}
+
+export interface MmwaveSensor {
+  id: string
+  x: number
+  y: number
+}
+
+export interface WardLayout {
+  configVersion: string
+  unit: 'm'
+  /** [minX, minY, maxX, maxY] */
+  bounds: [number, number, number, number]
+  zones: Zone[]
+  walls: Wall[]
+  anchors: Anchor[]
+  beds: Bed[]
+  doors: Door[]
+  mmwaveSensors: MmwaveSensor[]
+}
+
+// ---- 사람·장치 ----
+
+export interface Nurse {
+  id: string
+  name: string
+}
+
+export interface Patient {
+  emrPatientId: string
+  name: string
+  zoneId: string
+  roomLabel: string
+  bedLabel: string
+  fallHighRisk: boolean
+  tagId: string | null
+}
+
+export type DeviceKind = 'patient_tag' | 'anchor' | 'nurse_phone' | 'mmwave'
+
+export interface DeviceStatus {
+  deviceId: string
+  kind: DeviceKind
+  label: string
+  online: boolean
+  /** 0~100. 모르면 null */
+  battery: number | null
+  lastSeenAt: IsoTime | null
+}
+
+// ---- 위치 (UWB 계획서 6.2) ----
+
+export type PositionState = 'valid' | 'degraded' | 'stale' | 'unknown'
+
+export interface Position {
+  targetId: string
+  targetKind: 'patient_tag' | 'nurse_phone'
+  emrPatientId: string | null
+  /** 위치 미상이면 null */
+  x: number | null
+  y: number | null
+  zoneId: string | null
+  state: PositionState
+  measuredAt: IsoTime
+  /** 시뮬레이터·개발용 주입 데이터면 true. 화면에 '재생' 배지를 붙인다 */
+  replay: boolean
+}
+
+// ---- 경보·방문 ----
+
+export type SafetyEventKind = 'fall' | 'fall_suspected' | 'exit_approach' | 'pattern_change'
+
+export interface SafetyEvent {
+  id: string
+  kind: SafetyEventKind
+  emrPatientId: string
+  occurredAt: IsoTime
+  zoneId: string | null
+  roomLabel: string | null
+  bedLabel: string | null
+  /** 근거 요약. 예) mmWave 자세 급변 + 바닥 체류 */
+  evidence: string
+  /** 알림을 받은 폰 수 */
+  receivedCount: number
+  /** 서버가 정한 시간 안에 받은 폰이 0대면 true */
+  deliveryFailed: boolean
+  arrivedBy: string | null
+  arrivedAt: IsoTime | null
+  closedAt: IsoTime | null
+  draftId: string | null
+}
+
+export interface Visit {
+  id: string
+  emrPatientId: string
+  nurseName: string
+  startedAt: IsoTime
+  endedAt: IsoTime | null
+  method: 'uwb' | 'manual' | 'replay'
+}
+
+// ---- 스냅샷 ----
+
+export interface WardSnapshot {
+  wardId: string
+  wardName: string
+  /** 이 스냅샷에 반영된 마지막 봉투 순번 */
+  seq: number
+  layout: WardLayout
+  nurses: Nurse[]
+  patients: Patient[]
+  positions: Position[]
+  openEvents: SafetyEvent[]
+  lastVisits: Visit[]
+  devices: DeviceStatus[]
+}
+
+// ---- 미처리·초안 ----
+
+export interface BindingCandidate {
+  emrPatientId: string
+  name: string
+  roomLabel: string
+  bedLabel: string
+}
+
+export type PendingItem =
+  | {
+      kind: 'unconfirmed_event'
+      id: string
+      eventId: string
+      eventKind: SafetyEventKind
+      emrPatientId: string
+      draftId: string | null
+      occurredAt: IsoTime
+    }
+  | {
+      kind: 'binding_needed'
+      id: string
+      dictationId: string
+      text: string
+      nurseName: string
+      candidates: BindingCandidate[]
+      createdAt: IsoTime
+    }
+  | {
+      /** 방문 중 구술로 만든 초안. 확정 전 검토 대기 */
+      kind: 'draft_review'
+      id: string
+      draftId: string
+      emrPatientId: string
+      createdAt: IsoTime
+    }
+  | {
+      kind: 'uncopied_record'
+      id: string
+      draftId: string
+      emrPatientId: string
+      confirmedAt: IsoTime
+    }
+
+export interface PendingList {
+  items: PendingItem[]
+}
+
+export type FallCheckResult = 'actual_fall' | 'sat_down' | 'false_alarm'
+
+export type DraftStatus = 'draft' | 'confirmed' | 'copied'
+
+export interface Draft {
+  id: string
+  /** 동시 수정 감지용. PUT 에 그대로 돌려보낸다 */
+  version: number
+  status: DraftStatus
+  source: { kind: 'event' | 'visit'; id: string }
+  emrPatientId: string
+  focus: string
+  data: string
+  action: string
+  response: string
+  dictation: string
+  generatedBy: 'llm' | 'fallback'
+  /** 낙상 의심 경보 기록일 때 구술에서 뽑은 확인 결과. 확정할 때 고칠 수 있다 */
+  fallCheckResult: FallCheckResult | null
+  confirmedBy: string | null
+  confirmedAt: IsoTime | null
+  copiedAt: IsoTime | null
+}
+
+export interface DraftUpdate {
+  version: number
+  focus: string
+  data: string
+  action: string
+  response: string
+}
+
+export interface DraftConfirm {
+  version: number
+  confirmedBy: string
+  fallCheckResult?: FallCheckResult
+  falseAlarmReason?: string
+}
+
+// ---- 로그인·개발용 ----
+
+export interface LoginRequest {
+  loginId: string
+  password: string
+}
+
+export interface LoginResponse {
+  nurse: Nurse
+  wardId: string
+}
+
+export interface DevEventRequest {
+  kind: SafetyEventKind
+  emrPatientId: string
+}
+
+export interface DevProximityRequest {
+  nurseId: string
+  emrPatientId: string
+}

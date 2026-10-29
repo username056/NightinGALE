@@ -1,0 +1,101 @@
+{
+  "config_version": "sim-layout-01",
+  "space": {
+    "unit": "m",
+    "bounds": [0.0, 0.0, 12.0, 7.4],
+    "zones": [
+      {
+        "id": "room-101",
+        "polygon": [
+          [0.0, 2.4],
+          [4.0, 2.4],
+          [4.0, 7.4],
+          [0.0, 7.4]
+        ]
+      },
+      {
+        "id": "corridor",
+        "polygon": [
+          [0.0, 0.0],
+          [11.0, 0.0],
+          [11.0, 2.4],
+          [0.0, 2.4]
+        ]
+      },
+      {
+        "id": "exit-door",
+        "polygon": [
+          [11.0, 0.0],
+          [12.0, 0.0],
+          [12.0, 2.4],
+          [11.0, 2.4]
+        ]
+      }
+    ],
+    "walls": [
+      { "id": "room101-front-left", "a": [0.0, 2.4], "b": [2.8, 2.4], "kind": "drywall" },
+      { "id": "room101-front-right", "a": [3.8, 2.4], "b": [4.0, 2.4], "kind": "drywall" },
+      { "id": "room101-side", "a": [4.0, 2.4], "b": [4.0, 7.4], "kind": "drywall" }
+    ]
+  },
+  "anchors": [
+    {
+      "id": "A",
+      "board": "c33_shield",
+      "x": 2.6,
+      "y": 2.35,
+      "z": 1.5,
+      "uwb_addr": "00A1",
+      "session_id": "000A0001",
+      "preamble": 9
+    },
+    {
+      "id": "B",
+      "board": "c33_shield",
+      "x": 11.95,
+      "y": 1.2,
+      "z": 1.5,
+      "uwb_addr": "00B1",
+      "session_id": "000B0001",
+      "preamble": 10
+    },
+    {
+      "id": "C",
+      "board": "stella",
+      "x": 6.0,
+      "y": 0.05,
+      "z": 1.5,
+      "uwb_addr": "00C1",
+      "session_id": "000C0001",
+      "preamble": 11
+    }
+  ],
+  "targets": [
+    {
+      "target_id": "patient-tag-01",
+      "target_kind": "patient_tag",
+      "uwb_addr": "0021",
+      "z": 1.0,
+      "interval_ms": 200
+    },
+    {
+      "target_id": "nurse1",
+      "target_kind": "nurse_phone",
+      "uwb_addr": null,
+      "z": 1.2,
+      "interval_ms": 200
+    }
+  ],
+  "points": [
+    { "id": "P01", "x": 1.0, "y": 3.5, "zone_id": "room-101" },
+    { "id": "P02", "x": 2.0, "y": 5.0, "zone_id": "room-101" },
+    { "id": "P03", "x": 3.0, "y": 6.5, "zone_id": "room-101" },
+    { "id": "P04", "x": 3.3, "y": 2.8, "zone_id": "room-101" },
+    { "id": "P05", "x": 1.5, "y": 1.2, "zone_id": "corridor" },
+    { "id": "P06", "x": 4.0, "y": 1.2, "zone_id": "corridor" },
+    { "id": "P07", "x": 6.0, "y": 1.8, "zone_id": "corridor" },
+    { "id": "P08", "x": 8.5, "y": 0.8, "zone_id": "corridor" },
+    { "id": "P09", "x": 10.5, "y": 1.2, "zone_id": "corridor" },
+    { "id": "P10", "x": 11.5, "y": 1.2, "zone_id": "exit-door" }
+  ]
+}

@@ -20,5 +20,19 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // 브라우저 기능은 src/platform/ 에서만 쓴다(frontend/CLAUDE.md).
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/platform/**', 'src/main.tsx', 'src/test/**', 'src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...['window', 'navigator', 'document', 'localStorage', 'sessionStorage'].map((name) => ({
+          name,
+          message: '브라우저 기능은 src/platform/ 을 거쳐 쓴다.',
+        })),
+      ],
+    },
+  },
   prettier,
 ])

@@ -1,0 +1,51 @@
+import { describe, expect, test } from 'vitest'
+import { centroid, distance, toSvgPoint, toSvgPolygon, viewBoxOf, type Bounds } from './geometry.ts'
+
+const bounds: Bounds = [0, 0, 12, 7.4]
+
+describe('toSvgPoint', () => {
+  test('flipY=false 면 좌표를 그대로 쓴다', () => {
+    expect(toSvgPoint({ x: 2, y: 5 }, { bounds, flipY: false })).toEqual({ x: 2, y: 5 })
+  })
+
+  test('flipY=true 면 y 를 뒤집는다', () => {
+    const p = toSvgPoint({ x: 2, y: 5 }, { bounds, flipY: true })
+    expect(p.x).toBe(2)
+    expect(p.y).toBeCloseTo(2.4)
+  })
+
+  test('원점이 0 이 아니면 옮긴다', () => {
+    expect(toSvgPoint({ x: 3, y: 4 }, { bounds: [1, 2, 10, 10], flipY: false })).toEqual({
+      x: 2,
+      y: 2,
+    })
+  })
+})
+
+test('toSvgPolygon 은 points 문자열을 만든다', () => {
+  const polygon: [number, number][] = [
+    [0, 2.4],
+    [4, 2.4],
+    [4, 7.4],
+  ]
+  expect(toSvgPolygon(polygon, { bounds, flipY: true })).toBe('0,5 4,5 4,0')
+})
+
+test('viewBoxOf 는 여백을 넣는다', () => {
+  expect(viewBoxOf(bounds, 0.5)).toBe('-0.5 -0.5 13 8.4')
+})
+
+test('centroid 는 꼭짓점 평균이다', () => {
+  expect(
+    centroid([
+      [0, 0],
+      [4, 0],
+      [4, 2],
+      [0, 2],
+    ]),
+  ).toEqual({ x: 2, y: 1 })
+})
+
+test('distance', () => {
+  expect(distance({ x: 0, y: 0 }, { x: 3, y: 4 })).toBe(5)
+})
