@@ -4,8 +4,9 @@
 
 ## 지금 상태
 
-- S15P31C101-383(FE-05·06)까지 끝났다. 미처리 목록 → 확인 필요 후보 선택 / 초안 확인·수정 → 확정 → 복사가 목에서 이어진다(`features/drafts/`). 다음은 S15P31C101-384(FE-07 도면 SVG)다.
-- 아직 비워 둔 영역은 기능 폴더의 컴포넌트 하나씩이다. 해당 하위 작업에서 그 파일을 채운다: 경보 배너 `features/alerts/AlertBanner.tsx`(FE-09), 지도 `features/map/WardMap.tsx`(FE-07·08), 환자 `features/patients/PatientList.tsx`(FE-10).
+- S15P31C101-384(FE-07·08)까지 끝났다. 미처리·초안 패널(`features/drafts/`)에 더해 병동 도면 SVG와 환자 위치 마커가 있다(`features/map/`). 목은 켜지면 박OO 태그의 truth.csv 재생(305호 → 출입문)을 되풀이한다. 다음은 S15P31C101-385(FE-09 경보 배너·경보음)다.
+- 아직 비워 둔 영역은 기능 폴더의 컴포넌트 하나씩이다. 해당 하위 작업에서 그 파일을 채운다: 경보 배너 `features/alerts/AlertBanner.tsx`(FE-09), 환자 `features/patients/PatientList.tsx`(FE-10).
+- 지도 좌표 변환(y 축 방향)은 `features/map/projection.ts`의 `FLIP_Y` 한 곳에서만 정한다. 지금은 uwb_sim plot처럼 y가 위로 커진다고 가정했다(UWB 팀 확인 전).
 - 초안 패널·확인 필요는 `WardPage`의 선택 상태(`features/drafts/selection.ts`)로 오른쪽 열 위에 겹쳐 연다. 초안 패널은 구술 원문과 DAR을 나란히 두려고 `--draft-width`(760px)로 지도 위까지 덮는다.
 - 통합 테스트는 `src/test/mockApp.tsx`의 `setupMockApp()`으로 앱 전체를 목과 함께 띄운다.
 - 백엔드 도메인 API는 아직 없다. `backend/`는 WebSocket `/ws/wards/{wardId}`와 `/actuator/health`만 있다. 화면은 MSW·가짜 WebSocket 목으로 먼저 완성한다(`VITE_USE_MOCK=true`).
@@ -45,7 +46,8 @@
 ## 환경 메모
 
 - Windows 저장소라 작업 트리가 CRLF다. 리눅스 쪽 git으로 상태를 보면 모든 파일이 바뀐 것처럼 보일 수 있으니 `git -c core.autocrlf=true`로 확인한다.
-- 목 데이터 원본: `../backend/tools/uwb_sim/layouts/sim-layout-01.json`(→ `src/mocks/data/` 에 복사), `../data/sim/room-to-exit-seed1/truth.csv`.
+- 목 데이터 원본: `../backend/tools/uwb_sim/layouts/sim-layout-01.json`, `../data/sim/room-to-exit-seed1/truth.csv`. 둘 다 `src/mocks/data/`에 복사해 쓴다(Vite 개발 서버가 frontend 밖 파일을 서빙하지 않는다). 원본이 바뀌면 다시 복사한다.
+- 위치 재생: `src/mocks/replay.ts`가 truth.csv의 앵커별 행을 sequence 하나의 위치로 묶고, 표시 확인용으로 일부 구간을 degraded·stale·unknown으로 바꾼다(`ROOM_TO_EXIT_WINDOWS`). `MockWard.startReplay`가 이를 `position.updated`로 보낸다. 실제로는 위치 상태를 서버가 정한다.
 - 목 구조: `src/mocks/ward.ts`의 `MockWard`가 메모리 상태를 들고, MSW 핸들러(REST)와 가짜 WebSocket(`createMockSocketFactory`)이 같은 상태를 본다. 테스트도 같은 것을 `msw/node`로 쓴다(`src/app/app.test.tsx`). 목 시험 계정은 `src/mocks/seed.ts`.
 - MSW는 3.x다. 2.x와 달리 `onUnhandledRequest` 대신 `onUnhandledFrame`이고, worker 스크립트는 `msw/vite` 플러그인이 서빙하므로 `public/`에 두지 않는다.
 
@@ -62,3 +64,5 @@
 - 미처리의 `unconfirmed_event.draftId`가 null이면(도착·구술 전) 열 수 없게 둔다. 목은 근접 주입으로 도착하면 0.8초 뒤 경보 처리 기록 초안을 만들고 `safety.event.updated`(draftId)와 `charting.draft.ready`를 보낸다.
 - 확정 조건은 화면에서도 막는다: DAR에 `(확인 필요)`가 남으면 확정 불가, 경보 처리 기록은 낙상 확인 결과 필수, 오경보면 `falseAlarmReason` 필수. 서버도 같은 검사를 하는지 맞춘다.
 - 복사 글 형식은 `Focus: … / D: … / A: … / R: …` 네 줄이다(`features/drafts/format.ts`). Mock EMR 입력창 형식이 정해지면 맞춘다.
+- 위치 미상(unknown)도 `position.updated`로 보내며 `x`·`y`는 null, `zoneId`는 마지막 구역, `measuredAt`은 마지막 측정 시각이라고 가정했다. stale은 마지막 좌표를 그대로 둔다. 화면은 `measuredAt`으로 "n초 전"을 그린다.
+- 시뮬레이터 태그 `patient-tag-01`을 목에서는 305호 박OO에게 달았다(재생 경로가 room-101에서 시작한다).

@@ -60,7 +60,8 @@ export function createSeed(nowMs: number): MockData {
       roomLabel: '305호',
       bedLabel: '1번 침상',
       fallHighRisk: true,
-      tagId: 'tag-park',
+      // uwb_sim 태그(sim-layout targets). room-to-exit 재생이 305호(room-101)에서 출입문까지 간다
+      tagId: 'patient-tag-01',
     },
     {
       emrPatientId: 'p-lee',
@@ -69,8 +70,7 @@ export function createSeed(nowMs: number): MockData {
       roomLabel: '307호',
       bedLabel: '1번 침상',
       fallHighRisk: false,
-      // 실제 UWB 태그는 이OO 님에게 단다(sim-layout targets).
-      tagId: 'patient-tag-01',
+      tagId: 'tag-lee',
     },
   ]
 
@@ -120,9 +120,10 @@ export function createSeed(nowMs: number): MockData {
     ],
     patients,
     positions: [
-      position(patients[0], 3, 5.3, 'room-101', true),
-      position(patients[1], 1, 5.3, 'room-101', true),
-      position(patients[2], 6, 1.2, 'corridor', false),
+      position(patients[0], 3, 5.3, 'room-101', false),
+      // 재생 첫 위치(truth.csv sequence 0)
+      position(patients[1], 2, 5, 'room-101', true),
+      position(patients[2], 6, 5.3, 'room-307', false),
     ],
     events: [],
     visits: [

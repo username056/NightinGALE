@@ -1,0 +1,99 @@
+import { render, screen, within } from '@testing-library/react'
+import { expect, test } from 'vitest'
+import type { Patient } from '../../api/types.ts'
+import { mockLayout } from '../../mocks/layout.ts'
+import { positionFixture } from '../../test/fixtures.ts'
+import { WardMap } from './WardMap.tsx'
+
+const NOW = Date.parse('2026-10-28T12:40:30Z')
+
+const patient = (id: string, name: string): Patient => ({
+  emrPatientId: id,
+  name,
+  zoneId: 'room-101',
+  roomLabel: '305호',
+  bedLabel: '1번 침상',
+  fallHighRisk: false,
+  tagId: `tag-${id}`,
+})
+
+const patients = [
+  patient('p-a', '김OO'),
+  patient('p-b', '박OO'),
+  patient('p-c', '이OO'),
+  patient('p-d', '최OO'),
+]
+
+function renderMap() {
+  const at = (id: string) => ({ targetId: `tag-${id}`, emrPatientId: id })
+  render(
+    <WardMap
+      layout={mockLayout}
+      patients={patients}
+      now={NOW}
+      positions={[
+        positionFixture({
+          ...at('p-a'),
+          state: 'valid',
+          x: 3,
+          y: 5.4,
+          measuredAt: '2026-10-28T12:40:30Z',
+        }),
+        positionFixture({ ...at('p-b'), state: 'degraded', x: 2, y: 3, replay: true }),
+        positionFixture({
+          ...at('p-c'),
+          state: 'stale',
+          x: 6,
+          y: 1.2,
+          zoneId: 'corridor',
+          measuredAt: '2026-10-28T12:40:18Z',
+        }),
+        positionFixture({
+          ...at('p-d'),
+          state: 'unknown',
+          x: null,
+          y: null,
+          zoneId: 'corridor',
+          measuredAt: '2026-10-28T12:40:10Z',
+        }),
+      ]}
+    />,
+  )
+  return within(screen.getByLabelText('환자 위치'))
+}
+
+test('위치 상태마다 다르게 그린다', () => {
+  const markers = renderMap()
+
+  expect(markers.getByRole('img', { name: '김OO 측정' })).toHaveAttribute('data-state', 'valid')
+  expect(markers.getByRole('img', { name: '박OO 부정확 재생' })).toHaveAttribute(
+    'data-state',
+    'degraded',
+  )
+  const stale = markers.getByRole('img', { name: '이OO 오래됨' })
+  expect(stale).toHaveAttribute('data-state', 'stale')
+  expect(stale).toHaveTextContent('12초 전')
+})
+
+test('측정 좌표(m)를 뒤집은 SVG 좌표로 옮긴다', () => {
+  const markers = renderMap()
+  // y 5.4 → 7.4 - 5.4 = 2
+  expect(markers.getByRole('img', { name: '김OO 측정' })).toHaveStyle({
+    transform: 'translate(3px, 2px)',
+  })
+})
+
+test('위치 미상은 점 없이 마지막 구역에 이름만 쓴다', () => {
+  const markers = renderMap()
+  const lost = markers.getByRole('img', { name: '최OO 위치 미상' })
+
+  expect(lost.tagName).toBe('text')
+  expect(lost).toHaveTextContent('최OO · 위치 미상 (20초 전)')
+  expect(markers.queryAllByRole('img').filter((m) => m.tagName === 'g')).toHaveLength(3)
+})
+
+test('재생 데이터에는 재생 배지를 붙인다', () => {
+  const markers = renderMap()
+  expect(within(markers.getByRole('img', { name: /박OO/ })).getByText('재생')).toBeInTheDocument()
+  expect(within(markers.getByRole('img', { name: /김OO/ })).queryByText('재생')).toBeNull()
+})

@@ -130,6 +130,40 @@ describe('MockWard', () => {
     expect(new MockWard().resolveDictation('dict-1', 'p-lee')).toBe(false)
   })
 
+  test('위치 재생은 프레임 시각대로 position.updated 를 보내고 스냅샷에도 남긴다', () => {
+    const { ward, messages } = setup()
+    ward.startReplay(
+      [
+        { atMs: 0, state: 'valid', x: 2, y: 5, zoneId: 'room-101', measuredAtMs: 0 },
+        { atMs: 200, state: 'stale', x: 2, y: 5, zoneId: 'room-101', measuredAtMs: 0 },
+        { atMs: 400, state: 'unknown', x: null, y: null, zoneId: 'corridor', measuredAtMs: 0 },
+      ],
+      'patient-tag-01',
+      { loop: true, pauseMs: 1000 },
+    )
+
+    vi.advanceTimersByTime(200)
+    expect(messages.map((m) => m.payload.state)).toEqual(['valid', 'stale'])
+    expect(messages[1].payload).toMatchObject({
+      emrPatientId: 'p-park',
+      replay: true,
+      measuredAt: '2026-10-28T12:40:00.000Z',
+    })
+
+    vi.advanceTimersByTime(200)
+    const park = ward.snapshot().positions.find((p) => p.targetId === 'patient-tag-01')
+    expect(park).toMatchObject({ state: 'unknown', x: null })
+
+    // 끝나고 1초 뒤 처음부터(다음 회차 첫 프레임은 그다음 틱)
+    vi.advanceTimersByTime(1001)
+    expect(messages.at(-1)?.payload.state).toBe('valid')
+
+    ward.stopReplay()
+    const count = messages.length
+    vi.advanceTimersByTime(5000)
+    expect(messages).toHaveLength(count)
+  })
+
   test('잘못된 비밀번호는 로그인되지 않는다', () => {
     const ward = new MockWard()
     expect(ward.login('nurse-a', 'x')).toBeNull()

@@ -1,16 +1,167 @@
-// 뼈대: 도면 SVG 는 FE-07, 환자 마커는 FE-08 에서 채운다. 지금은 남은 폭을 채우는 자리만 잡는다.
-import type { WardLayout } from '../../api/types.ts'
+// 병동 지도. 좌표(m)를 viewBox 에 그대로 쓰고, 남은 폭을 채우도록 비율을 지켜 늘린다(계획서 3절).
+// 그리는 순서: 구역 → 침상 → 벽·출입문 → 장치(앵커·mmWave) → 구역 라벨 → 환자 위치
+import { useId } from 'react'
+import type { Patient, Position, WardLayout } from '../../api/types.ts'
+import { viewBoxOf } from '../../lib/geometry.ts'
+import { MapLegend } from './MapLegend.tsx'
+import { PatientMarkers } from './PatientMarkers.tsx'
+import { projectionOf, svgPoint, svgPolygon, zoneLabelPoint } from './projection.ts'
 import styles from './WardMap.module.css'
 
-export function WardMap({ layout }: { layout: WardLayout }) {
+/** 도면 둘레 여백(m). 바깥 벽에 붙은 앵커가 잘리지 않게 */
+const PADDING_M = 0.4
+/** 침상 크기(m). 도면에는 중심점만 있다 */
+const BED_W = 0.9
+const BED_H = 1.9
+
+interface Props {
+  layout: WardLayout
+  patients: Patient[]
+  positions: Position[]
+  now: number
+}
+
+export function WardMap({ layout, patients, positions, now }: Props) {
+  const projection = projectionOf(layout)
+  const p = (x: number, y: number) => svgPoint(projection, x, y)
+  // useId 의 특수문자는 url(#…) 안에서 깨질 수 있어 뺀다
+  const clipId = `ward-map-clip-${useId().replace(/[^\w-]/g, '')}`
   const [minX, minY, maxX, maxY] = layout.bounds
+
   return (
-    <div className={styles.placeholder} aria-label="병동 지도">
-      <p>병동 지도</p>
-      <p className={styles.meta}>
-        {layout.configVersion} · {maxX - minX} × {maxY - minY} m · 구역 {layout.zones.length}개 ·
-        앵커 {layout.anchors.length}개
-      </p>
+    <div className={styles.map}>
+      <svg
+        className={styles.svg}
+        viewBox={viewBoxOf(layout.bounds, PADDING_M)}
+        preserveAspectRatio="xMidYMid meet"
+        role="img"
+        aria-label="병동 지도"
+      >
+        <defs>
+          {/* 접근 반경 원이 도면 밖으로 나가지 않게 */}
+          <clipPath id={clipId}>
+            <rect x={0} y={0} width={maxX - minX} height={maxY - minY} />
+          </clipPath>
+        </defs>
+        <g aria-label="구역">
+          {layout.zones.map((z) => (
+            <polygon
+              key={z.id}
+              className={styles.zone}
+              data-kind={z.kind}
+              points={svgPolygon(projection, z.polygon)}
+            >
+              <title>{z.label}</title>
+            </polygon>
+          ))}
+        </g>
+
+        <g aria-label="침상">
+          {layout.beds.map((b) => {
+            const c = p(b.x, b.y)
+            return (
+              <g key={b.id} className={styles.bed}>
+                <rect
+                  x={c.x - BED_W / 2}
+                  y={c.y - BED_H / 2}
+                  width={BED_W}
+                  height={BED_H}
+                  rx={0.12}
+                />
+                <text x={c.x} y={c.y + BED_H / 2 + 0.3} className={styles.small}>
+                  {b.label}
+                </text>
+              </g>
+            )
+          })}
+        </g>
+
+        <g aria-label="벽">
+          {layout.walls.map((w) => {
+            const a = p(...w.a)
+            const b = p(...w.b)
+            return <line key={w.id} className={styles.wall} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+          })}
+        </g>
+
+        <g aria-label="출입문">
+          {layout.doors.map((d) => {
+            const a = p(...d.a)
+            const b = p(...d.b)
+            const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+            return (
+              <g key={d.id}>
+                {/* 접근 반경: 이 안에 들어오면 서버가 이탈 접근을 판정한다 */}
+                <circle
+                  className={styles.approach}
+                  cx={mid.x}
+                  cy={mid.y}
+                  r={d.approachRadiusM}
+                  clipPath={`url(#${clipId})`}
+                />
+                <line className={styles.door} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+              </g>
+            )
+          })}
+        </g>
+
+        <g aria-label="장치">
+          {layout.anchors.map((a) => {
+            const c = p(a.x, a.y)
+            return (
+              <g key={a.id} className={styles.anchor}>
+                <rect
+                  x={c.x - 0.13}
+                  y={c.y - 0.13}
+                  width={0.26}
+                  height={0.26}
+                  transform={`rotate(45 ${c.x} ${c.y})`}
+                />
+                <text x={c.x + 0.25} y={c.y - 0.2} className={styles.small}>
+                  {a.id}
+                </text>
+                <title>앵커 {a.id}</title>
+              </g>
+            )
+          })}
+          {layout.mmwaveSensors.map((m) => {
+            const c = p(m.x, m.y)
+            return (
+              <g key={m.id} className={styles.mmwave}>
+                <circle cx={c.x} cy={c.y} r={0.12} />
+                <title>mmWave {m.id}</title>
+              </g>
+            )
+          })}
+        </g>
+
+        <g aria-label="구역 이름">
+          {layout.zones.map((z) => {
+            const at = zoneLabelPoint(projection, z)
+            return (
+              <text
+                key={z.id}
+                x={at.x}
+                y={at.y}
+                textAnchor={at.anchor}
+                className={styles.zoneLabel}
+                data-kind={z.kind}
+              >
+                {z.label}
+              </text>
+            )
+          })}
+        </g>
+
+        <PatientMarkers
+          layout={layout}
+          projection={projection}
+          patients={patients}
+          positions={positions}
+          now={now}
+        />
+      </svg>
+      <MapLegend />
     </div>
   )
 }
