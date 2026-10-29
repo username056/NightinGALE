@@ -1,7 +1,7 @@
 # 개발용 의존 서비스. local 프로파일로 ./gradlew bootRun 하면 Spring Boot 가 자동으로 올린다.
 #   직접 올리기:        docker compose up -d
 #   값 바꾸기:          .env.example 을 .env 로 복사해 수정 (커밋 금지)
-# EC2 운영용 compose(Nginx, HTTPS 포함)는 나중에 backend/deploy/ 에 따로 둔다.
+# 서버 운영 설정(Nginx, HTTPS, 운영 compose)은 루트의 infra/ 에 둔다. 이 파일은 포트를 외부에 공개하므로 서버에서 쓰지 않는다.
 name: nightingale
 
 services:

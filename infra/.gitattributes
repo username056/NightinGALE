@@ -1,0 +1,2 @@
+# 서버(Linux)에서 그대로 실행·적용하는 파일이라 Windows 에서 받아도 줄 끝을 LF 로 둔다 (CRLF 면 bash 가 실패한다)
+* text eol=lf

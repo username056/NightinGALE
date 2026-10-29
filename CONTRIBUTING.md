@@ -173,6 +173,7 @@ API 키, GMS 키, 서버 비밀번호는 commit하지 않습니다.
 ├── frontend/      관제 대시보드
 ├── ai/            AI 모델 (세부 내용 미정)
 ├── data/          측정 데이터 (10MB 이하 샘플)
+├── infra/         서버 설정·배포 (서버 세팅 스크립트, Nginx, 운영 compose. infra/README.md 참고)
 ├── README.md
 ├── CONTRIBUTING.md
 └── .gitignore
