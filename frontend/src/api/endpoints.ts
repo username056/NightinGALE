@@ -1,12 +1,15 @@
 import { request } from './client.ts'
 import type {
   DevEventRequest,
+  DevMonitoringRequest,
+  DevPatientRequest,
   DevProximityRequest,
   Draft,
   DraftConfirm,
   DraftUpdate,
   LoginRequest,
   LoginResponse,
+  Patient,
   PendingList,
   WardSnapshot,
 } from './types.ts'
@@ -20,6 +23,10 @@ export const api = {
 
   snapshot: (wardId: string, signal?: AbortSignal) =>
     request<WardSnapshot>(`/api/wards/${seg(wardId)}/snapshot`, { signal }),
+
+  /** patient.changed 를 받으면 다시 부른다. 계획서 6절 표에 아직 없는 목 가정 */
+  patients: (wardId: string, signal?: AbortSignal) =>
+    request<Patient[]>(`/api/wards/${seg(wardId)}/patients`, { signal }),
 
   pending: (wardId: string, signal?: AbortSignal) =>
     request<PendingList>(`/api/wards/${seg(wardId)}/pending`, { signal }),
@@ -47,4 +54,10 @@ export const api = {
 
   devProximity: (body: DevProximityRequest) =>
     request<void>('/api/dev/proximity', { method: 'POST', body }),
+
+  devMonitoring: (body: DevMonitoringRequest) =>
+    request<void>('/api/dev/monitoring', { method: 'POST', body }),
+
+  devPatient: (body: DevPatientRequest) =>
+    request<void>('/api/dev/patient', { method: 'POST', body }),
 }

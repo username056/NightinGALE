@@ -1,4 +1,4 @@
-// 환자 카드: 이름·병실·침상·낙상 고위험(EMR), 열린 경보, 지금 위치, 마지막 방문(계획서 3절 W4).
+// 환자 카드: 이름·병실·침상·낙상 고위험(EMR), 열린 경보, 감시 안 됨, 지금 위치, 마지막 방문(계획서 3절 W4).
 // 경보 있는 환자가 위로 온다. 카드를 누르면 지도 마커와 함께 강조되고, 마커를 누르면 그 카드로 스크롤한다.
 import { useEffect, useRef } from 'react'
 import type { Patient } from '../../api/types.ts'
@@ -6,6 +6,7 @@ import { formatAgo, formatTime } from '../../lib/time.ts'
 import type { WardState } from '../../realtime/index.ts'
 import { EVENT_KIND_LABEL } from '../alerts/labels.ts'
 import { POSITION_STATE_LABEL } from '../map/labels.ts'
+import { MONITORING_REASON_LABEL } from './labels.ts'
 import styles from './PatientList.module.css'
 
 interface Props {
@@ -65,6 +66,8 @@ function PatientCard({
   }, [selected])
 
   const visit = ward.lastVisits[p.emrPatientId]
+  const monitoring = ward.monitoring[p.emrPatientId]
+  const unmonitored = monitoring?.status === 'not_monitoring'
   const position = Object.values(ward.positions).find((x) => x.emrPatientId === p.emrPatientId)
   const zone = ward.layout.zones.find((z) => z.id === position?.zoneId)
 
@@ -76,6 +79,7 @@ function PatientCard({
         className={styles.card}
         aria-pressed={selected}
         data-alert={alert ? alert.kind : undefined}
+        data-unmonitored={unmonitored || undefined}
         onClick={onSelect}
       >
         <span className={styles.head}>
@@ -94,6 +98,15 @@ function PatientCard({
               : alert.arrivedBy
                 ? `${alert.arrivedBy} 도착`
                 : '도착 대기'}
+          </span>
+        )}
+
+        {/* 감시 중은 평소 상태라 따로 쓰지 않는다. 감시 안 됨만 이유를 회색으로 */}
+        {unmonitored && (
+          <span className={styles.unmonitored}>
+            감시 안 됨 ·{' '}
+            {monitoring.reason ? MONITORING_REASON_LABEL[monitoring.reason] : '이유 모름'} (
+            {formatAgo(monitoring.since, now)}부터)
           </span>
         )}
 

@@ -1,6 +1,7 @@
 // 화면 상태 = 스냅샷 + 그 뒤 봉투(계획서 5절). 모두 순수 함수다.
 import type {
   DeviceStatus,
+  MonitoringChange,
   Nurse,
   Patient,
   Position,
@@ -27,8 +28,12 @@ export interface WardState {
   lastVisits: Record<string, Visit>
   /** deviceId → 상태 */
   devices: Record<string, DeviceStatus>
+  /** emrPatientId → 감시 상태 */
+  monitoring: Record<string, MonitoringChange>
   /** 미처리 목록을 다시 조회해야 할 때마다 1씩 오른다. 미처리 자체는 REST 로 받는다 */
   pendingRevision: number
+  /** EMR 이 바뀌어 환자 목록을 다시 조회해야 할 때마다 1씩 오른다(patient.changed) */
+  patientsRevision: number
 }
 
 function byKey<T>(items: T[], key: (item: T) => string): Record<string, T> {
@@ -50,7 +55,9 @@ export function fromSnapshot(s: WardSnapshot): WardState {
     ),
     lastVisits: byKey(s.lastVisits, (v) => v.emrPatientId),
     devices: byKey(s.devices, (d) => d.deviceId),
+    monitoring: byKey(s.monitoring, (m) => m.emrPatientId),
     pendingRevision: 0,
+    patientsRevision: 0,
   }
 }
 
@@ -99,6 +106,15 @@ export function applyMessage(state: WardState, env: Envelope): WardState {
 
     case 'device.status':
       return { ...next, devices: { ...state.devices, [msg.payload.deviceId]: msg.payload } }
+
+    case 'monitoring.changed':
+      return {
+        ...next,
+        monitoring: { ...state.monitoring, [msg.payload.emrPatientId]: msg.payload },
+      }
+
+    case 'patient.changed':
+      return { ...next, patientsRevision: state.patientsRevision + 1 }
 
     default:
       return next

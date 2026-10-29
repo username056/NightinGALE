@@ -44,6 +44,28 @@ test('경보가 열리면 그 환자가 위로 오고 카드·마커에 경보�
   expect(marker(markers, '김OO')).not.toHaveAttribute('data-alert')
 })
 
+test('감시 안 됨이 되면 카드에 이유를 보이고, 되돌아오면 지운다', async () => {
+  const { cards } = await openWard()
+  expect(card(cards, '이OO')).not.toHaveTextContent('감시 안 됨')
+
+  ctx.ward.setMonitoring({ emrPatientId: 'p-lee', reason: 'tag_unlinked' })
+  await within(cards).findByText(/^감시 안 됨 · 태그 미연결/)
+  expect(card(cards, '이OO')).toHaveAttribute('data-unmonitored')
+
+  ctx.ward.setMonitoring({ emrPatientId: 'p-lee', reason: null })
+  await expect.poll(() => card(cards, '이OO').textContent).not.toContain('감시 안 됨')
+})
+
+test('EMR 이 바뀌면(patient.changed) 환자 목록을 다시 불러 카드에 반영한다', async () => {
+  const { cards } = await openWard()
+  expect(card(cards, '이OO')).not.toHaveTextContent('낙상 고위험')
+
+  ctx.ward.changePatient({ emrPatientId: 'p-lee', bedLabel: '2번 침상', fallHighRisk: true })
+
+  await expect.poll(() => card(cards, '이OO').textContent).toContain('307호 2번 침상')
+  expect(card(cards, '이OO')).toHaveTextContent('낙상 고위험')
+})
+
 test('카드를 누르면 마커도, 마커를 누르면 카드도 강조되고 다시 누르면 풀린다', async () => {
   const { cards, markers } = await openWard()
 

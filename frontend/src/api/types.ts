@@ -145,6 +145,28 @@ export interface Visit {
   method: 'uwb' | 'manual' | 'replay'
 }
 
+// ---- 감시·EMR 변경 (10/29 추가, 노션 API 명세서 'WebSocket 메시지') ----
+
+export type MonitoringStatus = 'monitoring' | 'not_monitoring'
+
+/** 감시 안 됨 이유: 위치 알 수 없음·태그 미연결·데이터 부족 */
+export type MonitoringReason = 'position_unknown' | 'tag_unlinked' | 'insufficient_data'
+
+export interface MonitoringChange {
+  emrPatientId: string
+  status: MonitoringStatus
+  /** 감시 중이면 null */
+  reason: MonitoringReason | null
+  /** 이 상태가 시작된 시각 */
+  since: IsoTime
+}
+
+/** EMR 에서 침상·낙상 고위험·입퇴원이 바뀜. 내용은 오지 않으므로 환자 목록을 다시 부른다 */
+export interface PatientChange {
+  emrPatientIds: string[]
+  reason: string
+}
+
 // ---- 스냅샷 ----
 
 export interface WardSnapshot {
@@ -159,6 +181,7 @@ export interface WardSnapshot {
   openEvents: SafetyEvent[]
   lastVisits: Visit[]
   devices: DeviceStatus[]
+  monitoring: MonitoringChange[]
 }
 
 // ---- 미처리·초안 ----
@@ -270,4 +293,17 @@ export interface DevEventRequest {
 export interface DevProximityRequest {
   nurseId: string
   emrPatientId: string
+}
+
+export interface DevMonitoringRequest {
+  emrPatientId: string
+  /** null 이면 감시 중으로 되돌린다 */
+  reason: MonitoringReason | null
+}
+
+/** EMR 변경 흉내. 준 필드만 바꾸고 patient.changed 를 보낸다 */
+export interface DevPatientRequest {
+  emrPatientId: string
+  bedLabel?: string
+  fallHighRisk?: boolean
 }

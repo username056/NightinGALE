@@ -17,6 +17,7 @@ import type { Selection } from '../drafts/selection.ts'
 import { SidePanel } from '../drafts/SidePanel.tsx'
 import { WardMap } from '../map/WardMap.tsx'
 import { PatientList } from '../patients/PatientList.tsx'
+import { usePatients } from '../patients/usePatients.ts'
 import { PendingList } from '../pending/PendingList.tsx'
 import { usePending } from '../pending/usePending.ts'
 import { TopBar } from './TopBar.tsx'
@@ -54,7 +55,7 @@ export function WardPage() {
 }
 
 function WardBody({
-  ward,
+  ward: synced,
   status,
   now,
 }: {
@@ -62,6 +63,9 @@ function WardBody({
   status: ConnectionStatus
   now: number
 }) {
+  // EMR 이 바뀌면(patient.changed) 다시 조회한 명단으로 바꿔 아래 모든 영역이 같은 명단을 본다
+  const patients = usePatients(synced, status)
+  const ward = useMemo(() => ({ ...synced, patients }), [synced, patients])
   const pending = usePending(ward.wardId, ward.pendingRevision, status)
   const [selection, setSelection] = useState<Selection | null>(null)
   const close = useCallback(() => setSelection(null), [])

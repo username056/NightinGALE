@@ -34,6 +34,7 @@ export function snapshotFixture(overrides: Partial<WardSnapshot> = {}): WardSnap
     openEvents: [],
     lastVisits: [],
     devices: [],
+    monitoring: [],
     ...overrides,
   }
 }

@@ -29,6 +29,7 @@ describe('fromSnapshot', () => {
     expect(state.openEvents['ev-1'].kind).toBe('fall_suspected')
     expect(state.lastVisits['p-kim'].nurseName).toBe('간호사 A')
     expect(state.pendingRevision).toBe(0)
+    expect(state.patientsRevision).toBe(0)
   })
 })
 
@@ -146,6 +147,31 @@ describe('applyMessage: 종류별', () => {
   ] as const)('%s 는 미처리 목록을 다시 부르게 한다', (type, payload) => {
     const next = applyMessage(base(), envelope(11, type, payload as never))
     expect(next.pendingRevision).toBe(1)
+  })
+
+  test('monitoring.changed 는 환자별 감시 상태를 바꾼다', () => {
+    const next = applyMessage(
+      base(),
+      envelope(11, 'monitoring.changed', {
+        emrPatientId: 'p-kim',
+        status: 'not_monitoring',
+        reason: 'tag_unlinked',
+        since: '2026-10-28T12:40:00Z',
+      }),
+    )
+    expect(next.monitoring['p-kim']).toMatchObject({
+      status: 'not_monitoring',
+      reason: 'tag_unlinked',
+    })
+  })
+
+  test('patient.changed 는 환자 목록을 다시 부르게 한다', () => {
+    const next = applyMessage(
+      base(),
+      envelope(11, 'patient.changed', { emrPatientIds: ['p-kim'], reason: 'bed' }),
+    )
+    expect(next.patientsRevision).toBe(1)
+    expect(next.pendingRevision).toBe(0)
   })
 
   test('device.status 는 장치별로 바꾼다', () => {

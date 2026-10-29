@@ -2,11 +2,16 @@
 // 상태를 바꾸면 실제 서버처럼 해당 봉투를 seq 를 올려 내보낸다.
 import type {
   DevEventRequest,
+  DevMonitoringRequest,
+  DevPatientRequest,
   DevProximityRequest,
   Draft,
   DraftConfirm,
   DraftUpdate,
   LoginResponse,
+  MonitoringChange,
+  MonitoringReason,
+  Patient,
   PendingItem,
   PendingList,
   Position,
@@ -75,7 +80,12 @@ export class MockWard {
       openEvents: d.events.filter((e) => !e.closedAt),
       lastVisits: [...lastVisits.values()],
       devices: d.devices,
+      monitoring: d.monitoring,
     })
+  }
+
+  patients(): Patient[] {
+    return structuredClone(this.data.patients)
   }
 
   pending(): PendingList {
@@ -295,6 +305,36 @@ export class MockWard {
     return true
   }
 
+  /** 개발용 감시 상태 바꾸기. 이유가 null 이면 감시 중으로 되돌린다 */
+  setMonitoring({ emrPatientId, reason }: DevMonitoringRequest): boolean {
+    if (!this.data.patients.some((p) => p.emrPatientId === emrPatientId)) return false
+    this.updateMonitoring(emrPatientId, reason)
+    return true
+  }
+
+  /** 개발용 EMR 변경. 실제 서버처럼 내용 없이 patient.changed 만 보낸다 */
+  changePatient({ emrPatientId, ...change }: DevPatientRequest): boolean {
+    const patient = this.data.patients.find((p) => p.emrPatientId === emrPatientId)
+    if (!patient) return false
+    Object.assign(patient, change)
+    const reason = change.bedLabel !== undefined ? 'bed' : 'fall_risk'
+    this.emit('patient.changed', { emrPatientIds: [emrPatientId], reason })
+    return true
+  }
+
+  /** 상태가 실제로 바뀔 때만 monitoring.changed 를 보낸다 */
+  private updateMonitoring(emrPatientId: string, reason: MonitoringReason | null) {
+    const status = reason ? 'not_monitoring' : 'monitoring'
+    const current = this.data.monitoring.find((m) => m.emrPatientId === emrPatientId)
+    if (current && current.status === status && current.reason === reason) return
+    const next: MonitoringChange = { emrPatientId, status, reason, since: this.iso() }
+    this.data.monitoring = [
+      ...this.data.monitoring.filter((m) => m.emrPatientId !== emrPatientId),
+      next,
+    ]
+    this.emit('monitoring.changed', structuredClone(next))
+  }
+
   /** 도착한 간호사가 구술을 마쳤다고 치고 경보 처리 기록 초안을 만든다(차팅 시나리오 4~5단계) */
   private draftForEvent(event: SafetyEvent, roomLabel: string, bedLabel: string) {
     if (event.closedAt || event.draftId) return
@@ -369,6 +409,10 @@ export class MockWard {
     if (index >= 0) this.data.positions[index] = position
     else this.data.positions.push(position)
     this.emit('position.updated', structuredClone(position))
+    // 실제로는 서버가 판정한다(POS-07). 목은 위치 미상 구간을 감시 안 됨으로 본다
+    if (emrPatientId) {
+      this.updateMonitoring(emrPatientId, frame.state === 'unknown' ? 'position_unknown' : null)
+    }
   }
 
   /** 테스트·시연 패널이 임의 봉투를 보낼 때 */

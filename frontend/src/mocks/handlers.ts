@@ -2,6 +2,8 @@
 import { http, HttpResponse } from 'msw'
 import type {
   DevEventRequest,
+  DevMonitoringRequest,
+  DevPatientRequest,
   DevProximityRequest,
   DraftConfirm,
   DraftUpdate,
@@ -32,6 +34,10 @@ export function createHandlers(ward: MockWard) {
 
     http.get('*/api/wards/:wardId/snapshot', ({ params }) =>
       params.wardId === ward.wardId ? HttpResponse.json(ward.snapshot()) : notFound(),
+    ),
+
+    http.get('*/api/wards/:wardId/patients', ({ params }) =>
+      params.wardId === ward.wardId ? HttpResponse.json(ward.patients()) : notFound(),
     ),
 
     http.get('*/api/wards/:wardId/pending', ({ params }) =>
@@ -74,6 +80,16 @@ export function createHandlers(ward: MockWard) {
 
     http.post('*/api/dev/proximity', async ({ request }) => {
       const ok = ward.proximity((await request.json()) as DevProximityRequest)
+      return ok ? new HttpResponse(null, { status: 204 }) : notFound()
+    }),
+
+    http.post('*/api/dev/monitoring', async ({ request }) => {
+      const ok = ward.setMonitoring((await request.json()) as DevMonitoringRequest)
+      return ok ? new HttpResponse(null, { status: 204 }) : notFound()
+    }),
+
+    http.post('*/api/dev/patient', async ({ request }) => {
+      const ok = ward.changePatient((await request.json()) as DevPatientRequest)
       return ok ? new HttpResponse(null, { status: 204 }) : notFound()
     }),
   ]
