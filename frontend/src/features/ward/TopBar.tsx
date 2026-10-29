@@ -3,6 +3,7 @@ import { formatTimeWithSeconds } from '../../lib/time.ts'
 import { usePlatform, useSoundUnlocked } from '../../platform/index.ts'
 import type { ConnectionStatus, WardState } from '../../realtime/index.ts'
 import { useAuth } from '../auth/session.ts'
+import { SensorStatus } from '../devices/SensorStatus.tsx'
 import styles from './TopBar.module.css'
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
@@ -24,8 +25,6 @@ export function TopBar({ ward, status, now, onSignOut }: TopBarProps) {
   const { nurse } = useAuth()
   const { sound } = usePlatform()
   const soundOn = useSoundUnlocked()
-  const devices = ward ? Object.values(ward.devices) : []
-  const offline = devices.filter((d) => !d.online).length
 
   return (
     <header className={styles.bar}>
@@ -34,11 +33,7 @@ export function TopBar({ ward, status, now, onSignOut }: TopBarProps) {
         {STATUS_LABEL[status]}
       </span>
       <time className={styles.clock}>{formatTimeWithSeconds(new Date(now).toISOString())}</time>
-      {ward && (
-        <span className={offline ? styles.warn : styles.muted}>
-          센서 {devices.length - offline}/{devices.length}
-        </span>
-      )}
+      {ward && <SensorStatus devices={Object.values(ward.devices)} now={now} />}
       <span className={styles.spacer} />
       {soundOn ? (
         <span className={styles.muted}>소리 켜짐</span>

@@ -13,7 +13,7 @@ export async function enableMocks(): Promise<{ ward: MockWard; socketFactory: So
   // /actuator 등 핸들러가 없는 요청은 그대로 서버로 보낸다.
   await worker.start({ onUnhandledFrame: 'bypass', quiet: true })
 
-  // 박OO 태그가 305호에서 출입문까지 가는 장면을 계속 되풀이한다(시연 패널 FE-11 전까지)
+  // 박OO 태그가 305호에서 출입문까지 가는 장면을 계속 되풀이한다. 시연 패널의 리셋과 상관없이 돈다
   const frames = planReplay(parseTruth(truth), ROOM_TO_EXIT_WINDOWS)
   ward.startReplay(frames, 'patient-tag-01', { loop: true })
 

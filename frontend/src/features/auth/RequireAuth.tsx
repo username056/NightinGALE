@@ -5,6 +5,9 @@ import { useAuth } from './session.ts'
 export function RequireAuth() {
   const { nurse } = useAuth()
   const location = useLocation()
-  if (!nurse) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  // ?demo=1 같은 쿼리도 로그인 뒤 그대로 돌려준다
+  if (!nurse) {
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
+  }
   return <Outlet />
 }

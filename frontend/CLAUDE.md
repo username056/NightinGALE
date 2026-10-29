@@ -4,8 +4,10 @@
 
 ## 지금 상태
 
-- S15P31C101-385(FE-09·10)까지 끝났다. 화면 뼈대의 영역은 모두 채웠다: 경보 배너·경보음(`features/alerts/`), 병동 지도(`features/map/`), 환자 카드(`features/patients/`), 미처리·초안 패널(`features/drafts/`). 목은 켜지면 박OO 태그의 truth.csv 재생(305호 → 출입문)을 되풀이한다. 다음은 S15P31C101-386(FE-11 시연 패널·목 시나리오)이다.
+- 계획서 8절 작업(S15P31C101-382~386, FE-01~12)을 모두 끝냈다: 경보 배너·경보음(`features/alerts/`), 병동 지도(`features/map/`), 환자 카드(`features/patients/`), 미처리·초안 패널(`features/drafts/`), 시연 패널(`features/demo/`), 센서 연결 상태(`features/devices/`). 목은 켜지면 박OO 태그의 truth.csv 재생(305호 → 출입문)을 되풀이한다. 남은 것은 다른 팀원 작업을 기다리는 실제 API 연결(계획서 8절 끝)이다.
+- 센서 연결 상태는 상단 바의 요약("센서 9/10 · 끊김 1 · 배터리 부족 1", 20% 미만)을 누르면 장치별 연결·배터리·마지막 수신을 펼친다. 끊긴 장치가 위로 온다. 지도의 앵커·mmWave와 장치 상태는 잇지 않았다(layout id와 deviceId를 잇는 키가 정해지지 않음).
 - 경보음은 `useAlertSound`가 새로 열린 경보에만 낸다(처음 화면을 열 때 이미 열린 경보는 울리지 않음). 소리가 잠겨 있으면 배너에 "소리 꺼짐"을 보인다.
+- 시연 패널(`features/demo/`)은 `?demo=1`일 때 지도 왼쪽 아래에 뜬다. 시나리오(`scenario.ts`: 낙상 의심 → 도착 → 이탈 접근)를 한 단계씩 보내고, 경보 생성·근접 주입·센서 끊기를 따로 넣고, 리셋한다. 개발용 API만 불러 목과 실제 서버에서 같이 쓴다. 로그인 전에 열면 쿼리(`?demo=1`)도 로그인 뒤 그대로 돌아온다.
 - 환자 카드와 지도 마커는 `WardPage`의 고른 환자(`patientId`)를 같이 본다. 마커를 누르면 카드로 스크롤한다.
 - 계획서 6절 10/29 추가분(`monitoring.changed`, `patient.changed`)을 반영했다(S15P31C101-427). 감시 상태는 `WardState.monitoring`(스냅샷 `monitoring` + 봉투)이고, 환자 카드는 감시 안 됨일 때만 이유를 회색으로 보인다. `patient.changed`는 리듀서가 `patientsRevision`을 올리고 `usePatients`가 명단을 다시 조회해 `WardBody` 아래 모든 영역에 넘긴다.
 - 지도 좌표 변환(y 축 방향)은 `features/map/projection.ts`의 `FLIP_Y` 한 곳에서만 정한다. 지금은 uwb_sim plot처럼 y가 위로 커진다고 가정했다(UWB 팀 확인 전).
@@ -68,6 +70,8 @@
 - 복사 글 형식은 `Focus: … / D: … / A: … / R: …` 네 줄이다(`features/drafts/format.ts`). Mock EMR 입력창 형식이 정해지면 맞춘다.
 - 위치 미상(unknown)도 `position.updated`로 보내며 `x`·`y`는 null, `zoneId`는 마지막 구역, `measuredAt`은 마지막 측정 시각이라고 가정했다. stale은 마지막 좌표를 그대로 둔다. 화면은 `measuredAt`으로 "n초 전"을 그린다.
 - 시뮬레이터 태그 `patient-tag-01`을 목에서는 305호 박OO에게 달았다(재생 경로가 room-101에서 시작한다).
+- 시연 리셋은 `POST /api/dev/reset`(204)으로 가정했다(6절 표에 없음). 서버는 시드로 돌아가고 실시간 연결을 끊는다고 본다. 목은 seq를 0으로 돌리고 가짜 WebSocket을 닫아, 화면이 재연결하며 스냅샷부터 맞춘다. 리셋 전에 예약한 수신·초안 작업은 버린다(`MockWard.later`).
+- 센서 시연용 `POST /api/dev/device {deviceId, online, battery?}`를 더했다. `device.status`를 보낸다.
 - 개발용 경보 생성(`POST /api/dev/events`)에 `deliver: false`를 더했다. 아무 폰도 받지 못한 경우("전달 안 됨", `deliveryFailed: true`)를 재현한다.
 - `monitoring.changed` payload의 값은 노션 명세를 보지 못해 정했다: `status`는 `monitoring`·`not_monitoring`, `reason`은 `position_unknown`·`tag_unlinked`·`insufficient_data`(감시 중이면 null). `patient.changed`의 `reason`은 문자열로만 받고 쓰지 않는다.
 - `patient.changed` 뒤 환자 목록 다시 조회는 `GET /api/wards/{id}/patients` → `Patient[]`로 가정했다(6절 REST 표에 없음).

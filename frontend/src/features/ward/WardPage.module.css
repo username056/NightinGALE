@@ -21,6 +21,7 @@
 
 .map {
   grid-area: map;
+  position: relative;
   min-height: 0;
   padding: 12px;
 }
