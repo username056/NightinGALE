@@ -34,6 +34,7 @@ erDiagram
     capture ||--o| draft : "구술로 만든 초안"
     draft ||--o{ draft_field : "초안의 칸별 값"
     device ||--o{ accel_sample : "환자 태그의 가속도 샘플"
+    ward |o--o{ alert : "경보가 난 병동"
 
     ward {
         uuid id PK
@@ -77,9 +78,10 @@ erDiagram
     }
     position {
         uuid id PK
-        uuid target_device_id FK "→ device.id, NOT NULL"
+        uuid target_device_id FK, UK "→ device.id, NOT NULL, UK1"
         uuid zone_id FK "→ zone.id, NULL"
         uuid layout_version_id FK "→ layout_version.id, NOT NULL"
+        timestamptz measured_at UK "UK1"
     }
     position_anchor {
         uuid position_id PK, FK "→ position.id, NOT NULL"
@@ -90,6 +92,7 @@ erDiagram
         text event_id UK
         text tag_id "태그 코드, FK 미확정"
         text emr_patient_id "EMR 환자 ID"
+        uuid ward_id FK "→ ward.id, NULL"
     }
     visit {
         uuid id PK
@@ -105,6 +108,7 @@ erDiagram
         uuid id PK
         uuid capture_id FK, UK "→ capture.id, NOT NULL, UK1"
         integer seq UK "UK1"
+        integer revision UK "UK1, 0 = 원문"
     }
     draft {
         uuid id PK
@@ -152,18 +156,19 @@ erDiagram
 | 차팅 | capture → draft | 1:1 | 필수 | draft.capture_id |
 | 차팅 | draft → draft_field | 1:N | 필수 | draft_field.draft_id |
 | 낙상 | device → accel_sample | 1:N | 필수 | accel_sample.device_id |
+| 차팅 | ward → alert | 1:N | 선택 | alert.ward_id |
 
 자식 쪽은 모두 0개 이상(1:1은 0..1)이다.
 
 ## 영역 사이에서 그리지 않은 관계
 
-요약 ERD에서 차팅 묶음(alert, capture, utterance, draft, draft_field)과 `visit`, `radar_observation`이 공통 엔티티와 떨어져 보이는 이유다.
+요약 ERD에서 `visit`, `radar_observation`이 공통 엔티티와 떨어져 보이는 이유다. 차팅 묶음은 `ward → alert`로만 공통과 이어진다.
 
 | 관계 | 컬럼 | 이유 | 근거 |
 |---|---|---|---|
 | device → alert, visit | alert.tag_id, visit.tag_id | 차팅 정리본은 태그 코드 문자열로 참조. FK 대상(`device.code` / `device.id` / FK 없음) 미정 | 00_공통.md CM-14, 02_차팅.md CH-3 |
 | layout_version → zone, anchor | zone.layout_version_id, anchor.layout_version_id | 배치 버전 모델링(D1) 미정 | 00_공통.md CM-2, 01_위치추적.md PS-1 |
 | device, zone → radar_observation | sensor_device_id, zone_id | C4001 장치 종류 값과 채택 여부 미정 | 03_낙상.md FL-6 |
-| alert ↔ zone | alert.location | 정리본은 위치를 문자열로 저장 | 02_차팅.md CH-8 |
+| zone → alert | alert.room_name, bed_no | 발생 당시 병실·침상 값을 복사해 두므로 FK 없음 | 02_차팅.md CH-8 |
 | EMR 환자·직원 → 여러 테이블 | emr_patient_id, staff_id 등 | EMR은 DB 밖. 문자열 참조만 함 | `../README.md` 공통 규칙 |
 | 시간 범위 연결(alert·patient_link ↔ accel_sample, visit → alert 도착 기록) | 없음 | FK가 아닌 시각·업무 규칙 연결 | 02_차팅.md 2.2, 03_낙상.md 5절 |

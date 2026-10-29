@@ -3,6 +3,7 @@
 - 명세: [02_차팅.md](../정리본/02_차팅.md)
 - 대상: `alert`, `visit`, `capture`, `utterance`, `draft`, `draft_field`
 - `template`은 DB 테이블로 둘지 미정이라 ERD에 없음(02_차팅.md CH-20)
+- 공통 엔티티 `ward`는 참조되는 키 컬럼만 표시. 전체 속성은 [ERD_00_공통.md](ERD_00_공통.md)
 - 표기는 [ERD_00_공통.md](ERD_00_공통.md#표기)와 같음. 왼쪽이 부모, 오른쪽이 자식, 모든 관계선은 실선
 
 ## ERD
@@ -14,7 +15,12 @@ erDiagram
     capture ||--o{ utterance : "구술을 이루는 발화"
     capture ||--o| draft : "구술로 만든 초안"
     draft ||--o{ draft_field : "초안의 칸별 값"
+    ward |o--o{ alert : "경보가 난 병동"
 
+    ward {
+        uuid id PK
+        text code UK
+    }
     alert {
         uuid id PK
         text event_id UK "보낸 쪽 이벤트 ID"
@@ -23,7 +29,10 @@ erDiagram
         text tag_id "태그 코드, FK 미확정"
         text emr_patient_id "EMR 환자 ID"
         text device_serial
-        text location
+        uuid ward_id FK "→ ward.id, NULL"
+        text room_name "발생 당시 병실"
+        smallint bed_no "발생 당시 침상"
+        boolean fall_high_risk "발생 당시 낙상 고위험"
         jsonb payload
         text source
         timestamptz occurred_at
@@ -63,6 +72,7 @@ erDiagram
         text speaker
         text text
         integer start_sec
+        integer revision UK "UK1, 0 = 원문"
     }
     draft {
         uuid id PK
@@ -99,6 +109,7 @@ erDiagram
 | capture → utterance | 구술을 이루는 발화 | 1:N | 필수 | 0..N | utterance.capture_id |
 | capture → draft | 구술로 만든 초안 | 1:1 | 필수 | 0..1 (처리 전에는 초안 없음) | draft.capture_id (NOT NULL, UK) |
 | draft → draft_field | 초안의 칸별 값 | 1:N | 필수 | 0..N | draft_field.draft_id |
+| ward → alert | 경보가 난 병동. 환자 미확인 경보도 병동별 조회 | 1:N | 선택 | 0..N | alert.ward_id (NULL 허용) |
 
 - **alert → draft**: 정리본은 "Alert 1 — 0..1 Draft"로 적었다. 그러나 같은 정리본의 "Alert 1 — 0..N Capture"와 "Capture 1 — 1 Draft"를 함께 따르면 경보 하나에 초안이 여럿 생길 수 있어 모순이다(02_차팅.md CH-10). 명세는 `draft.alert_id`에 UK를 걸지 않았으므로 FK와 맞게 1:N으로 그렸다. 0..1로 정하면 `draft.alert_id`에 UK를 추가하고 선을 `|o--o|`로 바꾼다.
 - **draft → draft_field**: 관계는 정리본에 있지만, `draft_field`를 테이블로 둘지 `draft`의 JSON 컬럼으로 둘지는 미정이다(CH-19). JSON으로 정하면 이 엔티티와 선이 함께 빠진다.
@@ -109,7 +120,7 @@ erDiagram
 | 테이블 | 키 | 컬럼 | 비고 |
 |---|---|---|---|
 | alert | UK | event_id | 중복 방지 |
-| utterance | UK1 | (capture_id, seq) | 설계 제안 |
+| utterance | UK1 | (capture_id, seq, revision) | 설계 제안. 원문 보존, 정정은 revision을 올린 새 행(수정 요청, CH-27) |
 | draft | UK | capture_id | 구술 1건당 초안 1건 |
 | draft | UK | external_id | EMR 중복 방지 키. 설계 제안 |
 | draft_field | UK1 | (draft_id, key) | 설계 제안 |
@@ -122,6 +133,7 @@ erDiagram
 | device → alert | alert.tag_id | 정리본은 태그 코드 문자열. `device.code`(UK)를 참조할지, `device.id`(uuid) FK로 바꿀지, FK 없이 둘지 미정 | 02_차팅.md CH-3, 00_공통.md CM-14 |
 | device → visit | visit.tag_id | 위와 같음 | CH-3 |
 | visit ↔ alert | 없음 | 열린 경보 환자의 방문이 시작되면 `alert.arrived_at`·`arrived_by`를 채우는 업무 규칙만 있고 FK는 없음 | 02_차팅.md 2.2 |
+| zone → alert | alert.room_name, bed_no | 발생 당시 병실·침상 값을 복사해 두므로 FK 없음(환자가 옮겨도 그대로) | 02_차팅.md CH-8 |
 | visit ↔ capture | 없음 | 정리본에 연결이 없음. 차팅 계획서의 RecordMeta 출처(visitId)는 정리본에 없음 | CH-22 |
 | capture → 근접 후보 태그 | capture.candidate_tag_ids | 별도 테이블로 둘지 JSON 컬럼으로 둘지 미정이라 컬럼도 표시하지 않음 | CH-14 |
 | template → capture, draft | template_type | template을 DB 테이블로 둘지 미정 | CH-20 |

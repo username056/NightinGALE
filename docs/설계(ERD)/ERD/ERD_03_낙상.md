@@ -2,7 +2,7 @@
 
 - 명세: [03_낙상.md](../정리본/03_낙상.md)
 - 대상: `accel_sample`, `radar_observation`. 낙상 의심 사건은 차팅의 `alert`(`type = FALL_SUSPECT`)에 저장
-- 공통 엔티티(`device`, `patient_link`)와 `alert`는 이 영역과 관련된 컬럼만 표시. 전체 속성은 [ERD_00_공통.md](ERD_00_공통.md), [ERD_02_차팅.md](ERD_02_차팅.md)
+- 공통 엔티티(`device`, `patient_link`, `ward`)와 `alert`는 이 영역과 관련된 컬럼만 표시. 전체 속성은 [ERD_00_공통.md](ERD_00_공통.md), [ERD_02_차팅.md](ERD_02_차팅.md)
 - 표기는 [ERD_00_공통.md](ERD_00_공통.md#표기)와 같음. 왼쪽이 부모, 오른쪽이 자식, 모든 관계선은 실선
 
 ## ERD
@@ -11,7 +11,12 @@
 erDiagram
     device ||--o{ accel_sample : "환자 태그의 가속도 샘플"
     device ||--o{ patient_link : "환자 태그의 연결 이력"
+    ward |o--o{ alert : "경보가 난 병동"
 
+    ward {
+        uuid id PK
+        text code UK
+    }
     device {
         uuid id PK
         text code UK
@@ -61,7 +66,10 @@ erDiagram
         text status
         text tag_id "태그 코드, FK 미확정"
         text emr_patient_id "EMR 환자 ID"
-        text location
+        uuid ward_id FK "→ ward.id, NULL"
+        text room_name "발생 당시 병실"
+        smallint bed_no "발생 당시 침상"
+        boolean fall_high_risk "발생 당시 낙상 고위험"
         jsonb payload "score, model_version"
         timestamptz occurred_at
         text result "FALL, NOT_FALL"
@@ -75,6 +83,7 @@ erDiagram
 |---|---|---|---|---|---|
 | device → accel_sample | 환자 태그(`kind = patient_tag`)의 가속도 샘플 | 1:N | 필수 | 0..N | accel_sample.device_id |
 | device → patient_link | 환자 태그의 연결 이력. 샘플의 착용자를 찾을 때 씀 | 1:N | 필수 | 0..N | patient_link.device_id |
+| ward → alert | 낙상 의심 경보가 난 병동(태그의 `device.ward_id`) | 1:N | 선택 | 0..N | alert.ward_id (NULL 허용) |
 
 - `accel_sample`은 테이블 구조와 FK가 명세에 있지만, 원시 가속도를 backend DB에 저장할지는 팀 합의 전이다(03_낙상.md FL-1). 저장하지 않기로 하면 이 엔티티와 선이 함께 빠진다.
 

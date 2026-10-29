@@ -11,6 +11,54 @@
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
+-- [참조용 공통 테이블 시작]
+--   이 파일만 단독으로 가져올 때(dbdiagram 등) 참조 대상이 있도록 둔 최소 정의. 실제 정의는 00_공통.sql·02_차팅.sql
+--   ERD_03_낙상.md 에 표시한 엔티티·컬럼과 같음. 선행 파일을 먼저 실행했으면 IF NOT EXISTS 로 건너뜀. 04_전체.sql 에는 넣지 않음
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS device (
+    id    uuid NOT NULL DEFAULT gen_random_uuid(),
+    code  text NOT NULL,
+    kind  text NOT NULL,
+    CONSTRAINT pk_device PRIMARY KEY (id),
+    CONSTRAINT uk_device_code UNIQUE (code)
+);
+CREATE TABLE IF NOT EXISTS ward (
+    id    uuid NOT NULL DEFAULT gen_random_uuid(),
+    code  text NOT NULL,
+    CONSTRAINT pk_ward PRIMARY KEY (id),
+    CONSTRAINT uk_ward_code UNIQUE (code)
+);
+CREATE TABLE IF NOT EXISTS patient_link (
+    id              uuid        NOT NULL DEFAULT gen_random_uuid(),
+    emr_patient_id  text        NOT NULL,
+    device_id       uuid        NOT NULL,
+    linked_at       timestamptz NOT NULL,
+    unlinked_at     timestamptz,
+    CONSTRAINT pk_patient_link PRIMARY KEY (id),
+    CONSTRAINT fk_patient_link_device FOREIGN KEY (device_id) REFERENCES device (id)
+);
+CREATE TABLE IF NOT EXISTS alert (  -- 실제 정의는 02_차팅.sql
+    id              uuid        NOT NULL DEFAULT gen_random_uuid(),
+    event_id        text        NOT NULL,
+    type            text        NOT NULL,
+    status          text        NOT NULL,
+    tag_id          text,        -- 미확정(CH-3): FK 를 걸지 않음
+    emr_patient_id  text,
+    ward_id         uuid,
+    room_name       text,
+    bed_no          smallint,
+    fall_high_risk  boolean,
+    payload         jsonb,
+    occurred_at     timestamptz NOT NULL,
+    result          text,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_alert PRIMARY KEY (id),
+    CONSTRAINT fk_alert_ward FOREIGN KEY (ward_id) REFERENCES ward (id),
+    CONSTRAINT uk_alert_event_id UNIQUE (event_id)
+);
+-- [참조용 공통 테이블 끝]
+
+-- ---------------------------------------------------------------------
 -- accel_sample: Stella 태그의 3축 가속도 원시 샘플
 --   미확정(FL-1): backend DB 에 저장할지 (원시 가속도 경로는 팀 합의 전)
 --   미확정(FL-2): PK 타입·파티션. 50Hz 면 태그당 하루 약 432만 행

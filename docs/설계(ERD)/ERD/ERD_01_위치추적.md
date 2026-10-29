@@ -67,7 +67,7 @@ erDiagram
     }
     position {
         uuid id PK
-        uuid target_device_id FK "→ device.id, NOT NULL"
+        uuid target_device_id FK, UK "→ device.id, NOT NULL, UK1"
         text target_kind
         numeric x_m
         numeric y_m
@@ -76,8 +76,10 @@ erDiagram
         text method
         numeric residual_m
         integer max_measurement_skew_ms
-        timestamptz measured_at
-        timestamptz computed_at
+        timestamptz measured_at UK "UK1"
+        timestamptz computed_at "Python 계산 시각"
+        timestamptz received_at "서버 수신 시각"
+        text source "AUTO, MANUAL, REPLAY"
         uuid layout_version_id FK "→ layout_version.id, NOT NULL"
     }
     position_anchor {
@@ -110,7 +112,7 @@ erDiagram
 | anchor | UK2 | (layout_version_id, device_id) | |
 | range_measurement | UK1 | (producer_device_id, boot_id, uwb_session_id, sequence, anchor_id, target_device_id) | 중복 식별 키(UWB 계획서 6.1) |
 | position_anchor | PK | (position_id, anchor_id) | 복합 PK |
-| position | 인덱스(설계 제안) | (target_device_id, measured_at DESC) | 최신 위치·경로 조회 |
+| position | UK1 | (target_device_id, measured_at) | MQTT 중복 수신 시 한 행만 저장(수정 요청). 최신 위치·경로 조회 인덱스 겸함 |
 
 ## 그리지 않은 관계
 

@@ -8,6 +8,33 @@
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
+-- [참조용 공통 테이블 시작]
+--   이 파일만 단독으로 가져올 때(dbdiagram 등) 참조 대상이 있도록 둔 최소 정의. 실제 정의는 00_공통.sql
+--   ERD_01_위치추적.md 에 표시한 엔티티·컬럼과 같음. 선행 파일을 먼저 실행했으면 IF NOT EXISTS 로 건너뜀. 04_전체.sql 에는 넣지 않음
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS device (
+    id    uuid NOT NULL DEFAULT gen_random_uuid(),
+    code  text NOT NULL,
+    kind  text NOT NULL,
+    CONSTRAINT pk_device PRIMARY KEY (id),
+    CONSTRAINT uk_device_code UNIQUE (code)
+);
+CREATE TABLE IF NOT EXISTS layout_version (
+    id       uuid NOT NULL DEFAULT gen_random_uuid(),
+    version  text NOT NULL,
+    CONSTRAINT pk_layout_version PRIMARY KEY (id),
+    CONSTRAINT uk_layout_version_version UNIQUE (version)
+);
+CREATE TABLE IF NOT EXISTS zone (
+    id                 uuid NOT NULL DEFAULT gen_random_uuid(),
+    layout_version_id  uuid NOT NULL,  -- 미확정(D1): FK 를 걸지 않음
+    code               text NOT NULL,
+    CONSTRAINT pk_zone PRIMARY KEY (id),
+    CONSTRAINT uk_zone_layout_version_code UNIQUE (layout_version_id, code)
+);
+-- [참조용 공통 테이블 끝]
+
+-- ---------------------------------------------------------------------
 -- anchor: 특정 배치 버전에서 앵커 장치를 놓은 위치
 -- ---------------------------------------------------------------------
 CREATE TABLE anchor (
@@ -86,7 +113,7 @@ COMMENT ON COLUMN range_measurement.layout_version_id     IS '측정 계약의 c
 COMMENT ON COLUMN range_measurement.raw                   IS '미확정(D5). 원시값 보존(nlos·rssi·aoa 등)';
 
 -- ---------------------------------------------------------------------
--- position: 서버가 계산한 위치(대상별 경로)
+-- position: 위치 엔진(Python)이 계산해 보낸 위치(대상별 경로). 서버는 받아서 저장만 함
 --   미확정(D2): 간호사 폰 위치를 저장할지
 --   이름 주의: position 은 SQL 키워드(PostgreSQL 비예약)라 그대로 동작하지만 pg_dump 등은 "position" 으로
 --   따옴표를 붙인다. 정리본의 이름이라 유지하고, 바꿀지는 팀 확인
@@ -104,24 +131,28 @@ CREATE TABLE position (
     max_measurement_skew_ms  integer,
     measured_at              timestamptz NOT NULL,
     computed_at              timestamptz NOT NULL,
+    received_at              timestamptz NOT NULL DEFAULT now(),  -- 수정 요청. DEFAULT 는 설계 제안
+    source                   text        NOT NULL,                -- 수정 요청
     layout_version_id        uuid        NOT NULL,
     CONSTRAINT pk_position PRIMARY KEY (id),
     CONSTRAINT fk_position_target FOREIGN KEY (target_device_id) REFERENCES device (id),
     CONSTRAINT fk_position_zone FOREIGN KEY (zone_id) REFERENCES zone (id),
-    CONSTRAINT fk_position_layout_version FOREIGN KEY (layout_version_id) REFERENCES layout_version (id)
+    CONSTRAINT fk_position_layout_version FOREIGN KEY (layout_version_id) REFERENCES layout_version (id),
+    -- 수정 요청: MQTT 중복 수신 시 한 행만 저장. 최신 위치·경로 조회 인덱스(정리본 제안)도 겸함
+    CONSTRAINT uk_position_target_measured UNIQUE (target_device_id, measured_at)
 );
--- 최신 위치·경로 조회 (정리본 제안)
-CREATE INDEX ix_position_target_measured ON position (target_device_id, measured_at DESC);
--- 설계 제안: FK 인덱스. target_device_id 는 위 인덱스가 덮고, layout_version_id 는 range_measurement 와 같은 이유로 제외
+-- 설계 제안: FK 인덱스. target_device_id 는 위 UK 가 덮고, layout_version_id 는 range_measurement 와 같은 이유로 제외
 CREATE INDEX ix_position_zone ON position (zone_id);
 
-COMMENT ON TABLE  position             IS '서버가 계산한 위치. 위치 미상이면 x_m·y_m·zone_id 가 NULL';
+COMMENT ON TABLE  position             IS '위치 엔진(Python)이 계산한 위치. 위치 미상이면 x_m·y_m·zone_id 가 NULL';
 COMMENT ON COLUMN position.target_kind IS 'patient_tag / nurse_phone. 환자·간호사 혼동 금지';
 COMMENT ON COLUMN position.state       IS 'valid / degraded / stale / unknown';
 COMMENT ON COLUMN position.method      IS '계산법(최소제곱 등)';
 COMMENT ON COLUMN position.residual_m  IS '잔차. 보장 오차가 아님';
 COMMENT ON COLUMN position.measured_at IS '근거 측정 시각. age_ms 는 조회 때 계산';
-COMMENT ON COLUMN position.computed_at IS '서버 계산 시각';
+COMMENT ON COLUMN position.computed_at IS '위치 엔진(Python) 계산 시각';
+COMMENT ON COLUMN position.received_at IS '서버 수신 시각. 감시 공백(3초/30초) 판단에 사용';
+COMMENT ON COLUMN position.source      IS 'AUTO / MANUAL / REPLAY. REPLAY(개발·시연용 재생 경로)는 환자 경로·패턴 학습·통계에서 제외. 실시간 position.updated 의 replay 필드와 대응';
 
 -- ---------------------------------------------------------------------
 -- position_anchor: 위치 계산에 쓴 기준점 (position ↔ anchor N:M)

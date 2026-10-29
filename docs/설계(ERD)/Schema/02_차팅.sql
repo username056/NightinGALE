@@ -1,7 +1,7 @@
 -- =====================================================================
 -- 스키마 — 차팅: 경보·방문·구술·발화·초안
 -- 명세: docs/설계(ERD)/정리본/02_차팅.md, ERD: docs/설계(ERD)/ERD/ERD_02_차팅.md
--- 선행: 없음 (공통 테이블에 FK 없음. tag_id 의 FK 대상이 미확정)
+-- 선행: 00_공통.sql (ward). tag_id 의 FK 대상은 미확정
 --
 -- 설계 문서다. Flyway 마이그레이션이 아니다. 표기는 00_공통.sql 머리말과 같음.
 -- 정리본(차팅_1.md)의 Long PK·camelCase 는 V1 규칙에 따라 uuid·snake_case 로 옮김(CH-1)
@@ -17,6 +17,19 @@
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
+-- [참조용 공통 테이블 시작]
+--   이 파일만 단독으로 가져올 때(dbdiagram 등) 참조 대상이 있도록 둔 최소 정의. 실제 정의는 00_공통.sql
+--   ERD_02_차팅.md 에 표시한 엔티티·컬럼과 같음. 선행 파일을 먼저 실행했으면 IF NOT EXISTS 로 건너뜀. 04_전체.sql 에는 넣지 않음
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS ward (
+    id    uuid NOT NULL DEFAULT gen_random_uuid(),
+    code  text NOT NULL,
+    CONSTRAINT pk_ward PRIMARY KEY (id),
+    CONSTRAINT uk_ward_code UNIQUE (code)
+);
+-- [참조용 공통 테이블 끝]
+
+-- ---------------------------------------------------------------------
 -- alert: 경보(낙상·낙상 의심·이상 패턴)
 -- ---------------------------------------------------------------------
 CREATE TABLE alert (
@@ -27,7 +40,10 @@ CREATE TABLE alert (
     tag_id          text,        -- 미확정(CH-3): device.code / device.id 참조 / FK 없음
     emr_patient_id  text,
     device_serial   text,
-    location        text,
+    ward_id         uuid,        -- 수정 요청. NULL 허용은 설계 제안(병동을 알 수 없는 경우)
+    room_name       text,        -- 수정 요청: 발생 당시 값 복사(정리본 location 대체)
+    bed_no          smallint,    -- 수정 요청: 발생 당시 값 복사
+    fall_high_risk  boolean,     -- 수정 요청: 발생 당시 값 복사
     payload         jsonb,
     source          text        NOT NULL,
     occurred_at     timestamptz NOT NULL,
@@ -41,11 +57,13 @@ CREATE TABLE alert (
     updated_at      timestamptz NOT NULL DEFAULT now(),  -- 설계 제안
     version         integer     NOT NULL DEFAULT 0,      -- 설계 제안: 낙관적 잠금
     CONSTRAINT pk_alert PRIMARY KEY (id),
+    CONSTRAINT fk_alert_ward FOREIGN KEY (ward_id) REFERENCES ward (id),
     CONSTRAINT uk_alert_event_id UNIQUE (event_id)
 );
--- 설계 제안: 미처리 경보 목록, 환자 카드
+-- 설계 제안: 미처리 경보 목록, 환자 카드, 병동별 경보 목록(환자 미확인 포함, FK 인덱스 겸함)
 CREATE INDEX ix_alert_status_occurred ON alert (status, occurred_at);
 CREATE INDEX ix_alert_patient_occurred ON alert (emr_patient_id, occurred_at DESC);
+CREATE INDEX ix_alert_ward_occurred ON alert (ward_id, occurred_at DESC);
 
 COMMENT ON TABLE  alert                IS '경보. 발생·첫 방문·현장 확인·종료를 한 행에 기록';
 COMMENT ON COLUMN alert.event_id       IS '보낸 쪽 이벤트 ID. 중복 방지';
@@ -54,7 +72,10 @@ COMMENT ON COLUMN alert.status         IS 'OPEN → CONFIRMED → CLOSED';
 COMMENT ON COLUMN alert.tag_id         IS '환자 태그 코드(예: patient-tag-01). BEHAVIOR 는 없을 수 있음. FK 대상 미확정';
 COMMENT ON COLUMN alert.emr_patient_id IS 'EMR 환자 ID. 태그 매핑 실패 시 NULL(환자 미확인 경보)';
 COMMENT ON COLUMN alert.device_serial  IS '감지 기기';
-COMMENT ON COLUMN alert.location       IS '위치 문자열 (예: 305-2)';
+COMMENT ON COLUMN alert.ward_id        IS '경보가 난 병동. 환자 미확인 경보도 병동별로 조회';
+COMMENT ON COLUMN alert.room_name      IS '발생 당시 병실(EMR roomName, 예: 305호). 환자가 옮겨도 바꾸지 않음';
+COMMENT ON COLUMN alert.bed_no         IS '발생 당시 침상 번호(EMR bedNo)';
+COMMENT ON COLUMN alert.fall_high_risk IS '발생 당시 낙상 고위험 여부(EMR fallHighRisk). 환자 미확인이면 NULL';
 COMMENT ON COLUMN alert.payload        IS '유형별 부가 정보. FALL_SUSPECT 의 키는 docs/설계(ERD)/정리본/03_낙상.md 3.4';
 COMMENT ON COLUMN alert.source         IS 'AUTO / MANUAL / REPLAY';
 COMMENT ON COLUMN alert.occurred_at    IS '발생 시각(장비 시각)';
@@ -116,6 +137,8 @@ COMMENT ON COLUMN capture.created_at     IS '접수 시각';
 
 -- ---------------------------------------------------------------------
 -- utterance: 구술의 발화
+--   수정 요청: 원문은 수정 불가·보존. 정정은 덮어쓰지 않고 revision 을 올린 새 행으로 쌓음
+--   (서비스 계층에서 UPDATE·DELETE 를 막음). 최신 내용은 (capture_id, seq) 별 revision 최댓값
 -- ---------------------------------------------------------------------
 CREATE TABLE utterance (
     id          uuid    NOT NULL DEFAULT gen_random_uuid(),
@@ -124,14 +147,16 @@ CREATE TABLE utterance (
     speaker     text    NOT NULL,
     text        text    NOT NULL,
     start_sec   integer NOT NULL,
+    revision    integer NOT NULL DEFAULT 0,  -- 수정 요청: 0 = 원문, 정정할 때마다 1 증가
     CONSTRAINT pk_utterance PRIMARY KEY (id),
     CONSTRAINT fk_utterance_capture FOREIGN KEY (capture_id) REFERENCES capture (id),
-    CONSTRAINT uk_utterance_capture_seq UNIQUE (capture_id, seq)  -- 설계 제안
+    CONSTRAINT uk_utterance_capture_seq_revision UNIQUE (capture_id, seq, revision)  -- 설계 제안. revision 포함은 수정 요청
 );
-COMMENT ON TABLE  utterance           IS '구술의 발화 단위. 초안 근거 연결에 사용';
+COMMENT ON TABLE  utterance           IS '구술의 발화 단위. 초안 근거 연결에 사용. 수정 불가·보존, 정정은 새 행';
 COMMENT ON COLUMN utterance.seq       IS '발화 순서';
 COMMENT ON COLUMN utterance.speaker   IS 'NURSE / PATIENT / OTHER';
 COMMENT ON COLUMN utterance.start_sec IS '구술 시작 기준 초';
+COMMENT ON COLUMN utterance.revision  IS '0 = 원문. 정정본은 같은 capture_id·seq 에 revision 을 올린 새 행';
 
 -- ---------------------------------------------------------------------
 -- draft: 간호기록 초안
