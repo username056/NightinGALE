@@ -1,0 +1,85 @@
+.root {
+  position: relative;
+}
+
+.summary {
+  padding: 2px 8px;
+  font: inherit;
+  color: var(--color-muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.summary:hover,
+.summary[aria-expanded='true'] {
+  border-color: var(--color-border);
+}
+
+.summary[data-warn] {
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+/* 상단 바 아래로 펼쳐 경보 배너·지도 위에 겹친다 */
+.list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 2;
+  width: 480px;
+  max-height: 480px;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 13px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 32px 40px 130px;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 12px;
+}
+
+.kind,
+.seen {
+  color: var(--color-muted);
+}
+
+.seen {
+  white-space: nowrap;
+}
+
+.label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.state {
+  color: var(--color-ok);
+}
+
+.item[data-online='false'] .state,
+.item[data-online='false'] .label {
+  color: var(--color-critical);
+  font-weight: 600;
+}
+
+.battery {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.battery[data-low] {
+  color: var(--color-warning);
+  font-weight: 600;
+}

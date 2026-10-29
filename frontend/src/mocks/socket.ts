@@ -22,11 +22,19 @@ export function createMockSocketFactory(ward: MockWard): SocketFactory {
 
     setTimeout(() => {
       if (closed) return
-      disconnect = ward.connect((message) => {
-        setTimeout(() => {
-          if (!closed) socket.onmessage?.({ data: message })
-        }, 0)
-      })
+      disconnect = ward.connect(
+        (message) => {
+          setTimeout(() => {
+            if (!closed) socket.onmessage?.({ data: message })
+          }, 0)
+        },
+        // 서버 재시작(시나리오 리셋)으로 끊김
+        () => {
+          if (closed) return
+          closed = true
+          setTimeout(() => socket.onclose?.(), 0)
+        },
+      )
       socket.onopen?.()
     }, 0)
 

@@ -175,6 +175,26 @@ describe('MockWard', () => {
     expect(messages).toHaveLength(count)
   })
 
+  test('리셋은 서버 재시작처럼 시드·seq 0 으로 돌리고 연결을 끊으며, 앞 시나리오의 예약 작업을 버린다', () => {
+    const ward = new MockWard()
+    const messages: string[] = []
+    const onClose = vi.fn()
+    ward.connect((text) => messages.push(text), onClose)
+
+    ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-kim' })
+    expect(ward.snapshot().openEvents).toHaveLength(1)
+
+    ward.reset()
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(ward.snapshot()).toMatchObject({ seq: 0, openEvents: [] })
+
+    // 리셋 전에 예약한 수신 알림은 오지 않는다. 끊긴 연결로도 보내지 않는다
+    const count = messages.length
+    vi.advanceTimersByTime(5000)
+    expect(messages).toHaveLength(count)
+    expect(ward.snapshot().seq).toBe(0)
+  })
+
   test('잘못된 비밀번호는 로그인되지 않는다', () => {
     const ward = new MockWard()
     expect(ward.login('nurse-a', 'x')).toBeNull()

@@ -301,6 +301,13 @@ export interface DevMonitoringRequest {
   reason: MonitoringReason | null
 }
 
+/** 장치 연결·배터리 바꾸기. device.status 를 보낸다 */
+export interface DevDeviceRequest {
+  deviceId: string
+  online: boolean
+  battery?: number | null
+}
+
 /** EMR 변경 흉내. 준 필드만 바꾸고 patient.changed 를 보낸다 */
 export interface DevPatientRequest {
   emrPatientId: string

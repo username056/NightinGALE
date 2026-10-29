@@ -1,6 +1,6 @@
 // 병동 화면 하나에 모든 것을 둔다. 왼쪽은 "어디에 누가 있나", 오른쪽은 "무엇을 처리해야 하나"(계획서 3절).
 import { useCallback, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { useNow } from '../../hooks/useNow.ts'
 import {
   useWardStore,
@@ -11,6 +11,7 @@ import {
 import { AlertBanner } from '../alerts/AlertBanner.tsx'
 import { useAlertSound } from '../alerts/useAlertSound.ts'
 import { useAuth } from '../auth/session.ts'
+import { DemoPanel } from '../demo/DemoPanel.tsx'
 import { BindingPanel } from '../drafts/BindingPanel.tsx'
 import { DraftPanel } from '../drafts/DraftPanel.tsx'
 import type { Selection } from '../drafts/selection.ts'
@@ -79,6 +80,14 @@ function WardBody({
     (id: string) => setPatientId((current) => (current === id ? null : id)),
     [],
   )
+  // 시연 패널은 ?demo=1 일 때만(계획서 3절)
+  const [searchParams] = useSearchParams()
+  const demo = searchParams.get('demo') === '1'
+  const reset = useCallback(() => {
+    setSelection(null)
+    setPatientId(null)
+  }, [])
+
   const alerted = useMemo(
     () => new Set(Object.values(ward.openEvents).map((e) => e.emrPatientId)),
     [ward.openEvents],
@@ -99,6 +108,7 @@ function WardBody({
           selectedId={patientId}
           onSelect={togglePatient}
         />
+        {demo && <DemoPanel ward={ward} onReset={reset} />}
       </main>
       <aside className={styles.side}>
         <section className={styles.panel} aria-labelledby="patients-title">

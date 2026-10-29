@@ -1,5 +1,6 @@
 import { request } from './client.ts'
 import type {
+  DevDeviceRequest,
   DevEventRequest,
   DevMonitoringRequest,
   DevPatientRequest,
@@ -60,4 +61,9 @@ export const api = {
 
   devPatient: (body: DevPatientRequest) =>
     request<void>('/api/dev/patient', { method: 'POST', body }),
+
+  devDevice: (body: DevDeviceRequest) => request<void>('/api/dev/device', { method: 'POST', body }),
+
+  /** 시연 시나리오 리셋. 서버는 시드로 돌아가고 실시간 연결을 끊는다(재연결 후 스냅샷부터) */
+  devReset: () => request<void>('/api/dev/reset', { method: 'POST' }),
 }

@@ -43,11 +43,6 @@
   color: var(--color-muted);
 }
 
-.warn {
-  color: var(--color-warning);
-  font-weight: 600;
-}
-
 .start {
   padding: 4px 12px;
   font-size: 14px;

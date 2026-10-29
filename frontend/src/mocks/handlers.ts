@@ -1,6 +1,7 @@
 // 계획서 6절 REST 초안의 MSW 핸들러. 브라우저(setupWorker)와 테스트(setupServer)가 같이 쓴다.
 import { http, HttpResponse } from 'msw'
 import type {
+  DevDeviceRequest,
   DevEventRequest,
   DevMonitoringRequest,
   DevPatientRequest,
@@ -86,6 +87,16 @@ export function createHandlers(ward: MockWard) {
     http.post('*/api/dev/monitoring', async ({ request }) => {
       const ok = ward.setMonitoring((await request.json()) as DevMonitoringRequest)
       return ok ? new HttpResponse(null, { status: 204 }) : notFound()
+    }),
+
+    http.post('*/api/dev/device', async ({ request }) => {
+      const ok = ward.setDevice((await request.json()) as DevDeviceRequest)
+      return ok ? new HttpResponse(null, { status: 204 }) : notFound()
+    }),
+
+    http.post('*/api/dev/reset', () => {
+      ward.reset()
+      return new HttpResponse(null, { status: 204 })
     }),
 
     http.post('*/api/dev/patient', async ({ request }) => {

@@ -1,6 +1,7 @@
 // 메모리 안의 가짜 서버. MSW 핸들러(REST)와 가짜 WebSocket 이 같은 상태를 본다.
 // 상태를 바꾸면 실제 서버처럼 해당 봉투를 seq 를 올려 내보낸다.
 import type {
+  DevDeviceRequest,
   DevEventRequest,
   DevMonitoringRequest,
   DevPatientRequest,
@@ -35,7 +36,8 @@ export class MockWard {
   private data: MockData
   private seq = 0
   private nextId = 1
-  private readonly listeners = new Set<(message: string) => void>()
+  /** 연결 → 서버 쪽에서 끊을 때 부를 함수 */
+  private readonly listeners = new Map<(message: string) => void, () => void>()
   private readonly now: () => number
   private replayTimers: ReturnType<typeof setTimeout>[] = []
 
@@ -48,15 +50,21 @@ export class MockWard {
     return this.data.wardId
   }
 
-  /** 시나리오 리셋. seq 는 서버 재시작처럼 0 으로 돌린다 */
+  /**
+   * 시나리오 리셋(시연 패널). 서버 재시작처럼 seq 를 0 으로 돌리고 연결을 모두 끊는다.
+   * 클라이언트는 재연결하며 스냅샷부터 다시 맞춘다. 앞 시나리오의 예약 작업은 버린다(later)
+   */
   reset() {
     this.data = createSeed(this.now())
     this.seq = 0
+    const closers = [...this.listeners.values()]
+    this.listeners.clear()
+    closers.forEach((close) => close())
   }
 
-  /** 가짜 WebSocket 연결. 돌려준 함수로 끊는다 */
-  connect(listener: (message: string) => void): () => void {
-    this.listeners.add(listener)
+  /** 가짜 WebSocket 연결. 돌려준 함수로 끊는다. 서버 쪽에서 끊으면 onClose 를 부른다 */
+  connect(listener: (message: string) => void, onClose: () => void = () => {}): () => void {
+    this.listeners.set(listener, onClose)
     return () => this.listeners.delete(listener)
   }
 
@@ -216,7 +224,7 @@ export class MockWard {
     this.data.dictations.splice(index, 1)
     this.emit('pending.changed', {})
 
-    setTimeout(() => {
+    this.later(() => {
       const visit = [...this.data.visits].reverse().find((v) => v.emrPatientId === emrPatientId)
       const draft: Draft = {
         id: this.id('dr'),
@@ -266,7 +274,7 @@ export class MockWard {
     this.emit('safety.event.created', structuredClone(event))
 
     // 서버가 정한 시간 안에 받은 폰 수를 알린다. 0대면 "전달 안 됨"
-    setTimeout(() => {
+    this.later(() => {
       if (event.closedAt) return
       if (request.deliver === false) event.deliveryFailed = true
       else event.receivedCount = 2
@@ -297,7 +305,7 @@ export class MockWard {
       event.arrivedBy = nurse.name
       event.arrivedAt = visit.startedAt
       this.emit('safety.event.updated', structuredClone(event))
-      setTimeout(
+      this.later(
         () => this.draftForEvent(event, patient.roomLabel, patient.bedLabel),
         DRAFT_DELAY_MS,
       )
@@ -309,6 +317,17 @@ export class MockWard {
   setMonitoring({ emrPatientId, reason }: DevMonitoringRequest): boolean {
     if (!this.data.patients.some((p) => p.emrPatientId === emrPatientId)) return false
     this.updateMonitoring(emrPatientId, reason)
+    return true
+  }
+
+  /** 개발용 장치 상태 바꾸기. 끊으면 마지막 수신 시각은 그대로 둔다 */
+  setDevice({ deviceId, online, battery }: DevDeviceRequest): boolean {
+    const device = this.data.devices.find((d) => d.deviceId === deviceId)
+    if (!device) return false
+    device.online = online
+    if (battery !== undefined) device.battery = battery
+    if (online) device.lastSeenAt = this.iso()
+    this.emit('device.status', structuredClone(device))
     return true
   }
 
@@ -419,7 +438,15 @@ export class MockWard {
   emit<T extends MessageType>(type: T, payload: MessagePayloads[T]) {
     this.seq += 1
     const message = JSON.stringify({ type, seq: this.seq, ts: this.iso(), payload })
-    this.listeners.forEach((listener) => listener(message))
+    for (const listener of this.listeners.keys()) listener(message)
+  }
+
+  /** 잠시 뒤 할 일. 그 사이 리셋했으면 버린다 */
+  private later(task: () => void, ms: number) {
+    const data = this.data
+    setTimeout(() => {
+      if (this.data === data) task()
+    }, ms)
   }
 
   private findDraft(id: string) {
