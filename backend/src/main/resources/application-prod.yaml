@@ -14,6 +14,8 @@ spring:
 nightingale:
   security:
     permit-all: false
+    service-keys:
+      "[FALL_AI]": ${FALL_AI_SERVICE_KEY}
   storage:
     endpoint: ${S3_ENDPOINT}
     access-key: ${S3_ACCESS_KEY}

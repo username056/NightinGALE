@@ -24,7 +24,7 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(Exception.class)
   protected ProblemDetail handleUnexpectedException(Exception exception) {
     log.error("Unhandled internal server error", exception);
-    return createProblemDetail(ErrorCode.INTERNAL_SERVER_ERROR);
+    return createProblemDetail(ErrorCode.COMMON_INTERNAL_SERVER_ERROR);
   }
 
   private ProblemDetail createProblemDetail(ErrorCode errorCode) {

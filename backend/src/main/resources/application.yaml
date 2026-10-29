@@ -58,7 +58,10 @@ springdoc:
 
 nightingale:
   security:
-    permit-all: false # local 프로파일에서만 true
+    permit-all: false # local 프로파일에서만 true. /api/internal/** 는 이 값과 상관없이 항상 서비스 키를 검사한다
+    # 서비스 키(service-keys)는 프로파일별 파일에서 넣는다. 경로별 허용 서비스는 각 모듈의 InternalApiRule 빈이 정한다.
+  dev:
+    enabled: false # 개발·시연용 API(dev 패키지). local·test 에서만 true
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
   storage:
