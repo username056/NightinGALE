@@ -18,7 +18,7 @@ XIAO ESP32S3 + Wio-SX1262(SX1262)에서 쓸 수 있는 라이브러리·펌웨�
 | **RadioLib** | 7.8.1 (2026-09-28) | SX126x, SX127x, LLCC68, STM32WL, SX128x, LR11x0 등 | LoRa P2P, LoRaWAN 1.0.4/1.1(KR920 대역 포함) | ○ | Seeed 위키 예제도 RadioLib |
 | MCCI arduino-lmic | v6.0.1 (2026-03-21) | SX1272, SX1276, SX1261/1262 | LoRaWAN만 | ○ | P2P·메시 없음 |
 | arduino-LoRa (sandeepmistry) | 0.8.0, 마지막 커밋 2024-06 | **SX1276/77/78/79만** | LoRa P2P | × | 우리 칩에서 못 씀 |
-| ClusterDuck Protocol | 5.0.0 (2026-01-12) | – | 자체 메시 | 확인 필요 | 재난 메시 사례(03 문서) |
+| ClusterDuck Protocol | 5.0.0 (2026-01-12) | – | 자체 메시 | 확인 필요 | 재난 메시 사례(02 문서) |
 
 ## 3. 기본안: Meshtastic
 
@@ -36,7 +36,7 @@ meshtastic --ch-set psk random --ch-index 0        # 공개 기본 키 AQ== 교�
 ```cpp
 #include <RadioLib.h>
 
-// Wio-SX1262 for XIAO ESP32S3: NSS, DIO1, RESET, BUSY (보드 판에 따라 다름, 02 문서)
+// Wio-SX1262 for XIAO ESP32S3: NSS, DIO1, RESET, BUSY (보드 판에 따라 D4, D1, D2, D3일 수 있음)
 SX1262 radio = new Module(41, 39, 42, 40);
 
 void setup() {
@@ -74,6 +74,7 @@ Meshtastic에서 RadioLib로 바꾸는 경우:
 
 ## 확인 필요
 
+- [ ] 받은 키트의 Wio-SX1262 판(RadioLib 핀 41/39/42/40인지 D4/D1/D2/D3인지)
 - [ ] Seeed 예제의 `begin()` TCXO 전압, RF 스위치 설정값
 - [ ] Meshtastic 2.7.x에서 이 키트 변형(variant) 이름과 시리얼 모듈 핀(GPIO43/44)
 - [ ] 시리얼 모듈 TEXTMSG 송신 → 게이트웨이 수신이 2.7.x에서 되는지(2.5.x 버그 #5191)
