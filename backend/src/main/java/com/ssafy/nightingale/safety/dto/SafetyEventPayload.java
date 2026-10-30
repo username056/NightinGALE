@@ -1,0 +1,72 @@
+package com.ssafy.nightingale.safety.dto;
+
+import com.ssafy.nightingale.safety.Alert;
+import com.ssafy.nightingale.safety.AlertType;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.UUID;
+
+/**
+ * {@code safety.event.created}·{@code safety.event.updated} 의 payload
+ *
+ * <ul>
+ *   <li>웹 대시보드 {@code SafetyEvent}({@code frontend/src/api/types.ts})와 이름·값 맞춤
+ *   <li>값(kind, status)은 소문자
+ *   <li>수신 폰 수({@code receivedCount})·전달 실패({@code deliveryFailed})는 앱 수신 확인이 없어 안 보냄. 필드가 없으면 웹이
+ *       수신 칸 숨김
+ * </ul>
+ *
+ * @param id 경보 ID
+ * @param kind 경보 종류. {@code fall}, {@code fall_suspected}
+ * @param status 상태. {@code open}, {@code confirmed}, {@code closed}
+ * @param emrPatientId 환자. 환자 미확인 경보면 null
+ * @param occurredAt 발생 시각(UTC)
+ * @param zoneId 구역. 경보에 구역 정보가 없어 null
+ * @param roomLabel 발생 당시 병실. EMR roomName 그대로(예: 305호)
+ * @param bedNo 발생 당시 침상 번호
+ * @param evidence 근거 문구. 만드는 곳이 정해지기 전까지 null
+ * @param arrivedBy 첫 방문 간호사 EMR staffId
+ * @param arrivedAt 첫 방문 시각
+ * @param closedAt 종료 시각. 있으면 웹이 열린 경보에서 뺌
+ * @param draftId 낙상 후처리 초안
+ */
+public record SafetyEventPayload(
+    UUID id,
+    String kind,
+    String status,
+    String emrPatientId,
+    Instant occurredAt,
+    String zoneId,
+    String roomLabel,
+    Integer bedNo,
+    String evidence,
+    String arrivedBy,
+    Instant arrivedAt,
+    Instant closedAt,
+    UUID draftId) {
+
+  public static SafetyEventPayload from(Alert alert) {
+    return new SafetyEventPayload(
+        alert.getId(),
+        kindOf(alert.getType()),
+        alert.getStatus().name().toLowerCase(Locale.ROOT),
+        alert.getEmrPatientId(),
+        alert.getOccurredAt(),
+        null,
+        alert.getRoomName(),
+        alert.getBedNo(),
+        null,
+        alert.getArrivedBy(),
+        alert.getArrivedAt(),
+        alert.getClosedAt(),
+        null);
+  }
+
+  /** 웹 kind 값. 유형 추가 시 여기도 추가해야 컴파일됨(이상 패턴은 pattern_change) */
+  static String kindOf(AlertType type) {
+    return switch (type) {
+      case FALL -> "fall";
+      case FALL_SUSPECT -> "fall_suspected";
+    };
+  }
+}

@@ -26,6 +26,10 @@ public enum ErrorCode {
   // NURSE: 로그인(API-01)
   NURSE_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 틀렸습니다."),
 
+  // ALERT: 경보
+  ALERT_NOT_FOUND(HttpStatus.NOT_FOUND, "경보를 찾을 수 없습니다."),
+  ALERT_NOT_OPEN(HttpStatus.CONFLICT, "열린 경보가 아니라 바꿀 수 없습니다."),
+
   // EMR
   EMR_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "EMR 이 응답하지 않아 처리할 수 없습니다.");
 
