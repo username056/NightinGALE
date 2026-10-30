@@ -1,0 +1,12 @@
+# 이미지에 쓰는 것은 gradlew, gradle/, *.gradle.kts, src/ 뿐이다. 나머지는 빌드 컨텍스트로 보내지 않는다.
+build/
+bin/
+.gradle/
+.idea/
+.settings/
+.classpath
+.project
+*.iml
+.env
+mock-emr/
+tools/

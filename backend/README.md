@@ -61,7 +61,7 @@ docker compose down -v                     # 데이터까지 삭제
 |---|---|---|
 | `local` (기본) | 개발자 PC | 모든 API 허용(permitAll), compose 자동 기동, 버킷 자동 생성, DEBUG 로그 |
 | `test` | `./gradlew test` | Testcontainers PostgreSQL, 저장소 비활성, 더미 LLM 키 |
-| `prod` | EC2 | 비밀값은 환경 변수 필수(기본값 없음), compose 비활성 |
+| `prod` | 서버 ([../infra/compose.yaml](../infra/compose.yaml)) | 비밀값은 환경 변수 필수(기본값 없음), compose 비활성, 버킷 자동 생성, Nginx 가 넘긴 `X-Forwarded-*` 인식 |
 
 환경 변수 이름과 기본값은 [.env.example](.env.example) 에 있다. 로컬은 기본값이 compose 와 맞춰져 있어 `.env` 없이 동작한다. GMS 키처럼 개인 값만 환경 변수로 넣는다. `.env` 는 커밋하지 않는다(CONTRIBUTING.md 5절).
 
@@ -71,6 +71,7 @@ docker compose down -v                     # 데이터까지 삭제
 backend/
 ├── build.gradle.kts, settings.gradle.kts, gradlew      Gradle
 ├── compose.yaml                                        개발용 postgres · rustfs · mock-emr
+├── Dockerfile                                          서버 이미지. 운영 compose(../infra/compose.yaml)가 빌드
 ├── .env.example                                        환경 변수 이름·기본값
 ├── src/main/java/com/ssafy/nightingale/
 │   ├── NightingaleApplication.java
@@ -169,5 +170,4 @@ backend/
 | 도메인 테이블(V2~) 과 엔티티 | 각 기능 브랜치 |
 | STT 연동 | 차팅 계획서대로 서비스 선정 후 |
 | GitLab CI (`.gitlab-ci.yml`) | 서버 3단계(Runner 등록 가능 확인됨). 그 전엔 `./gradlew build` 를 로컬에서 |
-| 서버 배포(운영 compose, 백엔드 Dockerfile) | 서버 2단계. 서버 세팅·Nginx·HTTPS 는 [../infra/README.md](../infra/README.md) |
 | Redis | 서버 인스턴스를 늘리거나 큐가 필요해질 때 |

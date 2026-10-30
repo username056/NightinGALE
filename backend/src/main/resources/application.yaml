@@ -72,6 +72,6 @@ nightingale:
     secret-key: ${S3_SECRET_KEY:nightingale123}
     bucket: ${S3_BUCKET:recordings}
     path-style: true
-    create-bucket: false # local 프로파일에서만 true
+    create-bucket: false # local·prod 프로파일에서 true
   emr:
     base-url: ${EMR_BASE_URL:http://localhost:8091} # Mock EMR (compose 의 mock-emr)
