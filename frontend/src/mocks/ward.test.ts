@@ -197,7 +197,47 @@ describe('MockWard', () => {
 
   test('잘못된 비밀번호는 로그인되지 않는다', () => {
     const ward = new MockWard()
-    expect(ward.login('nurse-a', 'x')).toBeNull()
-    expect(ward.login('nurse-a', '1234')?.nurse.name).toBe('간호사 A')
+    expect(ward.login({ loginId: 'nurse01', password: 'x' })).toBeNull()
+    expect(ward.login({ loginId: 'nurse01', password: 'demo1234' })?.nurse.name).toBe('간호사 A')
+  })
+
+  test('로그인은 13시간짜리 토큰과 간호사·병동·근무조를 준다', () => {
+    const ward = new MockWard()
+    // 21:40 KST 는 야간
+    const res = ward.login({ loginId: 'nurse02', password: 'demo1234' })!
+    expect(res).toMatchObject({
+      tokenType: 'Bearer',
+      expiresAt: '2026-10-29T01:40:00.000Z',
+      nurse: {
+        staffId: 'nurse-b',
+        name: '간호사 B',
+        wardId: '1',
+        shift: 'NIGHT',
+        phoneDeviceId: 'phone-b',
+      },
+    })
+    expect(
+      ward.login({ loginId: 'nurse01', password: 'demo1234', shift: 'DAY' })?.nurse.shift,
+    ).toBe('DAY')
+  })
+
+  test('토큰은 없으면 통과, 발급한 것이면 유효, 모르거나 만료됐으면 무효다', () => {
+    const ward = new MockWard()
+    const onClose = vi.fn()
+    ward.connect(() => {}, onClose)
+    const { accessToken } = ward.login({ loginId: 'nurse01', password: 'demo1234' })!
+
+    expect(ward.checkToken(null)).toBe('none')
+    expect(ward.checkToken(accessToken)).toBe('valid')
+    expect(ward.checkToken('forged')).toBe('invalid')
+
+    ward.reset()
+    expect(ward.checkToken(accessToken)).toBe('valid')
+    expect(onClose).toHaveBeenCalledWith(1012)
+
+    ward.connect(() => {}, onClose)
+    ward.expireTokens()
+    expect(ward.checkToken(accessToken)).toBe('invalid')
+    expect(onClose).toHaveBeenLastCalledWith(4401)
   })
 })

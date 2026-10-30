@@ -78,6 +78,42 @@ describe('ReconnectingSocket', () => {
     expect(fake.sockets).toHaveLength(4)
   })
 
+  test('연결할 때마다 서브프로토콜(토큰)을 다시 읽어 싣는다', () => {
+    const fake = createFakeSockets()
+    let token = 'a'
+    const socket = new ReconnectingSocket(
+      'ws://x/ws/wards/1',
+      fake.factory,
+      { onOpen: vi.fn(), onMessage: vi.fn(), onClose: vi.fn() },
+      () => ['bearer', token],
+    )
+    socket.start()
+    expect(fake.last.protocols).toEqual(['bearer', 'a'])
+
+    token = 'b'
+    fake.last.drop()
+    vi.advanceTimersByTime(500)
+    expect(fake.last.protocols).toEqual(['bearer', 'b'])
+  })
+
+  test('토큰 만료(4401)로 끊기면 닫기 코드를 알리고 다시 연결하지 않는다', () => {
+    const { fake, handlers, socket } = setup()
+    socket.start()
+    fake.last.open()
+    fake.last.drop(4401)
+
+    expect(handlers.onClose).toHaveBeenCalledExactlyOnceWith(4401, true)
+    vi.advanceTimersByTime(60_000)
+    expect(fake.sockets).toHaveLength(1)
+  })
+
+  test('열리지도 못하고 닫히면(핸드셰이크 거부·서버 꺼짐) opened=false 로 알린다', () => {
+    const { fake, handlers, socket } = setup()
+    socket.start()
+    fake.last.drop()
+    expect(handlers.onClose).toHaveBeenCalledExactlyOnceWith(1006, false)
+  })
+
   test('stop 하면 닫고 다시 연결하지 않는다', () => {
     const { fake, handlers, socket } = setup()
     socket.start()

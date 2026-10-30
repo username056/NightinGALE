@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { authToken, socketProtocols } from '../api/auth.ts'
 import { api } from '../api/endpoints.ts'
 import { useSocketFactory } from './context.ts'
 import { wardSocketUrl } from './socket.ts'
@@ -18,6 +19,12 @@ export function useWardSync(wardId: string) {
       fetchSnapshot: api.snapshot,
       onState: (ward) => useWardStore.setState({ ward }),
       onStatus: (status) => useWardStore.setState({ status }),
+      protocols: socketProtocols,
+      onTokenExpired: authToken.expired,
+      // 핸드셰이크 거부(401)는 브라우저에서 그냥 끊김으로 보인다. 토큰이 틀렸으면 /me 가 401 을 받아 로그아웃된다
+      onConnectFailed: () => {
+        if (authToken.get()) api.me().catch(() => {})
+      },
     })
     sync.start()
     return () => sync.stop()

@@ -1,4 +1,8 @@
 import { config } from '../config.ts'
+import { authToken } from './auth.ts'
+
+/** 토큰이 없거나 만료됨(401). 다시 로그인해야 한다 */
+const UNAUTHORIZED = 'COMMON_UNAUTHORIZED'
 
 /** RFC 9457 ProblemDetail. 백엔드는 오류를 이 형식으로 보낸다(application.yaml problemdetails). */
 export interface ProblemDetail {
@@ -7,6 +11,8 @@ export interface ProblemDetail {
   status: number
   detail?: string
   instance?: string
+  /** 서버 오류 코드. 상수 이름이 그대로 온다 */
+  code?: string
   [extra: string]: unknown
 }
 
@@ -19,6 +25,11 @@ export class ApiError extends Error {
     this.name = 'ApiError'
     this.status = problem.status
     this.problem = problem
+  }
+
+  /** 서버 오류 코드(`<영역>_<내용>`). 예) NURSE_LOGIN_FAILED, EMR_UNAVAILABLE */
+  get code(): string | undefined {
+    return typeof this.problem.code === 'string' ? this.problem.code : undefined
   }
 
   /** 초안 version 충돌. 최신본을 다시 불러와야 한다 */
@@ -47,6 +58,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const { method = 'GET', body, signal } = options
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const token = authToken.get()
+  if (token) headers.Authorization = `Bearer ${token}`
 
   let res: Response
   try {
@@ -61,7 +74,12 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw new ApiError({ status: 0, title: '서버에 연결할 수 없습니다' })
   }
 
-  if (!res.ok) throw new ApiError(await readProblem(res))
+  if (!res.ok) {
+    const error = new ApiError(await readProblem(res))
+    // 토큰이 없거나 만료됨. 로그인 실패(NURSE_LOGIN_FAILED)는 같은 401 이라도 다시 로그인할 일이 아니다
+    if (error.code === UNAUTHORIZED) authToken.expired()
+    throw error
+  }
   if (res.status === 204) return undefined as T
   const text = await res.text()
   return (text ? JSON.parse(text) : undefined) as T

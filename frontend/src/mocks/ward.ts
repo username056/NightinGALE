@@ -1,6 +1,7 @@
 // 메모리 안의 가짜 서버. MSW 핸들러(REST)와 가짜 WebSocket 이 같은 상태를 본다.
 // 상태를 바꾸면 실제 서버처럼 해당 봉투를 seq 를 올려 내보낸다.
 import type {
+  AuthNurse,
   DevDeviceRequest,
   DevEventRequest,
   DevMonitoringRequest,
@@ -9,6 +10,7 @@ import type {
   Draft,
   DraftConfirm,
   DraftUpdate,
+  LoginRequest,
   LoginResponse,
   MonitoringChange,
   MonitoringReason,
@@ -19,6 +21,7 @@ import type {
   SafetyEvent,
   WardSnapshot,
 } from '../api/types.ts'
+import { TOKEN_EXPIRED_CLOSE_CODE } from '../api/auth.ts'
 import type { MessagePayloads, MessageType } from '../realtime/envelope.ts'
 import { mockLayout } from './layout.ts'
 import type { Frame } from './replay.ts'
@@ -31,13 +34,19 @@ const DELIVERY_DELAY_MS = 1500
 /** 구술 → 초안 생성(LLM)에 걸리는 시간 흉내 */
 const DRAFT_DELAY_MS = 800
 const UNSURE_TEXT = '(확인 필요)'
+/** 토큰 수명. 서버와 같은 13시간(근무조 12시간 + 교대 여유) */
+const TOKEN_TTL_MS = 13 * 60 * 60 * 1000
+/** 리셋은 서버 재시작처럼 끊는다(1012 Service Restart) */
+const SERVICE_RESTART_CLOSE_CODE = 1012
 
 export class MockWard {
   private data: MockData
   private seq = 0
   private nextId = 1
   /** 연결 → 서버 쪽에서 끊을 때 부를 함수 */
-  private readonly listeners = new Map<(message: string) => void, () => void>()
+  private readonly listeners = new Map<(message: string) => void, (code: number) => void>()
+  /** 발급한 토큰 → 만료 시각(ms)·간호사 */
+  private readonly tokens = new Map<string, { expiresAt: number; nurse: AuthNurse }>()
   private readonly now: () => number
   private replayTimers: ReturnType<typeof setTimeout>[] = []
 
@@ -57,15 +66,40 @@ export class MockWard {
   reset() {
     this.data = createSeed(this.now())
     this.seq = 0
-    const closers = [...this.listeners.values()]
-    this.listeners.clear()
-    closers.forEach((close) => close())
+    this.closeAll(SERVICE_RESTART_CLOSE_CODE)
   }
 
-  /** 가짜 WebSocket 연결. 돌려준 함수로 끊는다. 서버 쪽에서 끊으면 onClose 를 부른다 */
-  connect(listener: (message: string) => void, onClose: () => void = () => {}): () => void {
+  /** 가짜 WebSocket 연결. 돌려준 함수로 끊는다. 서버 쪽에서 끊으면 onClose(닫기 코드)를 부른다 */
+  connect(
+    listener: (message: string) => void,
+    onClose: (code: number) => void = () => {},
+  ): () => void {
     this.listeners.set(listener, onClose)
     return () => this.listeners.delete(listener)
+  }
+
+  // ---- 로그인 토큰 (API-01, COM-02) ----
+
+  /**
+   * 토큰 확인. 서버의 local(permit-all)처럼 토큰이 없으면 통과(none), 있으면 검증한다.
+   * 리셋해도 토큰은 그대로다(서버가 재시작해도 같은 키로 서명한 토큰은 유효하다)
+   */
+  checkToken(token: string | null): 'none' | 'valid' | 'invalid' {
+    if (!token) return 'none'
+    const issued = this.tokens.get(token)
+    return issued && issued.expiresAt > this.now() ? 'valid' : 'invalid'
+  }
+
+  /** 시험용. 모든 토큰을 만료시키고 실시간 연결을 4401 로 끊는다(서버 WardSubscriber 와 같음) */
+  expireTokens() {
+    for (const issued of this.tokens.values()) issued.expiresAt = 0
+    this.closeAll(TOKEN_EXPIRED_CLOSE_CODE)
+  }
+
+  private closeAll(code: number) {
+    const closers = [...this.listeners.values()]
+    this.listeners.clear()
+    closers.forEach((close) => close(code))
   }
 
   // ---- 조회 ----
@@ -145,10 +179,42 @@ export class MockWard {
     return structuredClone({ items })
   }
 
-  login(loginId: string, password: string): LoginResponse | null {
-    const account = this.data.accounts.find((a) => a.loginId === loginId && a.password === password)
+  /** 로그인(API-01). 토큰은 목 전용 문자열이고 13시간 뒤 만료된다 */
+  login(request: LoginRequest): LoginResponse | null {
+    const account = this.data.accounts.find(
+      (a) => a.loginId === request.loginId && a.password === request.password,
+    )
     const nurse = account && this.data.nurses.find((n) => n.id === account.nurseId)
-    return nurse ? { nurse: { ...nurse }, wardId: this.data.wardId } : null
+    if (!nurse) return null
+
+    const expiresAt = this.now() + TOKEN_TTL_MS
+    const token = `mock-token-${nurse.id}-${this.nextId++}`
+    // 서버처럼 근무조를 빼면 현재 시각(Asia/Seoul 07~19시 DAY)으로 정한다
+    const seoulHour = new Date(this.now() + 9 * 60 * 60 * 1000).getUTCHours()
+    const phone = this.data.devices.find(
+      (d) => d.kind === 'nurse_phone' && d.label === `${nurse.name} 폰`,
+    )
+    const me: AuthNurse = {
+      staffId: nurse.id,
+      name: nurse.name,
+      role: 'NURSE',
+      wardId: this.data.wardId,
+      shift: request.shift ?? (seoulHour >= 7 && seoulHour < 19 ? 'DAY' : 'NIGHT'),
+      phoneDeviceId: phone?.deviceId ?? null,
+    }
+    this.tokens.set(token, { expiresAt, nurse: me })
+    return {
+      accessToken: token,
+      tokenType: 'Bearer',
+      expiresAt: new Date(expiresAt).toISOString(),
+      nurse: structuredClone(me),
+    }
+  }
+
+  /** 내 정보(API-02). 유효한 토큰이 아니면 undefined */
+  me(token: string | null): AuthNurse | undefined {
+    if (this.checkToken(token) !== 'valid') return undefined
+    return structuredClone(this.tokens.get(token!)!.nurse)
   }
 
   draft(id: string): Draft | undefined {

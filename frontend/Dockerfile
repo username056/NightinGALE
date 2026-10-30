@@ -20,8 +20,7 @@ RUN pnpm lint && pnpm format:check && pnpm test && pnpm build
 FROM deps AS build
 # VITE_* 값은 빌드할 때 번들에 박힌다. 목 모드를 바꾸려면 다시 빌드해야 한다
 ARG VITE_USE_MOCK=false
-ARG VITE_WARD_ID=1
-RUN VITE_USE_MOCK=$VITE_USE_MOCK VITE_WARD_ID=$VITE_WARD_ID pnpm build
+RUN VITE_USE_MOCK=$VITE_USE_MOCK pnpm build
 
 FROM scratch AS dist
 COPY --from=build /app/dist /

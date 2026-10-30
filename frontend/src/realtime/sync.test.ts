@@ -167,6 +167,31 @@ describe('WardSync', () => {
     expect(states).toHaveLength(0)
   })
 
+  test('토큰을 서브프로토콜로 싣고, 토큰 만료(4401)로 끊기면 알리고 멈춘다', async () => {
+    const fake = createFakeSockets()
+    const statuses: ConnectionStatus[] = []
+    const onTokenExpired = vi.fn()
+    const sync = new WardSync({
+      wardId: '1',
+      url: 'ws://x/ws/wards/1',
+      socketFactory: fake.factory,
+      fetchSnapshot: controllableSnapshots().fetchSnapshot,
+      onState: () => {},
+      onStatus: (s) => statuses.push(s),
+      protocols: () => ['bearer', 'token-1'],
+      onTokenExpired,
+    })
+    sync.start()
+    expect(fake.last.protocols).toEqual(['bearer', 'token-1'])
+
+    fake.last.open()
+    fake.last.drop(4401)
+    expect(onTokenExpired).toHaveBeenCalledOnce()
+    expect(statuses.at(-1)).toBe('stopped')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(fake.sockets).toHaveLength(1)
+  })
+
   test('stop 하면 소켓을 닫고 stopped 를 알린다', async () => {
     const { fake, statuses, sync } = setup()
     sync.start()

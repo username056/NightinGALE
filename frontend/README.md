@@ -35,7 +35,7 @@ pnpm dev                     # http://localhost:5173
 
 ### 목 모드
 
-백엔드 도메인 API가 나오기 전까지는 `VITE_USE_MOCK=true`(기본)로 쓴다. REST는 MSW가, WebSocket은 가짜 소켓이 받고, 둘 다 `src/mocks/ward.ts`의 메모리 상태를 본다. 시험 계정은 `nurse-a` / `1234` (`src/mocks/seed.ts`).
+백엔드 도메인 API가 나오기 전까지는 `VITE_USE_MOCK=true`(기본)로 쓴다. REST는 MSW가, WebSocket은 가짜 소켓이 받고, 둘 다 `src/mocks/ward.ts`의 메모리 상태를 본다. 시험 계정은 Mock EMR과 같은 `nurse01` / `demo1234` (`src/mocks/seed.ts`).
 
 브라우저 콘솔에서 개발용 API를 부르면 경보·도착이 실시간으로 반영된다.
 
@@ -73,7 +73,6 @@ pnpm add <패키지>       # 의존성 추가 (개발용은 pnpm add -D)
 | 이름 | 기본 | 설명 |
 |---|---|---|
 | `VITE_API_BASE` | (빈 값) | REST·WebSocket 기준 주소. 비우면 같은 출처 |
-| `VITE_WARD_ID` | `1` | 열 병동 id |
 | `VITE_USE_MOCK` | `true` | 목(MSW·가짜 WebSocket) 사용 여부 |
 | `DEV_PROXY_TARGET` | `http://localhost:8080` | 개발 서버 프록시 대상. 브라우저로는 안 나간다 |
 
