@@ -1,6 +1,7 @@
 # GitLab CI (서버 3단계). Runner 는 공용 서버의 shell executor 하나이고, 한 번에 job 1개만 돈다.
 #   MR       : 바뀐 폴더만 검사한다. backend ./gradlew build(포맷·테스트), frontend lint·format·test·build(Docker 안에서)
 #   dev 머지 : 바뀐 쪽만 서버에 배포한다 (infra/server/deploy-*.sh). 테스트는 MR 에서 이미 돌았으므로 다시 돌리지 않는다
+#             배포가 실패하면 MM 알림 채널에 머지한 사람을 @멘션한다
 # Runner 설치·등록과 실패했을 때 보는 곳은 infra/README.md 3단계.
 
 workflow:
@@ -14,6 +15,7 @@ default:
 stages:
   - check
   - deploy
+  - notify
 
 # --- MR 검사 ---
 
@@ -55,3 +57,15 @@ deploy-frontend:
       changes: [frontend/**/*, infra/server/deploy-frontend.sh, .gitlab-ci.yml]
   script:
     - bash infra/server/deploy-frontend.sh
+
+# --- 배포 실패 알림 ---
+
+# changes 는 두 배포 job 의 것을 합친 것이다. 빼면 배포가 없는 dev 머지에도 알림 job 만 있는 파이프라인이 생긴다
+notify-failure:
+  stage: notify
+  rules:
+    - if: $CI_COMMIT_BRANCH == "dev"
+      changes: [backend/**/*, frontend/**/*, infra/compose.yaml, infra/server/deploy-backend.sh, infra/server/deploy-frontend.sh, .gitlab-ci.yml]
+      when: on_failure
+  script:
+    - bash infra/server/notify-failure.sh
