@@ -19,7 +19,8 @@
                   ├─ /actuator/health          → 127.0.0.1:8080
                   └─ /api/internal/            → 404 (내부 서비스 전용)
 
-docker 내부망: backend, postgres, rustfs, mock-emr, (ai)   ← 2단계
+docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
+              ai                                    ← 5단계
 ```
 
 | 경로 | 내용 |
@@ -29,6 +30,10 @@ docker 내부망: backend, postgres, rustfs, mock-emr, (ai)   ← 2단계
 | `nginx/nightingale.conf` | Nginx 사이트 설정 (HTTPS) |
 | `nginx/nightingale-bootstrap.conf` | 인증서 받기 전에 쓰는 HTTP 설정 |
 | `nginx/snippets/nightingale-proxy.conf` | 백엔드로 넘길 때 붙이는 헤더 |
+| `compose.yaml` | 2단계 운영 compose: backend·postgres·rustfs·mock-emr. 백엔드는 `127.0.0.1:8080` 에만 연다 |
+| `.env.example` | 서버 `.env` 에 들어갈 이름. 값은 `server/init-env.sh` 가 채운다 |
+| `server/init-env.sh` | 서버 `.env` 를 처음 한 번 만든다. 비밀번호·서비스 키는 무작위 |
+| `server/deploy-backend.sh` | 백엔드 배포: 빌드 → 기동 → 헬스체크. 실패하면 백엔드 로그 출력. 3단계 CI 도 쓴다 |
 
 서버 폴더는 `/srv/nightingale/` 하나로 모은다.
 
@@ -36,7 +41,9 @@ docker 내부망: backend, postgres, rustfs, mock-emr, (ai)   ← 2단계
 |---|---|
 | `/srv/nightingale/frontend/` | 대시보드 빌드 결과(`dist/`) |
 | `/srv/nightingale/backups/` | DB 백업 (서버 밖에도 따로 보관한다) |
-| `/srv/nightingale/.env` | 운영 비밀값. 권한 600, 커밋하지 않는다 (2단계) |
+| `/srv/nightingale/.env` | 운영 비밀값. 권한 600, 커밋하지 않는다. 사본은 오명헌이 따로 보관 |
+| `/srv/nightingale/logs/` | 백엔드 로그 파일. 재배포해도 남는다 (14일, 합계 1 GB 까지) |
+| `/srv/nightingale/src/` | 2단계 수동 배포용 소스 (`backend/`, `infra/`). 3단계부터는 CI 가 따로 받는다 |
 
 ## 1단계: 서버 기본 세팅
 
@@ -74,17 +81,96 @@ docker 내부망: backend, postgres, rustfs, mock-emr, (ai)   ← 2단계
 
 두 스크립트 모두 여러 번 실행해도 결과가 같다. 설정을 고쳤으면 다시 복사해서 다시 실행하면 된다.
 
+## 2단계: 백엔드 배포
+
+방화벽은 건드리지 않는다. PC 는 Git Bash 를 쓴다.
+
+1. PC 에서 소스를 묶어 서버로 보낸다 (레포 루트에서). **커밋된 내용만** 묶인다.
+
+   ```bash
+   git archive -o nightingale-src.tar HEAD backend infra
+   scp -i <키 경로>/server-key.pem nightingale-src.tar ubuntu@server.example.com:~/
+   rm nightingale-src.tar
+   ```
+
+2. 서버에서 소스를 푼다.
+
+   ```bash
+   rm -rf /srv/nightingale/src && mkdir /srv/nightingale/src
+   tar -xf ~/nightingale-src.tar -C /srv/nightingale/src && rm ~/nightingale-src.tar
+   ```
+
+3. **처음 한 번만**: 운영 비밀값 파일을 만들고 GMS 키를 넣는다.
+
+   ```bash
+   bash /srv/nightingale/src/infra/server/init-env.sh
+   nano /srv/nightingale/.env     # OPENAI_API_KEY= 뒤에 GMS 키를 넣고 저장 (Ctrl+O, Enter, Ctrl+X)
+   ```
+
+   만든 뒤 사본을 PC 의 개인 폴더(레포 밖)에 받아 둔다. 서버가 초기화되면 이 사본으로 되돌린다.
+
+   ```bash
+   scp -i <키 경로>/server-key.pem ubuntu@server.example.com:/srv/nightingale/.env <개인 폴더>/nightingale.env
+   ```
+
+4. 배포한다. 처음에는 이미지 빌드로 몇 분 걸린다.
+
+   ```bash
+   bash /srv/nightingale/src/infra/server/deploy-backend.sh
+   ```
+
+5. 확인한다.
+
+| 확인 | 명령 | 기대 결과 |
+|---|---|---|
+| 헬스체크 | `curl https://server.example.com/actuator/health` | `{"status":"UP",...}` |
+| Swagger | 브라우저에서 `https://server.example.com/swagger-ui.html` | API 문서. Servers 주소가 `https://` |
+| WebSocket | 아래 명령 | `HTTP/1.1 101` |
+| 내부 포트 | PC PowerShell 에서 `Test-NetConnection server.example.com -Port 5432` (8080, 8091, 9000, 9001 도) | `TcpTestSucceeded : False` |
+| 로그 파일 | 서버에서 `tail /srv/nightingale/logs/backend.log` | 기동 로그. 다시 배포해도 앞 내용이 남는다 |
+
+```bash
+curl -si --http1.1 -m 5 -H "Connection: Upgrade" -H "Upgrade: websocket" \
+  -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+  https://server.example.com/ws/wards/1 | head -1
+```
+
+코드를 바꿔 다시 배포할 때는 1, 2, 4 만 다시 한다.
+
+**서버에서 자주 쓰는 명령**
+
+```bash
+cd /srv/nightingale/src/infra
+docker compose --env-file /srv/nightingale/.env ps                # 상태 (모두 healthy 인지)
+docker compose --env-file /srv/nightingale/.env logs -f backend   # 지금 컨테이너 로그
+tail -f /srv/nightingale/logs/backend.log                         # 재배포 전 기록까지 남은 로그 파일
+docker compose --env-file /srv/nightingale/.env restart backend   # 백엔드만 재시작
+```
+
+**DB·RustFS 콘솔 보기 (SSH 터널)**: 둘 다 서버 안(`127.0.0.1`)에만 열려 있다. PC 에서 터널을 연 채로 `localhost` 로 붙는다. 계정은 서버 `.env` 값이다.
+
+```bash
+ssh -i <키 경로>/server-key.pem -L 15432:127.0.0.1:5432 -L 19001:127.0.0.1:9001 ubuntu@server.example.com
+# DB 도구: localhost:15432 / RustFS 콘솔: http://localhost:19001/rustfs/console/
+```
+
 ## 서버가 초기화됐을 때
 
 SSAFY 서버는 SSH 차단·공개키 삭제·퍼미션 변경·해킹 시 복구할 수 없고 초기화만 된다. 이때는 위 1단계를 처음부터 다시 실행한다.
 
 - 인증서 실제 발급은 같은 도메인 기준 주 5회로 제한된다. 초기화를 여러 번 반복하면 막힐 수 있다.
-- 2단계 이후에는 `.env` 복원(사본 보관자: 오명헌), 서비스 기동, DB 백업 복원 순서가 추가된다.
+- 2단계는 `init-env.sh` 대신 보관해 둔 `.env` 사본을 `/srv/nightingale/.env` 로 올리고, 배포한 뒤 DB 백업을 복원한다. PC 를 거친 사본은 줄 끝이 CRLF 로 바뀌어 있을 수 있다. 그대로 두면 비밀번호 끝에 `\r` 이 붙어 DB 에 못 붙으므로 먼저 맞춘다.
+
+  ```bash
+  sed -i 's/\r$//' /srv/nightingale/.env && chmod 600 /srv/nightingale/.env
+  ```
 
 ## 주의
 
 - **ufw 를 끄지 않는다. 22 번을 막지 않는다. `~/.ssh/authorized_keys` 를 지우지 않는다.** 접속이 끊기면 초기화밖에 방법이 없다.
 - **Docker 로 공개한 포트는 ufw 를 우회한다.** SSAFY 클라우드 방화벽이 1024~65535 를 열어 두어서, compose 에 `ports: "5432:5432"` 처럼 쓰면 그대로 인터넷에 노출된다. 운영 compose 는 `127.0.0.1:` 에만 공개한다.
+- **`docker compose down -v` 를 쓰지 않는다.** `-v` 는 DB·저장소 볼륨까지 지운다. 내리기만 할 때는 `down`.
+- **`.env` 의 `POSTGRES_PASSWORD` 만 바꾸지 않는다.** DB 비밀번호는 DB 를 처음 만들 때 정해져서, 파일만 바꾸면 백엔드가 DB 에 못 붙는다.
 - 서버 시간대는 UTC 로 둔다. DB 도 UTC 로 저장한다.
 - 인증서는 이메일 없이 등록했다. Let's Encrypt 는 2025-06 부터 만료 알림 메일을 보내지 않으므로 갱신은 `certbot.timer` 와 `certbot renew --dry-run` 으로 확인한다.
 
@@ -92,5 +178,7 @@ SSAFY 서버는 SSH 차단·공개키 삭제·퍼미션 변경·해킹 시 복�
 
 | 단계 | 내용 |
 |---|---|
-| 2 | 운영 compose(내부 포트 비공개, `restart: unless-stopped`, 프로젝트 이름 `nightingale` 고정), 백엔드 Dockerfile, 서버 `.env` |
-| 3 | GitLab Runner(shell executor), `.gitlab-ci.yml` |
+| 2-2 | 대시보드 배포: `frontend/` 빌드 결과를 `/srv/nightingale/frontend` 에 올린다 (로그인 API 전까지 목 모드) |
+| 3 | GitLab Runner(shell executor), `.gitlab-ci.yml`(백엔드·대시보드), 실패 알림 |
+| 3-2 | Dozzle (컨테이너 로그 웹 화면, 로그인) |
+| 5 | AI 추론 서버 |

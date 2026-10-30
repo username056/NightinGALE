@@ -13,8 +13,8 @@ import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 
 /**
- * 기동 시 버킷이 없으면 만든다. 로컬(RustFS)에서 compose 만 올리면 바로 쓸 수 있게 하기 위한 것이며, {@code
- * nightingale.storage.create-bucket=true} 일 때만 동작한다(local 프로파일). 저장소에 못 붙어도 서버 기동은 막지 않는다.
+ * 기동 시 버킷이 없으면 만든다. 로컬과 서버의 RustFS 를 처음 올렸을 때 바로 쓸 수 있게 하기 위한 것이며, {@code
+ * nightingale.storage.create-bucket=true} 일 때만 동작한다(local·prod 프로파일). 저장소에 못 붙어도 서버 기동은 막지 않는다.
  */
 @Component
 @Slf4j
