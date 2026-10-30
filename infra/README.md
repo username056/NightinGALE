@@ -32,7 +32,7 @@ docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
 | `nginx/snippets/nightingale-proxy.conf` | 백엔드로 넘길 때 붙이는 헤더 |
 | `compose.yaml` | 2단계 운영 compose: backend·postgres·rustfs·mock-emr. 백엔드는 `127.0.0.1:8080` 에만 연다 |
 | `.env.example` | 서버 `.env` 에 들어갈 이름. 값은 `server/init-env.sh` 가 채운다 |
-| `server/init-env.sh` | 서버 `.env` 를 처음 한 번 만든다. 비밀번호·서비스 키는 무작위 |
+| `server/init-env.sh` | 서버 `.env` 를 만든다. 이미 있으면 `.env.example` 에 새로 생긴 항목만 덧붙인다. 비밀번호·서비스 키·JWT 키는 무작위 |
 | `server/deploy-backend.sh` | 백엔드 배포: 빌드 → 기동 → 헬스체크. 실패하면 백엔드 로그를 출력하고 배포 전 이미지로 되돌린다. 3단계 CI 도 쓴다 |
 | `server/deploy-frontend.sh` | 대시보드 배포: `frontend/Dockerfile` 로 빌드해 `dist/` 만 꺼내 `/srv/nightingale/frontend` 를 바꾼다. 서버에 Node 불필요. 3단계 CI 도 쓴다 |
 | `server/setup-runner.sh` | 3단계 CI Runner 설치: GitLab Runner(shell executor, job 1개씩, ubuntu 계정), JDK 21 |
@@ -220,6 +220,7 @@ cd /srv/nightingale && mv frontend frontend.bad && mv frontend.prev frontend && 
 | 백엔드 배포 | `deploy-backend` job 로그. 컨테이너 상태와 백엔드 로그 끝부분이 찍힌다 | 배포 전 이미지로 자동으로 되돌린다 |
 | 대시보드 배포 | `deploy-frontend` job 로그 | 빌드가 실패하면 바꾸지 않는다. 바꾼 뒤 문제가 보이면 2-2단계 되돌리기 |
 
+- 백엔드에 필수 환경 변수가 새로 생기면 배포가 기동 실패로 되돌아간다 (2026-10-30 `JWT_SECRET` 이 그랬다). `compose.yaml` 의 backend `environment` 와 `.env.example` 에 추가해 머지하고, 서버에서 `bash <소스>/infra/server/init-env.sh` 를 다시 돌려 빠진 값을 채운다. 값을 바꾼 뒤에는 PC 의 `.env` 사본도 다시 받아 둔다.
 - 수동 배포(2단계·2-2단계 방법)도 그대로 쓸 수 있다. CI 가 막혔을 때 쓴다.
 - Runner 상태는 `sudo gitlab-runner status`, 로그는 `journalctl -u gitlab-runner -f`.
 
