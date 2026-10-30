@@ -60,6 +60,9 @@ nightingale:
   security:
     permit-all: false # local 프로파일에서만 true. /api/internal/** 는 이 값과 상관없이 항상 서비스 키를 검사한다
     # 서비스 키(service-keys)는 프로파일별 파일에서 넣는다. 경로별 허용 서비스는 각 모듈의 InternalApiRule 빈이 정한다.
+    jwt:
+      secret: ${JWT_SECRET:} # HS256 키, 32바이트 이상. local·test 는 프로파일 파일에 개발용 값
+      ttl: 13h # 근무조 12시간 + 교대 앞뒤 여유(일찍 로그인, 인계 작성)
   dev:
     enabled: false # 개발·시연용 API(dev 패키지). local·test 에서만 true
   cors:
@@ -75,3 +78,13 @@ nightingale:
     create-bucket: false # local·prod 프로파일에서 true
   emr:
     base-url: ${EMR_BASE_URL:http://localhost:8091} # Mock EMR (compose 의 mock-emr)
+    timeout: 3s
+  nurse:
+    # EMR staffId → 간호사 폰 장비 ID. device 테이블(TOOL-01)이 생기면 그쪽으로 옮긴다. 키에 '-' 가 있어 [] 로 감싼다
+    phone-devices:
+      "[N-001]": nurse1
+      "[N-002]": nurse2
+    shift:
+      day-start: "07:00"
+      night-start: "19:00"
+      zone: Asia/Seoul

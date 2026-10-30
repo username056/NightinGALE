@@ -30,6 +30,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-websocket")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server") // JWT 발급·검증(HS256)
     implementation("org.springframework.boot:spring-boot-starter-actuator")
 
     // DB: PostgreSQL + JPA + Flyway

@@ -1,7 +1,9 @@
 # 개발자 PC. ./gradlew bootRun 기본 프로파일.
 nightingale:
   security:
-    permit-all: true # 로그인 기능이 생기기 전까지 모든 API 를 연다
+    permit-all: true # 다른 API 개발 편의를 위해 모든 API 를 연다. 토큰이 오면 검증은 한다
+    jwt:
+      secret: local-dev-jwt-secret-change-me-0123456789 # 개발용. 운영은 JWT_SECRET
     # 로컬 전용 기본값. 운영 키로 사용하지 않는다.
     service-keys:
       "[FALL_AI]": ${FALL_AI_SERVICE_KEY:local-fall-ai-service-key-change-me}

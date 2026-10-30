@@ -11,7 +11,7 @@
 | API 문서 | springdoc-openapi 3 | `/swagger-ui.html`, `/v3/api-docs` |
 | 객체 저장소 | AWS SDK v2 S3 클라이언트 | 로컬 RustFS(S3 호환), 운영은 S3 호환 아무거나 |
 | LLM | Spring AI 2 OpenAI starter | SSAFY GMS(OpenAI 호환 프록시) |
-| 보안 | Spring Security | local 은 permitAll. JWT 는 로그인 기능 때 |
+| 보안 | Spring Security, OAuth2 Resource Server(JWT HS256) | 로그인 `POST /api/auth/login` 이 Mock EMR 로 계정 확인 후 토큰 발급(13시간). local 은 permitAll 이지만 토큰이 오면 검증한다 |
 | 테스트 | JUnit 5, Testcontainers(PostgreSQL) | Docker 필요 |
 | 포맷 | Spotless + google-java-format | `./gradlew spotlessApply` |
 
@@ -79,7 +79,7 @@ backend/
 │   ├── realtime/      WebSocket 설정, 병동 구독·브로드캐스트, Envelope
 │   ├── ward/          병동·도면·구역·경계·관리자 설정, 스냅샷
 │   ├── patient/       PatientLink(EMR 환자 ID ↔ 태그, 연결 기간), 외출 허가
-│   ├── nurse/         계정·역할·로그인(JWT 예정)
+│   ├── nurse/         로그인·내 정보(API-01·02), JWT 발급·검증, 근무조(DAY/NIGHT), NurseRef
 │   ├── device/        태그·앵커·센서 등록, 장비 목록·연결 상태
 │   ├── positioning/   받은 위치 저장(POST /api/positions, 같은 서버의 위치 팀 프로그램이 계산), 환자 연결해 전송, 감시 공백 판단
 │   ├── safety/        SafetyEvent(낙상 의심·이탈·장시간 미동·패턴 변화), 경보 수락·에스컬레이션
@@ -135,6 +135,15 @@ backend/
 - `type` 은 `영역.동작`. 위치·감시·패턴·EMR·장비 메시지는 `realtime.MessageTypes` 상수(`position.updated`, `monitoring.changed`, `pattern.detected`, `patient.changed`, `device.status`), 경보·방문·차팅·미처리는 `safety.event.*`, `visit.changed`, `charting.*`, `pending.changed`. 이름·payload 는 웹 대시보드 `frontend/src/realtime/envelope.ts`·`frontend/src/api/types.ts` 와 노션 API 명세서 'WebSocket 메시지' 절이 같다.
 - `seq` 는 병동별 순번이다. 동시에 보내도 모든 구독자가 같은 seq 순서로 받는다. 연결마다 보낼 줄과 전송 스레드가 따로 있어, 응답 없는 연결 하나가 다른 구독자나 보내는 쪽을 막지 않는다(줄이 256개를 넘으면 그 연결을 끊는다). 건너뛰면 `GET /api/wards/{id}/snapshot` 으로 다시 맞춘다. 서버가 재시작하면 0부터 다시 센다.
 - 보내는 쪽은 `RealtimePublisher` 를 주입받아 `broadcast(wardId, type, payload)` 를 호출한다. 스냅샷의 `seq`(그 스냅샷에 반영된 마지막 순번)는 `currentSeq(wardId)`.
+- 연결 보안(COM-02): 브라우저 WebSocket 은 헤더를 못 붙이므로 토큰을 서브프로토콜로 보낸다. URL 에는 넣지 않는다(접속 기록에 남음).
+
+```js
+new WebSocket(`wss://…/ws/wards/${wardId}`, ['bearer', accessToken])
+```
+
+  - 서버(`realtime.WardHandshakeInterceptor`)가 연결 순간에 토큰을 확인한다. 없거나 틀리거나 만료면 401, 토큰의 병동과 주소의 병동이 다르면 403 으로 연결을 거부한다. 응답 서브프로토콜은 `bearer`.
+  - 연결 뒤 토큰이 만료되면 서버가 닫기 코드 `4401` 로 끊는다. 이 코드면 같은 토큰으로 재연결하지 말고 다시 로그인한다.
+  - local(`permit-all`)은 토큰 없이도 연결된다. 토큰이 오면 검증은 한다.
 
 **코드**
 
@@ -159,13 +168,13 @@ backend/
 
 - `@SpringBootTest` 는 `TestcontainersConfiguration` 을 `@Import` 하고 `@ActiveProfiles("test")` 를 붙인다. PostgreSQL 컨테이너가 자동으로 뜨고 Flyway 가 적용된다.
 - Docker 가 꺼져 있으면 DB 테스트가 실패한다. 순수 단위 테스트는 `@SpringBootTest` 없이 작성한다.
-- 들어 있는 테스트: 컨텍스트 기동(`NightingaleApplicationTests`), 헬스·OpenAPI(`HealthEndpointTest`), WebSocket 브로드캐스트·동시 전송 순서(`WardSocketHandlerTest`), 멈춘 연결 격리(`WardSocketHandlerSlowClientTest`, Docker 불필요).
+- 들어 있는 테스트: 컨텍스트 기동(`NightingaleApplicationTests`), 헬스·OpenAPI(`HealthEndpointTest`), WebSocket 브로드캐스트·동시 전송 순서(`WardSocketHandlerTest`), 멈춘 연결 격리(`WardSocketHandlerSlowClientTest`, Docker 불필요), 실시간 연결 토큰 확인(`WardSocketAuthTest`), 토큰 만료 시 끊기(`WardSubscriberExpiryTest`, Docker 불필요).
 
 ## 아직 없는 것
 
 | 항목 | 언제 |
 |---|---|
-| 간호사 로그인·JWT 필터, 역할별 권한 | `nurse` 기능 착수 시. 그 전까지 local 은 permitAll |
+| 역할별 권한, REST API 의 병동 권한 확인 | 로그인·WebSocket 토큰 확인(COM-02)은 있음. 간호사 폰 장비 ID 는 `nightingale.nurse.phone-devices` 설정(device 테이블 전까지) |
 | `EmrAdapter` 인터페이스와 Mock EMR 구현 | `emr`/`charting` 착수 시 |
 | 도메인 테이블(V2~) 과 엔티티 | 각 기능 브랜치 |
 | STT 연동 | 차팅 계획서대로 서비스 선정 후 |
