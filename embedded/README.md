@@ -161,11 +161,30 @@ Stella 스케치는 공식 `StellaUWB/UWB_Tracker`에서 세션 생성만 예제
 
 원인 후보(미확인): 공식 Controller 예제의 SET_APP_CONFIG 패킷(`UWB_RX_LEVEL` 로그)에서 상대 주소가 `0x2222` 2바이트가 아니라 8바이트(`51 07 00 …`)로 나갔다. `UWBAppParamList::destinationMacAddr`이 주소 바이트를 복사하지 않고 생성자 인자의 포인터를 저장하기 때문으로 보인다. 이 상태에서 `RANGE_START`는 성공 응답 뒤 곧바로 `SESSION_STATUS_NTF`(상태 IDLE, 이유 `0x8D`)로 끝났다. 이 측정은 상대 보드 없이 한 것이다.
 
+### C33 UWB 측거 중 Wi-Fi 송신 시험 (계획서 C15)
+
+2026-10-29~30, Portenta C33 + UWB Shield(Controller) ↔ Stella(`uwb_twr/stella_controlee`)로 확인했다(S15P31C101-429). 시험 스케치는 [`uwb_wifi_coexist`](uwb_wifi_coexist/uwb_wifi_coexist.ino)이고, UWB 세션은 `uwb_twr/c33_controller`와 같다. 1초마다 `[STAT]`(측거 콜백 수 `cb`, 성공 수 `ok`, `WiFi.status()`, UDP 송신 결과)을 찍고, 200ms마다 PC의 [`udp_receiver.py`](uwb_wifi_coexist/udp_receiver.py)로 UDP를 보낸다. Wi-Fi 정보는 `arduino_secrets.example.h`를 `arduino_secrets.h`로 복사해 채운다.
+
+| 순서 | 결과 |
+|---|---|
+| UWB만 (C에서 Wi-Fi가 실패한 뒤 구간) | 약 100초 동안 매초 `cb=5 ok=5`. 1분에 한두 번 실패(상태 `0x21`) |
+| B: UWB 세션 시작 → 10초 뒤 Wi-Fi 연결 | `WiFi.begin()` 직후 UWB 쪽에 `uwb_uwbs_tml_data_rx failed`, `uwb_bus_io_irq_wait` 오류가 이어지고 이후 `cb=0`(측거 정지). Wi-Fi는 약 52초 뒤 `status=6`(DISCONNECTED)으로 실패. 핫스팟에는 잠깐 붙었다가 끊겼다. 안테나를 끼운 상태 1회, 안테나가 빠진 상태 2회 모두 Wi-Fi 시작과 함께 측거가 멈췄다 |
+| C: Wi-Fi 연결 → UWB 세션 시작 | 미검증. 시험 장소(보안 사업장)에서 C33이 붙을 수 있는 2.4GHz WPA2-Personal 네트워크를 쓰지 못했다 |
+
+결론: **UWB 측거 중에는 C33 내장 Wi-Fi를 쓸 수 없다.** 제조사 답변([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12), UWB Shield와 Wi-Fi 모듈이 같은 SPI 버스를 공유)과 같다. Wi-Fi를 먼저 연결하는 순서(C)는 확인하지 못했으므로, 앵커 A·B의 서버 전달은 Wi-Fi를 전제로 하지 않는다.
+
+시험 중 확인한 것:
+
+- **W.FL 안테나가 빠져 있으면** `ScanNetworks` 예제에서 MAC 주소는 읽히지만 네트워크가 0개로 나온다. 안테나를 끼우면 15~20개가 잡힌다. 안테나 없이 Wi-Fi·BLE를 켜면 모듈이 손상될 수 있으니 먼저 확인한다.
+- **C33은 2.4GHz·WPA2-Personal만 연결된다.** 캠퍼스 `SSAFY`는 5GHz(채널 36)라 스캔에 나오지 않고, `WPA2 Enterprise` 네트워크는 `WiFi.begin(ssid, pass)`로 붙을 수 없다. 아이폰 핫스팟은 「호환성 최대화」를 켜야 2.4GHz로 잡힌다.
+- **`WiFi.status()` 값**: 2 = SCAN_COMPLETED(검색만 하고 연결 못 함), 4 = CONNECT_FAILED, 6 = DISCONNECTED (코어 `lwIpWrapper/src/CNetIf.h`).
+- **측거 상태 `0x21`**(거리 `0xFFFF`)은 상대 응답 없음(RX timeout)이다. 콜백은 5Hz로 오는데 `ok=0`이 계속되면 Stella가 멈춘 것이다. Stella를 리셋하거나 다시 업로드하면 돌아온다.
+
 ### 주의
 
 - **두 UWB 라이브러리 모두 ArduinoBLE이 있어야 컴파일된다.** BLE를 쓰지 않는 예제도 `UWBSessionManager.hpp`가 `ArduinoBLE.h`를 include한다. PortentaUWBShield의 `library.properties`에는 이 의존성이 적혀 있지 않다.
 - **C33용과 Stella용 스케치를 따로 둔다.** 두 라이브러리가 같은 include guard(`ARDUWB_H`)를 쓴다(계획서 C8).
-- **C33에서 UWB와 Wi-Fi 동시 사용이 안 될 수 있다.** Truesense가 SPI 버스 공유 때문이라고 답변했다([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12)). U2 직후 실물로 확인한다(계획서 C15).
+- **C33에서 UWB 측거 중 Wi-Fi를 켜면 측거가 멈추고 Wi-Fi도 연결되지 않는다.** Truesense가 SPI 버스 공유 때문이라고 답변했고([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12)), 우리 보드에서도 재현됐다(위 「C33 UWB 측거 중 Wi-Fi 송신 시험」).
 - **업로드 후 `UWBD IO GPIO Pin not supported 6` 로그와 세션 시작 실패가 보고되어 있다**([이슈 #5](https://github.com/Truesense-it/PortentaUWBShield/issues/5)). 우리 C33에서도 공식 1:1 예제로 재현됐고, `uwb_twr/` 스케치로 우회했다(위 「업로드와 1:1 측거 확인」).
 - **공식 1:1 예제의 역할은 계획서 U2와 반대다.** 매뉴얼은 Stella가 Controller(`UWBTracker`), Shield가 Controlee(`UWBRangingControlee`)다. 세션 ID `0x11223344`, 주소 Stella `0x2222` ↔ Shield `0x1111`.
 - **거리 단위**: 매뉴얼은 시리얼 모니터 거리를 mm로 설명한다. 계획서 4.4는 cm로 추정했으므로 C1에서 실측으로 정한다.

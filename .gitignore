@@ -26,6 +26,7 @@ ai/Fall/data/*/*
 .env
 .env.*
 !.env.example
+arduino_secrets.h
 # 서버 접속 키 (SSAFY 서버 .pem 등)
 *.pem
 *.key
