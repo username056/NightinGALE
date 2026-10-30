@@ -76,3 +76,7 @@ pnpm add <패키지>       # 의존성 추가 (개발용은 pnpm add -D)
 | `VITE_WARD_ID` | `1` | 열 병동 id |
 | `VITE_USE_MOCK` | `true` | 목(MSW·가짜 WebSocket) 사용 여부 |
 | `DEV_PROXY_TARGET` | `http://localhost:8080` | 개발 서버 프록시 대상. 브라우저로는 안 나간다 |
+
+## 서버 배포
+
+공용 서버(`https://server.example.com`)는 `Dockerfile` 로 빌드한 `dist/` 를 Nginx 가 서빙한다. 절차는 [../infra/README.md](../infra/README.md) 2-2단계. 지금은 목 모드(`VITE_USE_MOCK=true`)로 빌드하고, 실제 모드로 바꾸는 시점은 프론트 담당과 정한다.
