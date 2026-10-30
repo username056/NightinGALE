@@ -1,5 +1,6 @@
 import { request } from './client.ts'
 import type {
+  AuthNurse,
   DevDeviceRequest,
   DevEventRequest,
   DevMonitoringRequest,
@@ -21,6 +22,9 @@ const seg = encodeURIComponent
 export const api = {
   login: (body: LoginRequest) =>
     request<LoginResponse>('/api/auth/login', { method: 'POST', body }),
+
+  /** 토큰의 간호사(API-02). 토큰이 틀리면 401 COMMON_UNAUTHORIZED */
+  me: (signal?: AbortSignal) => request<AuthNurse>('/api/auth/me', { signal }),
 
   snapshot: (wardId: string, signal?: AbortSignal) =>
     request<WardSnapshot>(`/api/wards/${seg(wardId)}/snapshot`, { signal }),

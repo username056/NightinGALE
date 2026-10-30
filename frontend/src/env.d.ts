@@ -1,7 +1,6 @@
 // .env.example 의 VITE_ 변수. 값은 모두 문자열로 들어온다.
 interface ImportMetaEnv {
   readonly VITE_API_BASE: string
-  readonly VITE_WARD_ID: string
   readonly VITE_USE_MOCK: string
 }
 

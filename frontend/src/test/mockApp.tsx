@@ -6,7 +6,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterAll, beforeAll, beforeEach } from 'vitest'
 import { AppProviders } from '../app/AppProviders.tsx'
 import { routes } from '../app/routes.ts'
-import { SESSION_KEY } from '../features/auth/session.ts'
+import { SESSION_KEY, toSession, type StoredSession } from '../features/auth/session.ts'
 import { createHandlers } from '../mocks/handlers.ts'
 import { createMockSocketFactory } from '../mocks/socket.ts'
 import { MockWard } from '../mocks/ward.ts'
@@ -30,12 +30,21 @@ export function setupMockApp() {
     path: string,
     {
       signedIn = false,
+      session,
       platform: platformOptions,
-    }: { signedIn?: boolean; platform?: FakeOptions } = {},
+    }: {
+      signedIn?: boolean
+      /** 세션을 직접 넣을 때(만료 임박·위조 토큰 등) */
+      session?: (issued: StoredSession) => StoredSession
+      platform?: FakeOptions
+    } = {},
   ) {
     const platform = createFakePlatform(platformOptions)
-    if (signedIn)
-      platform.session.set(SESSION_KEY, JSON.stringify({ id: 'nurse-a', name: '간호사 A' }))
+    // 목에서 실제로 로그인해 받은 토큰을 세션에 넣는다. 이후 요청·연결이 이 토큰을 싣는다
+    if (signedIn || session) {
+      const issued = toSession(ctx.ward.login({ loginId: 'nurse01', password: 'demo1234' })!)
+      platform.session.set(SESSION_KEY, JSON.stringify(session ? session(issued) : issued))
+    }
     const router = createMemoryRouter(routes, { initialEntries: [path] })
     render(
       <AppProviders

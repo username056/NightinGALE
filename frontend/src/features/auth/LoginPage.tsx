@@ -8,7 +8,7 @@ import styles from './LoginPage.module.css'
 import { useAuth } from './session.ts'
 
 export function LoginPage() {
-  const { signIn } = useAuth()
+  const { signIn, notice } = useAuth()
   const navigate = useNavigate()
   const from = (useLocation().state as { from?: string } | null)?.from
   const [loginId, setLoginId] = useState('')
@@ -16,9 +16,10 @@ export function LoginPage() {
 
   const login = useMutation({
     mutationFn: api.login,
-    onSuccess: ({ nurse, wardId }) => {
-      signIn(nurse)
-      navigate(from ?? `/wards/${encodeURIComponent(wardId)}`, { replace: true })
+    onSuccess: (response) => {
+      signIn(response)
+      // 다른 병동 주소였으면 RequireAuth 가 내 병동으로 다시 보낸다
+      navigate(from ?? '/', { replace: true })
     },
   })
 
@@ -51,6 +52,7 @@ export function LoginPage() {
             required
           />
         </label>
+        {notice && !login.error && <p className={styles.notice}>{notice}</p>}
         {login.error && (
           <p className={styles.error} role="alert">
             {login.error instanceof ApiError ? login.error.message : '로그인하지 못했습니다'}
@@ -59,7 +61,7 @@ export function LoginPage() {
         <button type="submit" className={styles.submit} disabled={login.isPending}>
           {login.isPending ? '확인 중…' : '로그인'}
         </button>
-        {config.useMock && <p className={styles.hint}>목 모드 시험 계정: nurse-a / 1234</p>}
+        {config.useMock && <p className={styles.hint}>목 모드 시험 계정: nurse01 / demo1234</p>}
       </form>
     </main>
   )

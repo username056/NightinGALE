@@ -13,7 +13,11 @@
 - 지도 좌표 변환(y 축 방향)은 `features/map/projection.ts`의 `FLIP_Y` 한 곳에서만 정한다. 지금은 uwb_sim plot처럼 y가 위로 커진다고 가정했다(UWB 팀 확인 전).
 - 초안 패널·확인 필요는 `WardPage`의 선택 상태(`features/drafts/selection.ts`)로 오른쪽 열 위에 겹쳐 연다. 초안 패널은 구술 원문과 DAR을 나란히 두려고 `--draft-width`(760px)로 지도 위까지 덮는다.
 - 통합 테스트는 `src/test/mockApp.tsx`의 `setupMockApp()`으로 앱 전체를 목과 함께 띄운다.
-- 백엔드 도메인 API는 아직 없다. `backend/`는 WebSocket `/ws/wards/{wardId}`와 `/actuator/health`만 있다. 화면은 MSW·가짜 WebSocket 목으로 먼저 완성한다(`VITE_USE_MOCK=true`).
+- 백엔드 도메인 API는 아직 없다. `backend/`는 로그인(`POST /api/auth/login`, `GET /api/auth/me`), WebSocket `/ws/wards/{wardId}`, `/actuator/health`만 있다. 화면은 MSW·가짜 WebSocket 목으로 먼저 완성한다(`VITE_USE_MOCK=true`).
+- 로그인·연결 보안(S15P31C101-439, 백엔드 358·360): 로그인 응답의 토큰(13시간)을 세션에 두고 REST는 `Authorization: Bearer`, WebSocket은 서브프로토콜 `['bearer', 토큰]`으로 싣는다(`api/auth.ts`). 서버가 토큰을 받지 않으면(401 `COMMON_UNAUTHORIZED`, 닫기 코드 `4401`) 로그아웃하고 로그인 화면에 만료 안내를 띄운다. 핸드셰이크 거부(401·403)는 브라우저에 그냥 끊김(1006)으로 보이므로, 연결이 열리지도 못하면 `GET /api/auth/me`로 토큰을 확인한다. 만료 시각이 되면 서버보다 먼저 로그아웃한다.
+- 병동은 토큰의 병동(`nurse.wardId`) 하나다. `/`와 다른 병동 주소는 내 병동으로 보낸다(`RequireAuth`). `VITE_WARD_ID`는 없앴다(`env.d.ts`, `Dockerfile` 빌드 인자 포함).
+- 목 계정은 Mock EMR 시드와 같은 `nurse01`·`nurse02` / `demo1234`(직원 id는 목 간호사 `nurse-a`·`nurse-b`). 목은 서버 local(permit-all)처럼 토큰이 없으면 통과, 틀리거나 만료됐으면 401·연결 거부다. 시험에서 `MockWard.expireTokens()`로 4401 끊김을 낸다.
+- 실제 서버로 띄울 때는 개발 서버를 5173에서 연다. 백엔드 CORS·WebSocket 허용 Origin이 `localhost:5173,3000`이라 다른 포트는 프록시를 거쳐도 403(`Invalid CORS request`)이 난다.
 - 백엔드 코드는 고치지 않는다. 필요한 API·필드는 계획서 6절 초안에 맞춰 목으로 만들고, 차이는 메모로 남긴다.
 
 ## 규칙
@@ -62,7 +66,6 @@
 - 스냅샷에 `nurses`(확정자 선택용)와 `seq`를 넣었다. `seq`는 S15P31C101-351에 요청한 항목이다.
 - 스냅샷 `layout`에 `beds`, `doors`, `mmwaveSensors`, 구역 `kind`·`label`을 넣었다(계획서 2절의 부족 항목).
 - 미처리 항목 종류에 `draft_review`(방문 중 구술로 만든 검토 대기 초안)를 더했다. 초안 표의 세 종류만으로는 `charting.draft.ready`를 담을 곳이 없다.
-- 로그인은 `{loginId, password}` → `{nurse, wardId}`로 가정했다.
 - 초안 확정 요청에도 `version`을 넣었다(PUT과 같은 충돌 처리).
 - `POST /api/dictations/{id}/resolve`는 202로 받기만 하고, 초안은 LLM이 만든 뒤 `charting.draft.ready`로 따로 온다고 가정했다. 화면은 고르기 전에 없던 그 환자의 `draft_review`가 미처리에 나타나면 초안 패널을 연다.
 - 미처리의 `unconfirmed_event.draftId`가 null이면(도착·구술 전) 열 수 없게 둔다. 목은 근접 주입으로 도착하면 0.8초 뒤 경보 처리 기록 초안을 만들고 `safety.event.updated`(draftId)와 `charting.draft.ready`를 보낸다.

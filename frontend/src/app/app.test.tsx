@@ -14,17 +14,17 @@ test('로그인 전에는 로그인 화면으로 보낸다', async () => {
 
 test('비밀번호가 틀리면 서버 오류 문구를 보여 준다', async () => {
   renderApp('/login')
-  fireEvent.change(await screen.findByLabelText('아이디'), { target: { value: 'nurse-a' } })
+  fireEvent.change(await screen.findByLabelText('아이디'), { target: { value: 'nurse01' } })
   fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'wrong' } })
   fireEvent.click(screen.getByRole('button', { name: '로그인' }))
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('아이디 또는 비밀번호가 맞지 않습니다')
+  expect(await screen.findByRole('alert')).toHaveTextContent('아이디 또는 비밀번호가 틀렸습니다.')
 })
 
 test('로그인하면 원래 가려던 병동 화면으로 가고 실시간으로 붙는다', async () => {
   const { router, platform } = renderApp('/wards/1')
-  fireEvent.change(await screen.findByLabelText('아이디'), { target: { value: 'nurse-a' } })
-  fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: '1234' } })
+  fireEvent.change(await screen.findByLabelText('아이디'), { target: { value: 'nurse01' } })
+  fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'demo1234' } })
   fireEvent.click(screen.getByRole('button', { name: '로그인' }))
 
   expect(await screen.findByRole('heading', { name: '3병동' })).toBeInTheDocument()

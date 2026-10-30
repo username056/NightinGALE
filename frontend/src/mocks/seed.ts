@@ -115,10 +115,10 @@ export function createSeed(nowMs: number): MockData {
       { id: 'nurse-a', name: '간호사 A' },
       { id: 'nurse-b', name: '간호사 B' },
     ],
-    // 목 전용 시험 계정
+    // 목 전용 시험 계정. 아이디·비밀번호는 Mock EMR 시드(backend/mock-emr staff.json)와 같다
     accounts: [
-      { loginId: 'nurse-a', password: '1234', nurseId: 'nurse-a' },
-      { loginId: 'nurse-b', password: '1234', nurseId: 'nurse-b' },
+      { loginId: 'nurse01', password: 'demo1234', nurseId: 'nurse-a' },
+      { loginId: 'nurse02', password: 'demo1234', nurseId: 'nurse-b' },
     ],
     patients,
     positions: [

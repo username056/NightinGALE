@@ -4,6 +4,7 @@
 // 3. 버퍼에서 seq > N 만 적용
 // 4. 이후 마지막+1 이면 적용, 이하면 무시, 건너뛰면 2번부터
 // 5. 끊기면 점진 대기 후 재연결하고 1번부터
+import { TOKEN_EXPIRED_CLOSE_CODE } from '../api/auth.ts'
 import type { WardSnapshot } from '../api/types.ts'
 import { parseEnvelope, type Envelope } from './envelope.ts'
 import { fromSnapshot, ingest, type WardState } from './reducer.ts'
@@ -22,6 +23,12 @@ export interface WardSyncOptions {
   fetchSnapshot(wardId: string, signal: AbortSignal): Promise<WardSnapshot>
   onState(state: WardState): void
   onStatus(status: ConnectionStatus): void
+  /** 연결할 때마다 부른다. 로그인 토큰을 서브프로토콜로 싣는다(COM-02) */
+  protocols?(): string[] | undefined
+  /** 서버가 토큰 만료(4401)로 끊음. 다시 연결하지 않는다 */
+  onTokenExpired?(): void
+  /** 연결이 열리지도 못하고 닫힘. 토큰 거부(401)일 수 있어 부른 쪽이 토큰을 확인한다 */
+  onConnectFailed?(): void
   /** 스냅샷 조회 실패·버퍼 건너뜀 뒤 다시 시도할 때까지 */
   retryDelayMs?: number
 }
@@ -37,11 +44,19 @@ export class WardSync {
 
   constructor(options: WardSyncOptions) {
     this.options = options
-    this.socket = new ReconnectingSocket(options.url, options.socketFactory, {
-      onOpen: () => this.resync(),
-      onMessage: (data) => this.receive(data),
-      onClose: () => this.disconnected(),
-    })
+    this.socket = new ReconnectingSocket(
+      options.url,
+      options.socketFactory,
+      {
+        onOpen: () => this.resync(),
+        onMessage: (data) => this.receive(data),
+        onClose: (code, opened) => {
+          this.disconnected(code)
+          if (!opened) options.onConnectFailed?.()
+        },
+      },
+      () => options.protocols?.(),
+    )
   }
 
   start() {
@@ -116,9 +131,14 @@ export class WardSync {
     }
   }
 
-  private disconnected() {
+  private disconnected(code: number) {
     this.cancelLoad()
     this.phase = 'down'
+    if (code === TOKEN_EXPIRED_CLOSE_CODE) {
+      this.options.onStatus('stopped')
+      this.options.onTokenExpired?.()
+      return
+    }
     this.options.onStatus('reconnecting')
   }
 

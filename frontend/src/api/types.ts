@@ -273,14 +273,35 @@ export interface DraftConfirm {
 
 // ---- 로그인·개발용 ----
 
+/** 2교대 근무조. 로그인 때 정해 토큰에 들어간다 */
+export type Shift = 'DAY' | 'NIGHT'
+
 export interface LoginRequest {
   loginId: string
   password: string
+  /** 빼면 서버가 현재 시각(Asia/Seoul 07~19시 DAY)으로 정한다 */
+  shift?: Shift
 }
 
-export interface LoginResponse {
-  nurse: Nurse
+/** 로그인한 간호사(API-01·02). 계정은 EMR 이 확인한다 */
+export interface AuthNurse {
+  /** EMR 직원 ID. 스냅샷 nurses 의 id 와 같은 값 */
+  staffId: string
+  name: string
+  /** NURSE, HEAD_NURSE */
+  role: string
   wardId: string
+  shift: Shift
+  /** 앱이 근접 측정에 쓰는 폰 장비 ID. 등록이 없으면 null */
+  phoneDeviceId: string | null
+}
+
+/** POST /api/auth/login. 토큰은 13시간(근무조 12시간 + 교대 여유) */
+export interface LoginResponse {
+  accessToken: string
+  tokenType: 'Bearer'
+  expiresAt: IsoTime
+  nurse: AuthNurse
 }
 
 export interface DevEventRequest {
