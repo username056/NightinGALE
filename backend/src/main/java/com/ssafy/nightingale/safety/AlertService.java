@@ -4,17 +4,37 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 경보 생성 입구. 낙상 백엔드와 백엔드 1(패턴 변화)이 같은 서버 안에서 직접 부른다(HTTP 아님).
+ * 경보 생성 입구
  *
- * <p>구현(저장·eventId 중복 판정·실시간 알림)은 ERD 확정 후 별도 이슈에서 한다.
+ * <ul>
+ *   <li>낙상 백엔드·백엔드 1(패턴 변화)이 같은 서버 안에서 직접 호출(HTTP 아님)
+ *   <li>새 경보 저장 시 경보가 난 병동으로 {@code safety.event.created} 송신
+ * </ul>
  */
 public interface AlertService {
 
-  /** 경보를 만든다. 같은 eventId 가 이미 있으면 새로 만들지 않고 기존 경보를 돌려준다. 생성 직후 상태는 OPEN. */
+  /**
+   * 경보 생성
+   *
+   * <ul>
+   *   <li>같은 eventId 가 이미 있으면 새로 안 만들고 기존 경보 반환
+   *   <li>생성 직후 상태 OPEN
+   *   <li>부르는 쪽 트랜잭션과 따로 커밋
+   *   <li>모르는 병동 코드면 병동 없이 저장
+   * </ul>
+   */
   CreatedAlert createAlert(AlertCreateCommand command);
 
   /**
-   * 열린 경보의 payload 를 통째로 바꾼다. 낙상 반복 경보 묶기(ERD FL-12)용이다. 묶는 계산(최고 점수, 횟수 증가 등)은 부르는 쪽이 끝내고 결과를 넘긴다.
+   * 열린 경보의 payload 통째로 교체
+   *
+   * <ul>
+   *   <li>낙상 반복 경보 묶기(ERD FL-12)용
+   *   <li>묶는 계산(최고 점수, 횟수 증가 등)은 부르는 쪽이 끝내고 결과만 넘김
+   * </ul>
+   *
+   * @throws com.ssafy.nightingale.global.exception.BusinessException 없는 경보면 {@code
+   *     ALERT_NOT_FOUND}, 열린 경보가 아니면 {@code ALERT_NOT_OPEN}
    */
   void updatePayload(UUID alertId, Map<String, Object> payload);
 }
