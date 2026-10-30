@@ -1,0 +1,7 @@
+# 의존성은 이미지 안에서 lockfile 로 새로 설치한다. 개인 설정(.env.local 등)은 빌드에 넣지 않는다
+node_modules
+dist
+.env
+.env.*
+!.env.example
+*.local

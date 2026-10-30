@@ -34,16 +34,17 @@ docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
 | `.env.example` | 서버 `.env` 에 들어갈 이름. 값은 `server/init-env.sh` 가 채운다 |
 | `server/init-env.sh` | 서버 `.env` 를 처음 한 번 만든다. 비밀번호·서비스 키는 무작위 |
 | `server/deploy-backend.sh` | 백엔드 배포: 빌드 → 기동 → 헬스체크. 실패하면 백엔드 로그 출력. 3단계 CI 도 쓴다 |
+| `server/deploy-frontend.sh` | 대시보드 배포: `frontend/Dockerfile` 로 빌드해 `dist/` 만 꺼내 `/srv/nightingale/frontend` 를 바꾼다. 서버에 Node 불필요. 3단계 CI 도 쓴다 |
 
 서버 폴더는 `/srv/nightingale/` 하나로 모은다.
 
 | 경로 | 내용 |
 |---|---|
-| `/srv/nightingale/frontend/` | 대시보드 빌드 결과(`dist/`) |
+| `/srv/nightingale/frontend/` | 대시보드 빌드 결과(`dist/`). 바로 전 버전은 `frontend.prev/` |
 | `/srv/nightingale/backups/` | DB 백업 (서버 밖에도 따로 보관한다) |
 | `/srv/nightingale/.env` | 운영 비밀값. 권한 600, 커밋하지 않는다. 사본은 오명헌이 따로 보관 |
 | `/srv/nightingale/logs/` | 백엔드 로그 파일. 재배포해도 남는다 (14일, 합계 1 GB 까지) |
-| `/srv/nightingale/src/` | 2단계 수동 배포용 소스 (`backend/`, `infra/`). 3단계부터는 CI 가 따로 받는다 |
+| `/srv/nightingale/src/` | 수동 배포용 소스 (`backend/`, `frontend/`, `infra/`). 3단계부터는 CI 가 따로 받는다 |
 
 ## 1단계: 서버 기본 세팅
 
@@ -88,7 +89,7 @@ docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
 1. PC 에서 소스를 묶어 서버로 보낸다 (레포 루트에서). **커밋된 내용만** 묶인다.
 
    ```bash
-   git archive -o nightingale-src.tar HEAD backend infra
+   git archive -o nightingale-src.tar HEAD backend frontend infra
    scp -i <키 경로>/server-key.pem nightingale-src.tar ubuntu@server.example.com:~/
    rm nightingale-src.tar
    ```
@@ -154,6 +155,31 @@ ssh -i <키 경로>/server-key.pem -L 15432:127.0.0.1:5432 -L 19001:127.0.0.1:90
 # DB 도구: localhost:15432 / RustFS 콘솔: http://localhost:19001/rustfs/console/
 ```
 
+## 2-2단계: 대시보드 배포
+
+1. 소스를 서버에 올린다 (2단계 1, 2 와 같다).
+2. 배포한다. 처음에는 의존성 설치로 몇 분 걸린다.
+
+   ```bash
+   bash /srv/nightingale/src/infra/server/deploy-frontend.sh
+   ```
+
+3. 확인한다.
+
+| 확인 | 방법 | 기대 결과 |
+|---|---|---|
+| 대시보드 | 브라우저에서 `https://server.example.com` | 로그인 화면. 목 모드 계정 `nurse-a` / `1234` 로 병동 화면까지 들어간다 |
+| 새로고침 | `/login`, `/wards/1` 에서 새로고침 | 404 없이 같은 화면 |
+| 캐시 | `curl -sI https://server.example.com/` 와 `/assets/` 아래 파일 | `index.html` 은 `no-cache`, assets 는 `immutable` |
+
+**목 모드**: 지금은 `VITE_USE_MOCK=true` 로 빌드한다. 화면 데이터는 서버가 아니라 브라우저 안의 가짜 데이터다. 로그인 API 가 백엔드에 들어오면 `deploy-frontend.sh` 의 `USE_MOCK` 기본값을 `false` 로 바꿔 MR 로 올린다 (바꾸는 시점은 프론트 담당과 정한다).
+
+**되돌리기**: 바로 전 버전으로 돌린다.
+
+```bash
+cd /srv/nightingale && mv frontend frontend.bad && mv frontend.prev frontend && rm -rf frontend.bad
+```
+
 ## 서버가 초기화됐을 때
 
 SSAFY 서버는 SSH 차단·공개키 삭제·퍼미션 변경·해킹 시 복구할 수 없고 초기화만 된다. 이때는 위 1단계를 처음부터 다시 실행한다.
@@ -178,7 +204,6 @@ SSAFY 서버는 SSH 차단·공개키 삭제·퍼미션 변경·해킹 시 복�
 
 | 단계 | 내용 |
 |---|---|
-| 2-2 | 대시보드 배포: `frontend/` 빌드 결과를 `/srv/nightingale/frontend` 에 올린다 (로그인 API 전까지 목 모드) |
 | 3 | GitLab Runner(shell executor), `.gitlab-ci.yml`(백엔드·대시보드), 실패 알림 |
 | 3-2 | Dozzle (컨테이너 로그 웹 화면, 로그인) |
 | 5 | AI 추론 서버 |
