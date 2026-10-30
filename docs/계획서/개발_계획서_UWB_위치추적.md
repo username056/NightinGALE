@@ -26,8 +26,8 @@ UWB 측거에서 얻은 거리와 품질 정보를 병동 도면 좌표로 변�
 
 | 노드 | 보드 | 칩 | 고정/이동 | 전원 | 서버 연결 |
 |---|---|---|---|---|---|
-| 앵커 A | Portenta C33 + UWB Shield #1 | NXP SR150 (AoA 가능) | 고정 | 5V 어댑터 | C33 내장 Wi-Fi (HTTP POST) |
-| 앵커 B | Portenta C33 + UWB Shield #2 | SR150 | 고정 | 5V 어댑터 | C33 내장 Wi-Fi |
+| 앵커 A | Portenta C33 + UWB Shield #1 | NXP SR150 (AoA 가능) | 고정 | 5V 어댑터 | C33 BLE → 브리지 노트북 → 서버 (C15. 예비: USB 시리얼) |
+| 앵커 B | Portenta C33 + UWB Shield #2 | SR150 | 고정 | 5V 어댑터 | 앵커 A와 같음 |
 | 앵커 C | Arduino Stella #1 | SR040 (거리만) | 고정 | USB 급전(CR2032 제거) | USB 시리얼 → 브리지 노트북 → 서버 |
 | 태그 | Arduino Stella #2 | SR040 | 환자 착용 | CR2032 | 없음(앵커가 대신 올림) |
 | 간호사 폰 | UWB 지원 Android 폰(대여 확인 필요) | 폰 내장 UWB | 이동 | – | 앱이 Wi-Fi/LTE로 직접 |
@@ -82,7 +82,7 @@ UWB 측거에서 얻은 거리와 품질 정보를 병동 도면 좌표로 변�
 | 동시 세션 간 간섭 회피 | preamble code 9·10·11·12로 세션 구분(MultiSession 예제가 이 방식) | **가능**, 단 4세션이 상한 |
 | 측정값 읽기 | `UWBRangingData` → `twr_mesr.distance/status/nlos/rssi/aoa` 공개 구조체 | **가능** |
 | 3점 삼변측량 | 수학적으로 확정. 인기척 개발 계획서 9.6.4 가우스–뉴턴 코드 재사용 | **가능** |
-| 앵커 A·B → 서버 | C33 내장 Wi-Fi(Arduino 공식 지원) HTTP POST. 단 UWB와 동시 사용 불가 보고 있음 | **확인 필요(C15)**. 안 되면 앵커 C와 같은 시리얼 브리지 |
+| 앵커 A·B → 서버 | C33 내장 Wi-Fi는 UWB Shield와 SPI를 공유해 측거 중 사용 불가(C15 실측). BLE는 같은 모듈을 UART로 써서 측거 5Hz·성공률 100%를 유지한 채 Notify 600건 무손실 전송 | **가능**: BLE → 브리지 노트북 → 서버. 예비는 앵커 C와 같은 USB 시리얼 브리지 |
 | 앵커 C(Stella) → 서버 | Wi-Fi 없음 → USB 시리얼 → 브리지(인기척 9.3·9.5 재사용) | **가능** |
 | 폰 ↔ 앵커 1:1 측정 | Truesense Android 데모 + 보드 `NearbyDemo`가 공개 소스로 존재. Jetpack `androidx.core.uwb` | **가능** (대여 폰 실물 확인) |
 | 폰이 앵커 3개와 동시 측정 | Android 문서: controlee는 controller 1개에만 붙음 → 세션 3개 동시 유지 필요 | **확인 필요(C10)**. 대안 3개(8.2) |
@@ -172,7 +172,7 @@ BLE 서비스 `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`, 쓰기 `6E400002…`, 알�
 
 | 앵커 | 경로 |
 |---|---|
-| A·B | C33 Wi-Fi → `POST /api/ingest/anchor`(예시) |
+| A·B | C33 BLE Notify → 브리지 노트북 → `POST /api/ingest/anchor`(예시) |
 | C | 시리얼 `IK1:<base64>` → 브리지 → 같은 API |
 
 실패(`status != 0`)도 보내 서버가 유실률을 센다.
@@ -338,7 +338,7 @@ UWB는 3차원 직선거리를 측정한다. 초기 평면 시험은 대상 높�
 | U3 | embedded | `twr_mesr` 전 필드 출력, nlos·rssi·aoa 범위 | `docs/measurements/twr_fields.md` | 4.4의 확인 필요 해소 | U2 |
 | U4 | embedded | 앵커 C: Stella `OneToMany`(응답자=태그) + 시리얼 → 브리지 | 로그 | Stella 개시자 동작, 브리지 수신 | U2 |
 | U5 | embedded | 앵커 A·B·C 동시 개시, 태그 `MulticastResponder` ×3 | 로그, 충돌 기록 | 거리 3개가 200 ms 창 안에 모임. 안 되면 4.2 대안 | U4 |
-| U6 | embedded | 앵커 펌웨어: 콜백 → JSON → C33 Wi-Fi POST / 앵커 C 시리얼, 하트비트 30 s | `embedded/anchor_c33/`, `embedded/anchor_stella/` | 서버(목)에서 초당 5회 수신 | U5 |
+| U6 | embedded | 앵커 펌웨어: 콜백 → 앵커 A·B BLE Notify / 앵커 C 시리얼 → 브리지 → 서버, 하트비트 30 s | `embedded/anchor_c33/`, `embedded/anchor_stella/` | 서버(목)에서 초당 5회 수신 | U5 |
 | U7 | embedded | 태그 펌웨어: 응답자 세션 ×3 + BLE 광고(익명 ID·배터리) | `embedded/tag/` | 세션·광고 동시 동작, 전지 수명 측정 | U5 |
 | U8 | backend | 위치 계산(5절), 3앵커 시각 정렬, `simwalk` 시뮬레이션 | `backend/positioning/` | 시뮬레이션 RMSE ≤ 30 cm | U3 |
 | U9 | android | Truesense 데모 앱으로 대여 폰 ↔ 앵커 A 확인 → 우리 앱 P1~P3(앵커 1개) | `android/` | 거리 수신 | U2 |
@@ -366,7 +366,7 @@ UWB는 3차원 직선거리를 측정한다. 초기 평면 시험은 대상 높�
 | C12 | 폰 `UwbComplexChannel(9,12)` 지정 허용 | U9 | 앵커 preamble 재배치 |
 | C13 | Jetpack 최신 버전 API 변동 | 빌드 | 데모 버전 고정 |
 | C14 | Shield·Stella 혼용 앵커의 정확도·성공률·갱신 속도 차이 | 10.1 비교 실험 후 U5·U12 통합 검증 | 보정·배치·주기 조정 후 재측정, 앵커 구성 재검토 |
-| C15 | C33에서 UWB 측거 중 Wi-Fi 송신 유지. Truesense가 SPI 버스 공유로 동시 사용 불가라고 답변([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12)) | U2 직후, Shield 200 ms 측거와 Wi-Fi 송신을 동시에 돌려 송신 성공률·측거 유지 확인 | 앵커 A·B도 USB 시리얼 → 브리지(앵커 C 경로). 이후 C33 UART → XIAO ESP32S3 Wi-Fi 검토 |
+| C15 | C33에서 UWB 측거 중 Wi-Fi 송신 유지. Truesense가 SPI 버스 공유로 동시 사용 불가라고 답변([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12)). **2026-10-30 확인**: 측거 중 Wi-Fi를 켜면 측거가 멈춤(Wi-Fi 먼저 켜는 순서는 미검증). BLE Notify는 두 순서 모두 측거·송신 유지(`embedded/README.md`, S15P31C101-429·477) | U2 직후, Shield 200 ms 측거와 Wi-Fi 송신을 동시에 돌려 송신 성공률·측거 유지 확인 | 앵커 A·B도 USB 시리얼 → 브리지(앵커 C 경로). 이후 C33 UART → XIAO ESP32S3 Wi-Fi 검토 |
 
 ---
 
@@ -382,7 +382,7 @@ Portenta C33 + UWB Shield와 Arduino Stella는 거리 기반 앵커로 혼용하
 | 측정 성공률 | 성공·실패 콜백 수, 순번 누락, 무응답 구간을 구분하여 기록 |
 | 실제 갱신 속도 | 콜백 간격의 중앙값·95백분위와 최대 중단 시간 기록. 200ms 설정값과 실제 결과 비교 |
 | 몸 가림·방향 영향 | 가림 없는 조건과 사람 몸으로 태그를 가린 조건을 나누고, 태그 방향을 바꿔 동일 항목 비교 |
-| 서버 전달 | UWB 측정 주기와 서버 수신 간격·누락을 분리 기록. C33 Wi-Fi와 Stella USB 브리지 경로의 영향 구분 |
+| 서버 전달 | UWB 측정 주기와 서버 수신 간격·누락을 분리 기록. C33 BLE 브리지와 Stella USB 브리지 경로의 영향 구분 |
 | 세 앵커 동시 동작 | 단독 측거 결과와 A·B·C 동시 측거 결과 비교. 거리 3개가 200ms 창 안에 모이는 비율 기록(U5·C6 연계) |
 | 최종 위치 정확도 | 실제 좌표를 아는 지점에서 혼용 구성의 위치 MAE·구역 판정률 측정(U12 연계). 태그 높이 차이가 있으면 앵커 높이와 함께 기록·반영 |
 

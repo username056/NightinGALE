@@ -180,11 +180,37 @@ Stella 스케치는 공식 `StellaUWB/UWB_Tracker`에서 세션 생성만 예제
 - **`WiFi.status()` 값**: 2 = SCAN_COMPLETED(검색만 하고 연결 못 함), 4 = CONNECT_FAILED, 6 = DISCONNECTED (코어 `lwIpWrapper/src/CNetIf.h`).
 - **측거 상태 `0x21`**(거리 `0xFFFF`)은 상대 응답 없음(RX timeout)이다. 콜백은 5Hz로 오는데 `ok=0`이 계속되면 Stella가 멈춘 것이다. Stella를 리셋하거나 다시 업로드하면 돌아온다.
 
+### C33 UWB 측거 중 BLE 송신 시험 (계획서 C15 후속)
+
+C33의 Wi-Fi와 BLE는 같은 ESP32-C3 모듈이 처리하지만 MCU와 붙는 방식이 다르다. Wi-Fi는 SPI라 UWB Shield와 버스를 공유하고, BLE는 UART(`Serial5`, 921600bps HCI, ArduinoBLE `src/utility/HCIUartTransport.cpp`)를 쓴다. 공식 `PortentaUWBShield/NearbyDemo`도 BLE 연결을 유지한 채 UWB 측거를 한다.
+
+2026-10-30, 위 Wi-Fi 시험과 같은 구성으로 확인했다(S15P31C101-477). 시험 스케치는 [`uwb_ble_coexist`](uwb_ble_coexist/uwb_ble_coexist.ino)이다. BLE 이름은 `C33-UWB-TEST`이고, 폰 측거용 NUS(`6E400001…`)와 섞이지 않게 별도 서비스 `7c1a0001-…`을 쓴다. 연결되면 200ms마다 15바이트 Notify(순번, 보드 시각, 누적 콜백·성공 수, 마지막 거리)를 보낸다. 노트북에서는 [`ble_receiver.py`](uwb_ble_coexist/ble_receiver.py)(`pip install bleak`)로 받는다.
+
+| 순서 | BLE 연결 구간 | UWB 측거 | BLE 수신 |
+|---|---|---|---|
+| B: UWB 세션 시작 → 10초 뒤 BLE 시작 | 약 115초 | 콜백 575회(초당 5.0), 성공 575회(100%) | 600/600, 누락 0, 1초 이상 끊김 없음 |
+| C: BLE 시작 → UWB 세션 시작 | 약 115초 | 콜백 575회(초당 5.0), 성공 575회(100%) | 600/600, 누락 0, 1초 이상 끊김 없음 |
+
+두 순서 모두 C33 `[STAT]`은 매초 `ble=1 cb=5 ok=5 notify_ok=5 notify_fail=0`이었다. 두 보드는 약 1m 떨어뜨렸고 거리값은 대부분 80~100이었다(줄자로 재지 않음).
+
+결론: **C33은 UWB 측거를 유지하면서 BLE로 데이터를 보낼 수 있다.** 앵커 A·B는 BLE → 브리지 노트북 → 서버로 보내고, USB 시리얼 브리지를 예비 경로로 둔다(계획서 3.3·4.6·10절 C15 갱신).
+
+아직 확인하지 않은 것:
+
+- 1:1 세션 하나만 시험했다. 태그·폰과 여러 세션을 동시에 돌릴 때(U5)와 앵커 3개가 한 노트북에 동시 연결될 때는 따로 확인한다.
+- 폰 측거용 BLE(NUS, `NearbySession`)와 이 데이터 서비스를 한 앵커에서 함께 열 때의 동작.
+- 노트북과 앵커 사이 거리·가림에 따른 BLE 끊김과 재연결. 수신기는 아직 재연결하지 않는다.
+
+시험 중 확인한 것:
+
+- 업로드 직후 첫 실행에서 `[UWB] start 0x0` 뒤로 C33 시리얼 출력이 멈추고 BLE 광고도 없었다(1회). 이때도 UWB 칩은 혼자 측거를 계속해 Stella에는 거리가 찍혔다. 리셋 버튼을 한 번 누르니 정상으로 돌았다. Stella에 거리가 나온다고 C33 MCU가 살아 있다는 뜻은 아니다.
+- 노트북 블루투스가 꺼져 있으면 `bleak`이 `Bluetooth radio is not powered on`으로 끝난다. 수신기 경로 인자는 cmd에서는 `%USERPROFILE%`, PowerShell에서는 `$env:USERPROFILE`을 쓴다.
+
 ### 주의
 
 - **두 UWB 라이브러리 모두 ArduinoBLE이 있어야 컴파일된다.** BLE를 쓰지 않는 예제도 `UWBSessionManager.hpp`가 `ArduinoBLE.h`를 include한다. PortentaUWBShield의 `library.properties`에는 이 의존성이 적혀 있지 않다.
 - **C33용과 Stella용 스케치를 따로 둔다.** 두 라이브러리가 같은 include guard(`ARDUWB_H`)를 쓴다(계획서 C8).
-- **C33에서 UWB 측거 중 Wi-Fi를 켜면 측거가 멈추고 Wi-Fi도 연결되지 않는다.** Truesense가 SPI 버스 공유 때문이라고 답변했고([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12)), 우리 보드에서도 재현됐다(위 「C33 UWB 측거 중 Wi-Fi 송신 시험」).
+- **C33에서 UWB 측거 중 Wi-Fi를 켜면 측거가 멈추고 Wi-Fi도 연결되지 않는다.** Truesense가 SPI 버스 공유 때문이라고 답변했고([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12)), 우리 보드에서도 재현됐다(위 「C33 UWB 측거 중 Wi-Fi 송신 시험」). BLE는 측거와 함께 쓸 수 있다(위 「C33 UWB 측거 중 BLE 송신 시험」).
 - **업로드 후 `UWBD IO GPIO Pin not supported 6` 로그와 세션 시작 실패가 보고되어 있다**([이슈 #5](https://github.com/Truesense-it/PortentaUWBShield/issues/5)). 우리 C33에서도 공식 1:1 예제로 재현됐고, `uwb_twr/` 스케치로 우회했다(위 「업로드와 1:1 측거 확인」).
 - **공식 1:1 예제의 역할은 계획서 U2와 반대다.** 매뉴얼은 Stella가 Controller(`UWBTracker`), Shield가 Controlee(`UWBRangingControlee`)다. 세션 ID `0x11223344`, 주소 Stella `0x2222` ↔ Shield `0x1111`.
 - **거리 단위**: 매뉴얼은 시리얼 모니터 거리를 mm로 설명한다. 계획서 4.4는 cm로 추정했으므로 C1에서 실측으로 정한다.
