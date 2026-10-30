@@ -41,7 +41,11 @@ public class WardSocketHandler extends TextWebSocketHandler implements RealtimeP
   @Override
   public void afterConnectionEstablished(WebSocketSession session) {
     String wardId = wardIdOf(session);
-    WardSubscriber subscriber = new WardSubscriber(wardId, session, MAX_PENDING_MESSAGES);
+    // 토큰 없이 연결된 경우(permit-all)는 null 이라 끊지 않는다
+    Instant expiresAt =
+        (Instant) session.getAttributes().get(WardHandshakeInterceptor.EXPIRES_AT_ATTRIBUTE);
+    WardSubscriber subscriber =
+        new WardSubscriber(wardId, session, MAX_PENDING_MESSAGES, expiresAt);
     subscribersByWard
         .computeIfAbsent(wardId, k -> new ConcurrentHashMap<>())
         .put(session.getId(), subscriber);
@@ -112,7 +116,10 @@ public class WardSocketHandler extends TextWebSocketHandler implements RealtimeP
   }
 
   static String wardIdOf(WebSocketSession session) {
-    URI uri = session.getUri();
+    return wardIdOf(session.getUri());
+  }
+
+  static String wardIdOf(URI uri) {
     if (uri == null || uri.getPath() == null) {
       return "unknown";
     }

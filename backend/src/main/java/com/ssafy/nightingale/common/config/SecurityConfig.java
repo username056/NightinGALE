@@ -6,7 +6,10 @@ import com.ssafy.nightingale.common.security.servicekey.ServiceAccessDeniedHandl
 import com.ssafy.nightingale.common.security.servicekey.ServiceKeyAuthenticationEntryPoint;
 import com.ssafy.nightingale.common.security.servicekey.ServiceKeyAuthenticationFilter;
 import com.ssafy.nightingale.common.security.servicekey.ServiceKeyAuthenticationToken;
+import com.ssafy.nightingale.global.exception.ErrorCode;
+import com.ssafy.nightingale.nurse.config.NurseAuthenticationConverter;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,14 +19,20 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -35,9 +44,11 @@ import tools.jackson.databind.ObjectMapper;
  * <ol>
  *   <li>서비스 키 체인({@code /api/internal/**}, 순서 1): AI 서버·재생 도구 같은 내부 서비스가 {@code X-Service-Key} 로
  *       부른다. 모듈이 내놓은 {@link InternalApiRule} 빈을 모아 경로마다 호출 가능한 서비스를 걸고, 규칙에 없는 경로는 막는다. {@code
- *       permit-all} 과 상관없이 항상 키를 검사한다.
- *   <li>사용자 체인(matcher 없음, 마지막): 앞 체인에 걸리지 않은 모든 요청을 받는다. {@code permit-all=true}(local)면 전부 허용하고,
- *       그 외에는 헬스체크와 API 문서만 열고 인증을 요구한다. JWT 필터는 로그인 기능(N1)을 만들 때 {@code nurse} 패키지와 함께 추가한다.
+ *       permit-all} 과 상관없이 항상 키를 검사한다. 로그인 토큰은 보지 않는다.
+ *   <li>사용자 체인(matcher 없음, 마지막): 앞 체인에 걸리지 않은 모든 요청을 받는다. 사람 인증은 {@code Authorization: Bearer}
+ *       토큰(로그인 API-01 이 발급, {@code nurse} 패키지)이다. {@code permit-all=true}(local)면 전부 허용하되 토큰이 오면
+ *       검증해서 주체를 채운다. 그 외에는 헬스체크·API 문서·로그인만 열고 인증을 요구한다. 실시간 연결({@code /ws/**})은 여기서 열고 {@code
+ *       realtime.WardHandshakeInterceptor} 가 토큰을 확인한다.
  * </ol>
  */
 @Configuration
@@ -45,6 +56,8 @@ import tools.jackson.databind.ObjectMapper;
 public class SecurityConfig {
 
   private static final String INTERNAL_API_PATTERN = InternalApiRule.PREFIX + "/**";
+
+  private static final String LOGIN_PATH = "/api/auth/login";
 
   /** 사용자 체인에서 인증 없이 열어 두는 경로. */
   private static final String[] PUBLIC_PATHS = {
@@ -96,8 +109,10 @@ public class SecurityConfig {
 
   @Bean
   @ConditionalOnProperty(name = "nightingale.security.permit-all", havingValue = "true")
-  SecurityFilterChain permitAllFilterChain(HttpSecurity http) throws Exception {
-    return stateless(http)
+  SecurityFilterChain permitAllFilterChain(
+      HttpSecurity http, NurseAuthenticationConverter converter, ObjectMapper objectMapper)
+      throws Exception {
+    return withBearerToken(stateless(http), converter, objectMapper)
         .cors(Customizer.withDefaults())
         .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
         .build();
@@ -108,12 +123,19 @@ public class SecurityConfig {
       name = "nightingale.security.permit-all",
       havingValue = "false",
       matchIfMissing = true)
-  SecurityFilterChain authenticatedFilterChain(HttpSecurity http) throws Exception {
-    return stateless(http)
+  SecurityFilterChain authenticatedFilterChain(
+      HttpSecurity http, NurseAuthenticationConverter converter, ObjectMapper objectMapper)
+      throws Exception {
+    return withBearerToken(stateless(http), converter, objectMapper)
         .cors(Customizer.withDefaults())
         .authorizeHttpRequests(
             auth ->
                 auth.requestMatchers(PUBLIC_PATHS)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, LOGIN_PATH)
+                    .permitAll()
+                    // 브라우저 WebSocket 은 Authorization 헤더를 못 붙인다. 토큰은 핸드셰이크 인터셉터가 서브프로토콜에서 확인한다
+                    .requestMatchers("/ws/**")
                     .permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
@@ -128,6 +150,49 @@ public class SecurityConfig {
         .httpBasic(basic -> basic.disable())
         .formLogin(form -> form.disable())
         .logout(logout -> logout.disable());
+  }
+
+  /** 사용자 체인 전용. 로그인 토큰을 검증해 {@code NurseRef} 주체를 채운다. 서비스 키 체인에는 붙이지 않는다. */
+  private static HttpSecurity withBearerToken(
+      HttpSecurity http, NurseAuthenticationConverter converter, ObjectMapper objectMapper)
+      throws Exception {
+    AuthenticationEntryPoint entryPoint = unauthorizedEntryPoint(objectMapper);
+    return http.oauth2ResourceServer(
+            oauth ->
+                oauth
+                    .bearerTokenResolver(ignoringLogin())
+                    .jwt(jwt -> jwt.jwtAuthenticationConverter(converter))
+                    .authenticationEntryPoint(entryPoint))
+        .exceptionHandling(ex -> ex.authenticationEntryPoint(entryPoint));
+  }
+
+  /**
+   * 로그인 요청에서는 Authorization 헤더를 읽지 않는다. 토큰 필터는 permitAll 보다 먼저 돌아서, 프런트가 만료된 토큰을 공통으로 붙여 보내면 다시
+   * 로그인하려는 요청까지 401 로 막힌다.
+   */
+  private static BearerTokenResolver ignoringLogin() {
+    RequestMatcher login =
+        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, LOGIN_PATH);
+    DefaultBearerTokenResolver resolver = new DefaultBearerTokenResolver();
+    return request -> login.matches(request) ? null : resolver.resolve(request);
+  }
+
+  /** 토큰이 없거나 틀리면 다른 오류와 같은 ProblemDetail + code 형식으로 401 을 준다. */
+  private static AuthenticationEntryPoint unauthorizedEntryPoint(ObjectMapper objectMapper) {
+    return (request, response, exception) -> {
+      ErrorCode error = ErrorCode.COMMON_UNAUTHORIZED;
+      Map<String, Object> body = new LinkedHashMap<>();
+      body.put("type", "about:blank");
+      body.put("title", "Unauthorized");
+      body.put("status", error.getStatus().value());
+      body.put("detail", error.getMessage());
+      body.put("instance", request.getRequestURI());
+      body.put("code", error.getCode());
+      response.setStatus(error.getStatus().value());
+      response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+      response.setCharacterEncoding("UTF-8");
+      response.getWriter().write(objectMapper.writeValueAsString(body));
+    };
   }
 
   /** 같은 경로를 두 모듈이 선언했거나, 키가 설정되지 않은 서비스를 허용하면 기동을 막는다. */
@@ -153,7 +218,7 @@ public class SecurityConfig {
         .toArray(String[]::new);
   }
 
-  /** Spring Boot 가 기본 사용자와 임시 비밀번호를 만들어 로그에 찍는 것을 막는다. 로그인 기능에서 실제 구현으로 교체한다. */
+  /** Spring Boot 가 기본 사용자와 임시 비밀번호를 만들어 로그에 찍는 것을 막는다. 계정은 EMR 이 확인한다. */
   @Bean
   UserDetailsService userDetailsService() {
     return new InMemoryUserDetailsManager();
