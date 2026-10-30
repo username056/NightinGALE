@@ -160,6 +160,8 @@ API 키, GMS 키, 서버 비밀번호는 commit하지 않습니다.
 - 제목: `[JIRA-KEY] 작업 요약`
 - 설명에 변경 이유와 확인 방법을 적습니다. 동작 확인 자료(시리얼 로그, 화면 녹화, 캡처)가 있으면 첨부합니다.
 - 대상: feature/fix/docs → dev, hotfix → master와 dev
+- MR을 올리면 CI가 바뀐 폴더를 검사합니다(backend `./gradlew build`, frontend lint·format·test·build). 실패하면 MR 화면의 파이프라인에서 job 로그를 보고 고친 뒤 병합합니다.
+- dev에 병합되면 공용 서버에 자동으로 배포됩니다(`infra/README.md` 3단계).
 - 병합 시 Squash와 Delete source branch를 선택합니다.
 
 ## 7. 저장소 구조 (dev)

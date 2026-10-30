@@ -80,3 +80,5 @@ pnpm add <패키지>       # 의존성 추가 (개발용은 pnpm add -D)
 ## 서버 배포
 
 공용 서버(`https://server.example.com`)는 `Dockerfile` 로 빌드한 `dist/` 를 Nginx 가 서빙한다. 절차는 [../infra/README.md](../infra/README.md) 2-2단계. 지금은 목 모드(`VITE_USE_MOCK=true`)로 빌드하고, 실제 모드로 바꾸는 시점은 프론트 담당과 정한다.
+
+MR 을 올리면 CI 가 `Dockerfile` 의 `check` 단계(`pnpm lint`, `format:check`, `test`, `build`)를 돌린다. `dev` 에 머지되면 서버에 자동으로 배포된다.
