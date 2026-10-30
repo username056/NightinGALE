@@ -36,6 +36,7 @@ docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
 | `server/deploy-backend.sh` | 백엔드 배포: 빌드 → 기동 → 헬스체크. 실패하면 백엔드 로그를 출력하고 배포 전 이미지로 되돌린다. 3단계 CI 도 쓴다 |
 | `server/deploy-frontend.sh` | 대시보드 배포: `frontend/Dockerfile` 로 빌드해 `dist/` 만 꺼내 `/srv/nightingale/frontend` 를 바꾼다. 서버에 Node 불필요. 3단계 CI 도 쓴다 |
 | `server/setup-runner.sh` | 3단계 CI Runner 설치: GitLab Runner(shell executor, job 1개씩, ubuntu 계정), JDK 21 |
+| `server/notify-failure.sh` | 3단계 배포 실패 알림: MM 알림 채널에 머지한 사람을 @멘션한다. 웹훅 주소는 서버 `/srv/nightingale/mm-webhook` 에서 읽는다 |
 | `../.gitlab-ci.yml` | CI 설정 (레포 루트). MR 검사, `dev` 머지 배포 |
 
 서버 폴더는 `/srv/nightingale/` 하나로 모은다.
@@ -170,7 +171,7 @@ ssh -i <키 경로>/server-key.pem -L 15432:127.0.0.1:5432 -L 19001:127.0.0.1:90
 
 | 확인 | 방법 | 기대 결과 |
 |---|---|---|
-| 대시보드 | 브라우저에서 `https://server.example.com` | 로그인 화면. 목 모드 계정 `nurse-a` / `1234` 로 병동 화면까지 들어간다 |
+| 대시보드 | 브라우저에서 `https://server.example.com` | 로그인 화면. 목 모드 계정 `nurse01` / `demo1234`(Mock EMR 시드와 같음)로 병동 화면까지 들어간다 |
 | 새로고침 | `/login`, `/wards/1` 에서 새로고침 | 404 없이 같은 화면 |
 | 캐시 | `curl -sI https://server.example.com/` 와 `/assets/` 아래 파일 | `index.html` 은 `no-cache`, assets 는 `immutable` |
 
@@ -210,7 +211,21 @@ cd /srv/nightingale && mv frontend frontend.bad && mv frontend.prev frontend && 
    sudo gitlab-runner verify
    ```
 
-5. MM 실패 알림: MM 채널에서 수신 웹훅을 만들고, GitLab Settings → Integrations → Mattermost notifications 에 웹훅 주소를 넣는다. 트리거는 Pipeline, "Notify only broken pipelines" 를 체크한다.
+5. 배포 실패 알림: MM 에 팀 비공개 알림 채널을 만들고 팀원을 모두 초대한다. 멘션은 채널 멤버에게만 울린다. 통합 → Incoming Webhooks 에서 그 채널로 웹훅을 만들고, 주소를 서버 파일에 넣는다. 주소는 채팅·레포·GitLab 변수에 올리지 않는다.
+
+   ```bash
+   install -m 600 /dev/null /srv/nightingale/mm-webhook
+   nano /srv/nightingale/mm-webhook    # 주소 한 줄
+   ```
+
+   시험 메시지를 보내 확인한다. 아이디 자리에 본인 GitLab 아이디를 넣는다. MM 아이디와 같아야 멘션이 울린다.
+
+   ```bash
+   GITLAB_USER_LOGIN=<아이디> CI_COMMIT_TITLE=알림시험 CI_COMMIT_MESSAGE=알림시험 CI_PIPELINE_URL=https://lab.ssafy.com \
+     bash /srv/nightingale/src/infra/server/notify-failure.sh
+   ```
+
+   GitLab 의 Mattermost notifications 연동은 켜지 않는다. 켜면 같은 실패가 두 번 올라온다.
 
 **실패했을 때**
 
@@ -219,6 +234,8 @@ cd /srv/nightingale && mv frontend frontend.bad && mv frontend.prev frontend && 
 | MR 검사 | MR 화면의 파이프라인 → 실패한 job 로그 | 영향 없음 |
 | 백엔드 배포 | `deploy-backend` job 로그. 컨테이너 상태와 백엔드 로그 끝부분이 찍힌다 | 배포 전 이미지로 자동으로 되돌린다 |
 | 대시보드 배포 | `deploy-frontend` job 로그 | 빌드가 실패하면 바꾸지 않는다. 바꾼 뒤 문제가 보이면 2-2단계 되돌리기 |
+
+- 배포가 실패하면 `notify-failure` job 이 MM 알림 채널에 머지한 사람을 @멘션하고 파이프라인 링크를 남긴다. 어느 job 이 실패했는지는 링크에서 본다. MR 검사 실패는 채널에 올리지 않는다. MR 화면과 GitLab 메일로 본인이 안다.
 
 - 백엔드에 필수 환경 변수가 새로 생기면 배포가 기동 실패로 되돌아간다 (2026-10-30 `JWT_SECRET` 이 그랬다). `compose.yaml` 의 backend `environment` 와 `.env.example` 에 추가해 머지하고, 서버에서 `bash <소스>/infra/server/init-env.sh` 를 다시 돌려 빠진 값을 채운다. 값을 바꾼 뒤에는 PC 의 `.env` 사본도 다시 받아 둔다.
 - 수동 배포(2단계·2-2단계 방법)도 그대로 쓸 수 있다. CI 가 막혔을 때 쓴다.
