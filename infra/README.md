@@ -33,8 +33,10 @@ docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
 | `compose.yaml` | 2단계 운영 compose: backend·postgres·rustfs·mock-emr. 백엔드는 `127.0.0.1:8080` 에만 연다 |
 | `.env.example` | 서버 `.env` 에 들어갈 이름. 값은 `server/init-env.sh` 가 채운다 |
 | `server/init-env.sh` | 서버 `.env` 를 처음 한 번 만든다. 비밀번호·서비스 키는 무작위 |
-| `server/deploy-backend.sh` | 백엔드 배포: 빌드 → 기동 → 헬스체크. 실패하면 백엔드 로그 출력. 3단계 CI 도 쓴다 |
+| `server/deploy-backend.sh` | 백엔드 배포: 빌드 → 기동 → 헬스체크. 실패하면 백엔드 로그를 출력하고 배포 전 이미지로 되돌린다. 3단계 CI 도 쓴다 |
 | `server/deploy-frontend.sh` | 대시보드 배포: `frontend/Dockerfile` 로 빌드해 `dist/` 만 꺼내 `/srv/nightingale/frontend` 를 바꾼다. 서버에 Node 불필요. 3단계 CI 도 쓴다 |
+| `server/setup-runner.sh` | 3단계 CI Runner 설치: GitLab Runner(shell executor, job 1개씩, ubuntu 계정), JDK 21 |
+| `../.gitlab-ci.yml` | CI 설정 (레포 루트). MR 검사, `dev` 머지 배포 |
 
 서버 폴더는 `/srv/nightingale/` 하나로 모은다.
 
@@ -44,7 +46,7 @@ docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
 | `/srv/nightingale/backups/` | DB 백업 (서버 밖에도 따로 보관한다) |
 | `/srv/nightingale/.env` | 운영 비밀값. 권한 600, 커밋하지 않는다. 사본은 오명헌이 따로 보관 |
 | `/srv/nightingale/logs/` | 백엔드 로그 파일. 재배포해도 남는다 (14일, 합계 1 GB 까지) |
-| `/srv/nightingale/src/` | 수동 배포용 소스 (`backend/`, `frontend/`, `infra/`). 3단계부터는 CI 가 따로 받는다 |
+| `/srv/nightingale/src/` | 수동 배포용 소스 (`backend/`, `frontend/`, `infra/`). CI 는 Runner 작업 폴더(`~/gitlab-runner/builds/`)에 따로 받는다 |
 
 ## 1단계: 서버 기본 세팅
 
@@ -86,10 +88,10 @@ docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
 
 방화벽은 건드리지 않는다. PC 는 Git Bash 를 쓴다.
 
-1. PC 에서 소스를 묶어 서버로 보낸다 (레포 루트에서). **커밋된 내용만** 묶인다.
+1. PC 에서 소스를 묶어 서버로 보낸다 (레포 루트에서). **커밋된 내용만** 묶인다. Windows 의 `core.autocrlf=true` 가 줄 끝을 CRLF 로 바꾸지 않게 끄고 묶는다 (CRLF 면 서버의 포맷 검사가 실패한다).
 
    ```bash
-   git archive -o nightingale-src.tar HEAD backend frontend infra
+   git -c core.autocrlf=false archive -o nightingale-src.tar HEAD backend frontend infra
    scp -i <키 경로>/server-key.pem nightingale-src.tar ubuntu@server.example.com:~/
    rm nightingale-src.tar
    ```
@@ -180,6 +182,47 @@ ssh -i <키 경로>/server-key.pem -L 15432:127.0.0.1:5432 -L 19001:127.0.0.1:90
 cd /srv/nightingale && mv frontend frontend.bad && mv frontend.prev frontend && rm -rf frontend.bad
 ```
 
+## 3단계: CI/CD
+
+| 언제 | 하는 일 | 기준 |
+|---|---|---|
+| MR 을 올리거나 커밋을 더 올릴 때 | backend `./gradlew build`(포맷·테스트), frontend lint·format·test·build(Docker 안에서) | 바뀐 폴더만. `.gitlab-ci.yml` 이 바뀌면 둘 다 |
+| `dev` 에 머지될 때 | `deploy-backend.sh`, `deploy-frontend.sh` 로 서버에 배포 | `backend/`·`infra/compose.yaml` 이 바뀌면 백엔드, `frontend/` 가 바뀌면 대시보드 |
+
+- Runner 는 이 서버의 shell executor 하나이고 한 번에 job 1개만 돈다. MR 이 몰리면 차례를 기다린다.
+- Runner 는 ubuntu 계정으로 돈다. 수동 배포와 같은 권한(docker, `/srv/nightingale`)이 필요해서다.
+- 배포 job 은 `dev` 에서만 돈다. 비밀값은 GitLab 변수에 두지 않고 서버 `.env` 를 그대로 쓴다.
+
+**설치 (처음 한 번)**
+
+1. 소스를 서버에 올린다 (2단계 1, 2 와 같다).
+2. JDK 21 과 Runner 를 설치한다.
+
+   ```bash
+   sudo bash /srv/nightingale/src/infra/server/setup-runner.sh
+   ```
+
+3. GitLab 프로젝트 → Settings → CI/CD → Runners → New project runner. Tags 는 `nightingale`, Run untagged jobs·Protected 는 체크하지 않는다. 만들면 `glrt-` 로 시작하는 토큰이 나온다.
+4. 서버에서 등록한다. 토큰은 채팅·레포에 올리지 않는다.
+
+   ```bash
+   sudo gitlab-runner register    # URL https://lab.ssafy.com, 토큰, 이름 example-server, executor shell
+   sudo gitlab-runner verify
+   ```
+
+5. MM 실패 알림: MM 채널에서 수신 웹훅을 만들고, GitLab Settings → Integrations → Mattermost notifications 에 웹훅 주소를 넣는다. 트리거는 Pipeline, "Notify only broken pipelines" 를 체크한다.
+
+**실패했을 때**
+
+| 무엇이 | 보는 곳 | 서버 |
+|---|---|---|
+| MR 검사 | MR 화면의 파이프라인 → 실패한 job 로그 | 영향 없음 |
+| 백엔드 배포 | `deploy-backend` job 로그. 컨테이너 상태와 백엔드 로그 끝부분이 찍힌다 | 배포 전 이미지로 자동으로 되돌린다 |
+| 대시보드 배포 | `deploy-frontend` job 로그 | 빌드가 실패하면 바꾸지 않는다. 바꾼 뒤 문제가 보이면 2-2단계 되돌리기 |
+
+- 수동 배포(2단계·2-2단계 방법)도 그대로 쓸 수 있다. CI 가 막혔을 때 쓴다.
+- Runner 상태는 `sudo gitlab-runner status`, 로그는 `journalctl -u gitlab-runner -f`.
+
 ## 서버가 초기화됐을 때
 
 SSAFY 서버는 SSH 차단·공개키 삭제·퍼미션 변경·해킹 시 복구할 수 없고 초기화만 된다. 이때는 위 1단계를 처음부터 다시 실행한다.
@@ -190,6 +233,8 @@ SSAFY 서버는 SSH 차단·공개키 삭제·퍼미션 변경·해킹 시 복�
   ```bash
   sed -i 's/\r$//' /srv/nightingale/.env && chmod 600 /srv/nightingale/.env
   ```
+
+- 3단계는 `setup-runner.sh` 를 다시 돌리고 Runner 를 새로 등록한다. GitLab Runners 화면에 남은 옛 Runner 는 지운다.
 
 ## 주의
 
@@ -204,6 +249,5 @@ SSAFY 서버는 SSH 차단·공개키 삭제·퍼미션 변경·해킹 시 복�
 
 | 단계 | 내용 |
 |---|---|
-| 3 | GitLab Runner(shell executor), `.gitlab-ci.yml`(백엔드·대시보드), 실패 알림 |
 | 3-2 | Dozzle (컨테이너 로그 웹 화면, 로그인) |
 | 5 | AI 추론 서버 |

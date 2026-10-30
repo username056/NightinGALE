@@ -47,7 +47,7 @@ Mock EMR 은 이미지를 직접 빌드하므로 처음 `bootRun` 은 몇 분 �
 ```bash
 ./gradlew spotlessApply          # 포맷 맞추기. 커밋 전에 실행
 ./gradlew test                   # 테스트 (Docker 필요)
-./gradlew build                  # spotlessCheck + 컴파일 + 테스트 + jar
+./gradlew build                  # spotlessCheck + 컴파일 + 테스트 + jar. MR 에서 CI 가 같은 명령을 돌린다
 ./gradlew bootRun --args='--spring.profiles.active=local'
 
 docker compose up -d                       # 의존 서비스만 올리기 (postgres, rustfs, mock-emr)
@@ -178,5 +178,4 @@ new WebSocket(`wss://…/ws/wards/${wardId}`, ['bearer', accessToken])
 | `EmrAdapter` 인터페이스와 Mock EMR 구현 | `emr`/`charting` 착수 시 |
 | 도메인 테이블(V2~) 과 엔티티 | 각 기능 브랜치 |
 | STT 연동 | 차팅 계획서대로 서비스 선정 후 |
-| GitLab CI (`.gitlab-ci.yml`) | 서버 3단계(Runner 등록 가능 확인됨). 그 전엔 `./gradlew build` 를 로컬에서 |
 | Redis | 서버 인스턴스를 늘리거나 큐가 필요해질 때 |

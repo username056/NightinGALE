@@ -1,0 +1,57 @@
+# GitLab CI (서버 3단계). Runner 는 공용 서버의 shell executor 하나이고, 한 번에 job 1개만 돈다.
+#   MR       : 바뀐 폴더만 검사한다. backend ./gradlew build(포맷·테스트), frontend lint·format·test·build(Docker 안에서)
+#   dev 머지 : 바뀐 쪽만 서버에 배포한다 (infra/server/deploy-*.sh). 테스트는 MR 에서 이미 돌았으므로 다시 돌리지 않는다
+# Runner 설치·등록과 실패했을 때 보는 곳은 infra/README.md 3단계.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "dev" && $CI_PIPELINE_SOURCE == "push"
+
+default:
+  tags: [nightingale]
+
+stages:
+  - check
+  - deploy
+
+# --- MR 검사 ---
+
+backend-check:
+  stage: check
+  interruptible: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [backend/**/*, .gitlab-ci.yml]
+  script:
+    - cd backend
+    - ./gradlew --no-daemon build
+
+frontend-check:
+  stage: check
+  interruptible: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [frontend/**/*, .gitlab-ci.yml]
+  script:
+    - docker build --progress=plain --target check frontend
+
+# --- dev 머지 배포 ---
+
+deploy-backend:
+  stage: deploy
+  resource_group: server
+  rules:
+    - if: $CI_COMMIT_BRANCH == "dev"
+      changes: [backend/**/*, infra/compose.yaml, infra/server/deploy-backend.sh, .gitlab-ci.yml]
+  script:
+    - bash infra/server/deploy-backend.sh
+
+deploy-frontend:
+  stage: deploy
+  resource_group: server
+  rules:
+    - if: $CI_COMMIT_BRANCH == "dev"
+      changes: [frontend/**/*, infra/server/deploy-frontend.sh, .gitlab-ci.yml]
+  script:
+    - bash infra/server/deploy-frontend.sh
