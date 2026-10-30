@@ -29,6 +29,7 @@ services:
       S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:?.env 에 RUSTFS_SECRET_KEY 가 없다}
       OPENAI_API_KEY: ${OPENAI_API_KEY:?.env 에 OPENAI_API_KEY(GMS 키)가 없다}
       FALL_AI_SERVICE_KEY: ${FALL_AI_SERVICE_KEY:?.env 에 FALL_AI_SERVICE_KEY 가 없다}
+      JWT_SECRET: ${JWT_SECRET:?.env 에 JWT_SECRET 이 없다. bash server/init-env.sh 로 채운다}
       EMR_BASE_URL: http://mock-emr:8091
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://server.example.com}
       NIGHTINGALE_SECURITY_PERMITALL: ${NIGHTINGALE_SECURITY_PERMITALL:-false}

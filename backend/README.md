@@ -65,6 +65,8 @@ docker compose down -v                     # 데이터까지 삭제
 
 환경 변수 이름과 기본값은 [.env.example](.env.example) 에 있다. 로컬은 기본값이 compose 와 맞춰져 있어 `.env` 없이 동작한다. GMS 키처럼 개인 값만 환경 변수로 넣는다. `.env` 는 커밋하지 않는다(CONTRIBUTING.md 5절).
 
+`application-prod.yaml` 에 기본값 없는 환경 변수(`${이름}`)를 새로 넣으면 같은 MR 에서 `../infra/compose.yaml` 의 backend `environment` 와 `../infra/.env.example` 에도 추가하고 서버 담당에게 알린다. 빠지면 dev 머지 뒤 자동 배포가 기동 실패로 멈추고 이전 버전으로 되돌아간다.
+
 ## 구조
 
 ```
