@@ -26,7 +26,7 @@ public class CaptureController {
 
   @Operation(
       summary = "CHT-01 구술 접수",
-      description = "권한: NURSE. 음성 파일이 아니라 앱에서 STT·화자 분리를 마친 텍스트를 받는다.")
+      description = "권한: NURSE. 백엔드가 발급한 audioAssetId와 STT·화자 분리를 마친 시간순 발화를 받는다.")
   @ApiResponse(responseCode = "202", description = "접수됨. 초안은 비동기로 만든다")
   @ApiResponse(responseCode = "400", description = "요청 값 오류")
   @PostMapping

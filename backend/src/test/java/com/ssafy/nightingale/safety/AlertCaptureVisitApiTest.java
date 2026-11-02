@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.safety;
 
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -64,9 +65,13 @@ class AlertCaptureVisitApiTest {
   void captureIsAccepted() throws Exception {
     String body =
         """
-        {"capturedAt": "2026-11-03T05:12:30Z", "templateType": "ROUNDING",
+        {"clientCaptureId": "7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e",
+         "capturedAt": "2026-11-03T05:12:30Z", "templateType": "ROUNDING",
          "candidateTagIds": [], "alertId": null,
-         "utterances": [{"speaker": "PATIENT", "text": "머리가 아파요.", "startSec": 3}]}
+         "audio": {"audioAssetId": "6a8af62a-2bd2-49f8-a880-10be2190ba1c"},
+         "utterances": [{"sequence": 1, "speakerLabel": "SPEAKER_1",
+                         "speaker": "PATIENT", "text": "머리가 아파요.",
+                         "startMs": 3000, "endMs": 7100, "confidence": 0.94}]}
         """;
 
     mockMvc
@@ -79,14 +84,112 @@ class AlertCaptureVisitApiTest {
   void captureWithoutUtterancesIsRejected() throws Exception {
     String body =
         """
-        {"capturedAt": "2026-11-03T05:12:30Z", "templateType": "ROUNDING",
-         "candidateTagIds": [], "utterances": []}
+        {"clientCaptureId": "7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e",
+         "capturedAt": "2026-11-03T05:12:30Z", "templateType": "ROUNDING",
+         "candidateTagIds": [],
+         "audio": {"audioAssetId": "6a8af62a-2bd2-49f8-a880-10be2190ba1c"},
+         "utterances": []}
         """;
 
     mockMvc
         .perform(json(post("/api/captures"), body))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("COMMON_INVALID_REQUEST"));
+  }
+
+  @Test
+  void captureWithAnInvalidUtteranceRangeIsRejected() throws Exception {
+    String body =
+        """
+        {"clientCaptureId": "7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e",
+         "capturedAt": "2026-11-03T05:12:30Z", "templateType": "ROUNDING",
+         "candidateTagIds": [],
+         "audio": {"audioAssetId": "6a8af62a-2bd2-49f8-a880-10be2190ba1c"},
+         "utterances": [{"sequence": 1, "speakerLabel": "SPEAKER_1",
+                         "speaker": "UNKNOWN", "text": "머리가 아파요.",
+                         "startMs": 8000, "endMs": 7000}]}
+        """;
+
+    mockMvc
+        .perform(json(post("/api/captures"), body))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_INVALID_REQUEST"));
+  }
+
+  @Test
+  void captureWithoutAnAudioAssetIdIsRejected() throws Exception {
+    String body =
+        """
+        {"clientCaptureId": "7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e",
+         "capturedAt": "2026-11-03T05:12:30Z", "templateType": "ROUNDING",
+         "candidateTagIds": [],
+         "audio": {},
+         "utterances": [{"sequence": 1, "speakerLabel": "SPEAKER_1",
+                         "speaker": "PATIENT", "text": "머리가 아파요.",
+                         "startMs": 8000, "endMs": 11000}]}
+        """;
+
+    mockMvc
+        .perform(json(post("/api/captures"), body))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_INVALID_REQUEST"));
+  }
+
+  @Test
+  void captureWithOutOfOrderSequencesIsRejected() throws Exception {
+    String body =
+        """
+        {"clientCaptureId": "7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e",
+         "capturedAt": "2026-11-03T05:12:30Z", "templateType": "ROUNDING",
+         "candidateTagIds": [],
+         "audio": {"audioAssetId": "6a8af62a-2bd2-49f8-a880-10be2190ba1c"},
+         "utterances": [{"sequence": 2, "speakerLabel": "SPEAKER_1",
+                         "speaker": "PATIENT", "text": "머리가 아파요.",
+                         "startMs": 3000, "endMs": 7000}]}
+        """;
+
+    mockMvc
+        .perform(json(post("/api/captures"), body))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_INVALID_REQUEST"));
+  }
+
+  @Test
+  void captureWithOutOfOrderStartTimesIsRejected() throws Exception {
+    String body =
+        """
+        {"clientCaptureId": "7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e",
+         "capturedAt": "2026-11-03T05:12:30Z", "templateType": "ROUNDING",
+         "candidateTagIds": [],
+         "audio": {"audioAssetId": "6a8af62a-2bd2-49f8-a880-10be2190ba1c"},
+         "utterances": [
+           {"sequence": 1, "speakerLabel": "SPEAKER_1", "speaker": "PATIENT",
+            "text": "먼저 한 말", "startMs": 5000, "endMs": 8000},
+           {"sequence": 2, "speakerLabel": "SPEAKER_2", "speaker": "NURSE",
+            "text": "앞 시각으로 돌아간 말", "startMs": 3000, "endMs": 6000}
+         ]}
+        """;
+
+    mockMvc
+        .perform(json(post("/api/captures"), body))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON_INVALID_REQUEST"));
+  }
+
+  @Test
+  void validationHelperMethodsAreHiddenFromOpenApi() throws Exception {
+    mockMvc
+        .perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.components.schemas.CaptureCreateRequest.properties.utteranceSequenceValid")
+                .doesNotExist())
+        .andExpect(
+            jsonPath(
+                    "$.components.schemas.CaptureCreateRequest.properties.utteranceStartOrderValid")
+                .doesNotExist())
+        .andExpect(
+            jsonPath("$.components.schemas.UtteranceDto.properties.timeRangeValid").doesNotExist());
   }
 
   @Test

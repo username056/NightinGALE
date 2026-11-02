@@ -1,9 +1,10 @@
 package com.ssafy.nightingale.charting;
 
-/** 초안 상태. DRAFT → CONFIRMED → SENT, EMR 전송이 실패하면 SEND_FAILED(재전송 가능). 확정 후에는 수정할 수 없다. */
+/** 초안 상태. MVP는 DRAFT → CONFIRMED → COPIED, 직접 EMR 연동 시 SENT/SEND_FAILED를 사용한다. */
 public enum DraftStatus {
   DRAFT,
   CONFIRMED,
+  COPIED,
   SENT,
   SEND_FAILED
 }
