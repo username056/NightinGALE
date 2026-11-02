@@ -144,7 +144,7 @@ DS-TWR은 **거리를 전송하지 않는다.** 3회 교환의 **송수신 시�
 | `peer_addr[8]` | uint8[8] | 상대 MAC (SHORT는 앞 2B) | |
 | `status` | uint8 | **0 = 성공** | |
 | `nlos` | uint8 | 비가시선 플래그 | 0/1 추정, 확인 필요 |
-| `distance` | uint16 | 거리. **0xFFFF = 실패** | cm 추정(FiRa), 확인 필요 |
+| `distance` | uint16 | 거리. **0xFFFF = 실패** | cm (U2 실측). 실제보다 길게 나옴: 1m +17, 2m +27, 3m +56~60 |
 | `rssi` | uint8 | 수신 세기 | 형식 확인 필요 |
 | `aoa_azimuth`, `aoa_elevation` | int16 | 상대 방향 (SR150 앵커만) | Q9.7 도, 확인 필요 |
 | `aoa_*_fom` | uint8 | 각도 신뢰도 | |
@@ -334,7 +334,7 @@ UWB는 3차원 직선거리를 측정한다. 초기 평면 시험은 대상 높�
 | 단계 | 영역 | 내용 | 산출물 | 완료 기준 | 선행 |
 |---|---|---|---|---|---|
 | U1 | embedded | 코어·라이브러리 설치, Shield·Stella 예제 컴파일 | `embedded/README.md` | 예제 업로드·시리얼 로그 | – |
-| U2 | embedded | 1:1 측거: Shield `RangingController` ↔ Stella `RangingControlee` | CSV | 1·3·5·10m 거리 출력, 단위 확정 | U1 |
+| U2 | embedded | 1:1 측거: Shield `RangingController` ↔ Stella `RangingControlee` | CSV | 1·2·3m 거리 출력, 단위 확정. 5·10m는 10.1 거리 정확도 측정으로 넘김 | U1 |
 | U3 | embedded | `twr_mesr` 전 필드 출력, nlos·rssi·aoa 범위 | `docs/measurements/twr_fields.md` | 4.4의 확인 필요 해소 | U2 |
 | U4 | embedded | 앵커 C: Stella `OneToMany`(응답자=태그) + 시리얼 → 브리지 | 로그 | Stella 개시자 동작, 브리지 수신 | U2 |
 | U5 | embedded | 앵커 A·B·C 동시 개시, 태그 `MulticastResponder` ×3 | 로그, 충돌 기록 | 거리 3개가 200 ms 창 안에 모임. 안 되면 4.2 대안 | U4 |
@@ -352,7 +352,7 @@ UWB는 3차원 직선거리를 측정한다. 초기 평면 시험은 대상 높�
 
 | 번호 | 항목 | 방법 | 안 되면 |
 |---|---|---|---|
-| C1 | `distance` 단위(cm?) | 줄자 1·3·5m | 환산 |
+| C1 | `distance` 단위(cm?). **2026-11-02 확인**: cm. 줄자 1·2·3m에서 편향 +17·+27·+56~60cm로 거리가 멀수록 길게 나옴. 5m 이상은 미측정이라 비례 오차인지 가르지 못함(`embedded/README.md`, S15P31C101-307) | 줄자 1·3·5m | 환산. 편향은 10.1에서 5·10m까지 재고 앵커별로 보정 |
 | C2 | 태그가 개시자 3개의 세션에 동시 응답 | U5 | 태그 개시자 대안(4.2) |
 | C3 | preamble 9·10·11·12 세션 4개 동시 간섭 없음 | U5 + 폰 | 시분할 |
 | C4 | Shield AoA 유효값(FoM>0), `AoaResultReq` 설정 | U3 | 거리만 |

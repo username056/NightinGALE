@@ -5,3 +5,4 @@
 | 폴더 | 내용 |
 |---|---|
 | sim/ | UWB 시뮬레이터 예시 출력 (backend/tools/uwb_sim/README.md) |
+| uwb/ | UWB Shield ↔ Stella 1:1 거리 실측 CSV (embedded/README.md 「Shield ↔ Stella 거리 실측」) |
