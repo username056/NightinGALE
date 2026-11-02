@@ -74,6 +74,9 @@ services:
       MOCK_EMR_API_KEY: ${MOCK_EMR_API_KEY:-local-mock-emr-api-key-change-me}
     ports:
       - "${MOCK_EMR_PORT:-8091}:8091"
+    volumes:
+      # 고친 환자 정보와 받은 간호기록(H2 파일). 이미지를 다시 빌드해도 남고, 화면의 '처음 상태로'로 지운다
+      - mock-emr-data:/data
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8091/health"]
       interval: 10s
@@ -87,3 +90,4 @@ volumes:
   postgres-data:
   rustfs-data:
   rustfs-logs:
+  mock-emr-data:

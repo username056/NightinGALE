@@ -18,10 +18,6 @@ public record Patient(
     PatientStatus status,
     Instant updatedAt) {
 
-  public boolean isAdmittedIn(String wardId) {
-    return status == PatientStatus.ADMITTED && this.wardId.equals(wardId);
-  }
-
   /**
    * 보낸 값만 바꾼 환자(MEMR-04). null 인 값은 그대로 둔다. updatedAt 은 값이 실제로 바뀔 때만 바뀐다. 같은 값을 다시 저장하면 자기 자신을 돌려주고
    * updatedAt 도 그대로 둔다.

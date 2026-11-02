@@ -4,7 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ssafy.nightingale.mockemr.common.config.MockEmrProperties;
-import com.ssafy.nightingale.mockemr.patient.repository.InMemoryPatientRepository;
+import com.ssafy.nightingale.mockemr.patient.domain.Patient;
+import com.ssafy.nightingale.mockemr.patient.repository.PatientSeed;
 import com.ssafy.nightingale.mockemr.staff.repository.InMemoryStaffRepository;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,7 @@ import org.springframework.core.io.Resource;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 시드 실수는 기동 때 바로 드러나야 한다. 스프링 없이 저장소만 만든다. */
+/** 시드 실수는 기동 때 바로 드러나야 한다. 스프링 없이 시드와 저장소만 만든다. */
 class SeedValidationTest {
 
   private final ObjectMapper objectMapper = JsonMapper.builder().build();
@@ -22,7 +23,7 @@ class SeedValidationTest {
   void duplicatePatientIdFailsStartup() {
     MockEmrProperties properties = properties(patients("P-0001", "P-0001"), staff("nurse01"));
 
-    assertThatThrownBy(() -> new InMemoryPatientRepository(properties, objectMapper))
+    assertThatThrownBy(() -> new PatientSeed(properties, objectMapper))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("P-0001");
   }
@@ -40,8 +41,9 @@ class SeedValidationTest {
   void seedFromOtherResourceIsUsed() {
     MockEmrProperties properties = properties(patients("P-0100", "P-0101"), staff("nurse09"));
 
-    assertThat(new InMemoryPatientRepository(properties, objectMapper).findById("P-0101"))
-        .isPresent();
+    assertThat(new PatientSeed(properties, objectMapper).read())
+        .extracting(Patient::emrPatientId)
+        .containsExactly("P-0100", "P-0101");
     assertThat(new InMemoryStaffRepository(properties, objectMapper).findByLoginId("nurse09"))
         .isPresent();
   }

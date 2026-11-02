@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-/** 간호기록 받기(MEMR-05)와 목록(MEMR-06). 받은 기록이 메모리에 쌓이므로 테스트마다 컨텍스트를 새로 띄운다. */
+/** 간호기록 받기(MEMR-05)와 목록(MEMR-06). 받은 기록이 DB 에 쌓이므로 테스트마다 컨텍스트(새 메모리 DB)를 띄운다. */
 @SpringBootTest(properties = "mock-emr.api-key=" + NursingRecordApiTest.KEY)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class NursingRecordApiTest {

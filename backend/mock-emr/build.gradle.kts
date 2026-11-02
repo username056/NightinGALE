@@ -27,6 +27,11 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
 
+    // 저장소. H2 파일 DB(Docker 는 /data 볼륨)이고, 표는 Flyway(src/main/resources/db/migration)로 만든다
+    implementation("org.springframework.boot:spring-boot-starter-jdbc")
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
+    runtimeOnly("com.h2database:h2")
+
     // API 문서 (Swagger UI: /swagger-ui.html)
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:${property("springdocVersion")}")
 

@@ -4,7 +4,7 @@ import com.ssafy.nightingale.mockemr.nursing.domain.NursingRecord;
 import java.util.List;
 import java.util.function.Function;
 
-/** 간호기록 저장소. 지금은 메모리 구현 하나뿐이라 재시작하면 받은 기록이 사라진다. */
+/** 간호기록 저장소. 받은 기록은 다시 켜도 남고, 초기화하면 지워진다. */
 public interface NursingRecordRepository {
 
   /**
@@ -16,6 +16,9 @@ public interface NursingRecordRepository {
 
   /** 환자의 기록. 간호 일시 최신순. */
   List<NursingRecord> findByPatient(String emrPatientId);
+
+  /** 받은 기록을 모두 지운다(초기화). 다음 기록 ID 는 다시 EMR-REC-0001 이다. */
+  void deleteAll();
 
   /**
    * @param created 이번에 새로 저장했으면 true, 이미 있던 기록이면 false

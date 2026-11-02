@@ -9,13 +9,14 @@
 <body>
   <header class="bar">
     <h1>Mock EMR</h1>
-    <span class="sub">입원 환자 명단 · 시연용 가짜 EMR이라 재시작하면 처음 상태로 돌아갑니다</span>
+    <span class="sub">입원 환자 명단 · Docker(compose)로 띄우면 고친 값과 받은 간호기록이 다시 켜도 남습니다 · 초기화는 '처음 상태로'</span>
   </header>
   <main>
     <section class="toolbar">
       <label>병동 <input id="ward" type="text" size="8"></label>
       <button id="reload" type="button" class="secondary">불러오기</button>
       <span id="message" class="message" role="status"></span>
+      <button id="reset" type="button" class="danger">처음 상태로</button>
     </section>
     <table>
       <thead>

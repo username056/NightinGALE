@@ -2,7 +2,7 @@
 
 시연용 가짜 EMR. 우리 서버(NightinGALE)가 HTTP 로만 부르는 '남의 병원 시스템' 역할이다. 직원 계정 확인, 입원 환자 명단과 수정, 간호기록 받기를 하고, 명단·환자 화면이 있다.
 
-- DB 가 없다. 기동할 때 시드 JSON(`patients.json`, `staff.json`)을 메모리에 올리고, 재시작하면 처음 상태로 돌아간다(리허설 때 재시작 = 초기화). 화면에서 고친 값과 받은 간호기록도 함께 사라진다.
+- 고친 환자 정보와 받은 간호기록은 H2 에 남는다. compose 로 띄우면 볼륨에 두므로 이미지를 다시 빌드해도 그대로다(아래 "저장"). 처음 상태로 돌리려면 명단 화면의 '처음 상태로'를 누른다.
 - 우리 서버의 DB·ERD 와 섞지 않는다. 공유하는 것은 HTTP 뿐이다.
 - 내부망 전용이라 인증이 없다. 간호기록 저장(MEMR-05)만 `X-API-KEY` 를 받는다(아래 "간호기록 키").
 
@@ -29,7 +29,7 @@ Docker 로:
 ```bash
 cd backend
 docker compose up -d mock-emr                  # 이미지가 없으면 빌드 후 기동
-docker compose up -d --build mock-emr          # 코드를 바꾼 뒤 다시 빌드
+docker compose up -d --build mock-emr          # 코드를 바꾼 뒤 다시 빌드. 고친 값과 받은 기록은 남는다
 ```
 
 주의: compose 컨테이너가 하나라도 떠 있으면 backend `bootRun` 은 compose 자동 기동을 건너뛴다. mock-emr 만 띄워 둔 채 backend 를 켜면 postgres 가 없어 `localhost:5432` 연결 오류가 난다. 그럴 땐 `docker compose up -d` 로 전부 띄운 뒤 다시 켠다.
@@ -47,7 +47,8 @@ backend 폴더를 IDE 로 열면 `mock-emr` 는 안쪽의 별도 Gradle 프로�
 | MEMR-05 | POST | `/emr/nursing-records` | 간호기록 저장(확정 기록 받기). 헤더 `X-API-KEY`. 처음 받은 `externalId` 면 201, 다시 받으면 저장하지 않고 200. 다른 환자로 다시 오면 409 |
 | MEMR-06 | GET | `/emr/nursing-records?emrPatientId=P-0003` | 환자별 간호기록 목록. 간호 일시 최신순. 키 필요 없음 |
 | MEMR-07 | GET | `/health` | `{"status":"UP"}` |
-| 화면 | GET | `/` | 입원 환자 명단. 줄마다 병실·침상·낙상 고위험·입원 상태를 고쳐 저장(MEMR-04). 바뀐 칸만 보낸다 |
+| 초기화 | POST | `/admin/reset` | 받은 간호기록을 지우고 환자를 시드 값으로 되돌린다. 다음 기록 ID 는 `EMR-REC-0001`. 명세에 없는 Mock EMR 전용 |
+| 화면 | GET | `/` | 입원 환자 명단. 줄마다 병실·침상·낙상 고위험·입원 상태를 고쳐 저장(MEMR-04). 바뀐 칸만 보낸다. '처음 상태로' 버튼(초기화) |
 | 화면 | GET | `/patients/{emrPatientId}` | 환자 정보, 수정(바뀐 칸만 보낸다), 받은 간호기록(5초마다 새로 불러옴) |
 
 ```bash
@@ -59,6 +60,7 @@ curl -X POST localhost:8091/emr/nursing-records -H "X-API-KEY: local-mock-emr-ap
   -d '{"externalId":"DRAFT-1","emrPatientId":"P-0003","authorStaffId":"N-002","recordedAt":"2026-11-12T12:44:00Z","templateType":"FALL_FOLLOWUP","fields":[{"key":"focus","value":"낙상"}],"source":"NIGHTINGALE"}'
 curl "localhost:8091/emr/nursing-records?emrPatientId=P-0003"
 curl localhost:8091/health
+curl -X POST localhost:8091/admin/reset
 ```
 
 오류는 ProblemDetail + `code` 이다. `detail` 에 무엇이 틀렸는지 한국어로 적는다.
@@ -115,7 +117,19 @@ curl localhost:8091/health
 { "recordId": "EMR-REC-0001", "createdAt": "2026-11-12T12:45:10Z" }
 ```
 
-`recordId` 는 받은 순서대로 `EMR-REC-0001` 부터 붙는 문자열이다. 재시작하면 다시 0001 부터 붙는다.
+`recordId` 는 받은 순서대로 `EMR-REC-0001` 부터 붙는 문자열이다. 다시 켜도 이어서 붙고, 초기화하면 0001 부터 다시 붙는다.
+
+## 저장
+
+| 띄우는 방법 | 저장 위치 | 껐다 켜면 |
+|---|---|---|
+| compose (로컬 `backend/compose.yaml`, 서버 `infra/compose.yaml`) | 볼륨 `mock-emr-data` 안 `/data/mock-emr.mv.db` (H2 파일) | 남는다. 이미지를 다시 빌드해도 그대로다 |
+| `./gradlew bootRun`, 테스트 | 메모리 DB | 사라진다 |
+
+- 저장 위치는 `MOCK_EMR_DB_URL` 이다. Dockerfile 이 `/data` 파일로 정하고, 비어 있으면 메모리 DB 다.
+- 표는 Flyway(`src/main/resources/db/migration`)로 만든다. 표를 바꾸려면 새 V 파일을 더한다. 이미 쓰인 V 파일을 고치면 볼륨에 남은 DB 와 맞지 않아 기동이 실패한다.
+- 환자는 DB 가 비었을 때만 `patients.json` 에서 넣는다. 직원 계정은 바꾸는 API 가 없어서 켤 때마다 `staff.json` 을 메모리에 올린다.
+- 처음 상태로: 명단 화면의 '처음 상태로' 버튼이나 `curl -X POST localhost:8091/admin/reset`. 서버의 mock-emr 는 포트를 밖에 열지 않으므로 컨테이너 안에서 같은 curl 을 부른다.
 
 ## 간호기록 키
 
@@ -152,7 +166,7 @@ curl localhost:8091/health
 
 우리 서버의 환자–태그 연결(`P-0003` ↔ `patient-tag-01`)과 폰 장비(`nurse1` ↔ `N-001`)가 이 ID 를 쓴다. 바꾸면 같이 바꾼다.
 
-시연 명단을 바꾸려면 파일을 고치거나, 다른 파일을 환경 변수로 지정한다. 환자 ID·loginId 가 겹치면 기동이 실패한다.
+시연 명단을 바꾸려면 파일을 고치거나, 다른 파일을 환경 변수로 지정한다. 환자 ID·loginId 가 겹치면 기동이 실패한다. 환자 시드는 DB 가 비었을 때만 들어가므로, 이미 띄운 적이 있으면 '처음 상태로'를 눌러야 고친 시드가 들어간다.
 
 ```bash
 MOCK_EMR_SEED_PATIENTS=file:/path/patients.json MOCK_EMR_SEED_STAFF=file:/path/staff.json ./gradlew bootRun
@@ -168,8 +182,10 @@ src/main/java/com/ssafy/nightingale/mockemr/
 ├── staff/    POST /api/auth/verify
 ├── patient/  GET /api/patients, GET·PATCH /api/patients/{id}
 ├── nursing/  POST·GET /emr/nursing-records
+├── reset/    POST /admin/reset (처음 상태로)
 └── page/     화면 주소(/patients/{id} → patient.html)
+src/main/resources/db/migration/   H2 표(Flyway)
 src/main/resources/static/   화면(index.html 명단, patient.html 환자, app.js, app.css). API 를 불러 그린다
 ```
 
-backend 와 같은 규칙(backend/README.md "규칙")을 따른다. 도메인 패키지 안에 `controller`, `service`, `repository`, `domain`, `dto`. 저장소는 인터페이스(`PatientRepository`, `StaffRepository`, `NursingRecordRepository`)와 메모리 구현(`InMemory…`)으로 나눠, 기록을 남겨야 할 일이 생기면 구현만 바꾼다.
+backend 와 같은 규칙(backend/README.md "규칙")을 따른다. 도메인 패키지 안에 `controller`, `service`, `repository`, `domain`, `dto`. 저장소는 인터페이스와 구현으로 나눈다. 환자·간호기록은 H2 구현(`JdbcPatientRepository`, `JdbcNursingRecordRepository`), 직원은 메모리 구현(`InMemoryStaffRepository`)이다.
