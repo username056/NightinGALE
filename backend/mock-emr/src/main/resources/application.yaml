@@ -2,6 +2,10 @@
 spring:
   application:
     name: mock-emr
+  # 저장소(H2). 비워 두면 메모리 DB 라 끄면 사라진다(./gradlew bootRun, 테스트).
+  # Docker 이미지는 /data 안 파일을 쓰고(Dockerfile 의 MOCK_EMR_DB_URL), compose 가 /data 에 볼륨을 붙인다.
+  datasource:
+    url: ${MOCK_EMR_DB_URL:}
   mvc:
     problemdetails:
       enabled: true # 오류 응답은 RFC 9457 ProblemDetail 형식

@@ -132,6 +132,19 @@ const MockEmr = (() => {
       }
     }
 
+    // 받은 간호기록을 지우고 환자를 시드 값으로 되돌린다. 되돌릴 수 없어 한 번 더 묻는다
+    document.getElementById('reset').addEventListener('click', async () => {
+      if (!confirm('받은 간호기록을 모두 지우고 환자 정보를 처음 값으로 되돌립니다. 계속할까요?')) {
+        return;
+      }
+      try {
+        await api('POST', '/admin/reset');
+        say(message, '처음 상태로 되돌렸습니다.', true);
+        await load();
+      } catch (e) {
+        say(message, e.message, false);
+      }
+    });
     document.getElementById('reload').addEventListener('click', load);
     await load();
   }

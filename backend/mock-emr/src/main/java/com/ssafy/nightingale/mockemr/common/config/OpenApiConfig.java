@@ -25,8 +25,9 @@ public class OpenApiConfig {
             new Info()
                 .title("Mock EMR API")
                 .description(
-                    "시연용 가짜 EMR. 직원 계정 확인, 입원 환자 명단과 수정, 간호기록 받기를 한다. 데이터는 시드 JSON 을 메모리에 "
-                        + "올린 것이라 재시작하면 처음 상태로 돌아간다. 내부망 전용이라 간호기록 저장만 X-API-KEY 를 받는다.")
+                    "시연용 가짜 EMR. 직원 계정 확인, 입원 환자 명단과 수정, 간호기록 받기를 한다. 고친 환자 정보와 받은 간호기록은 "
+                        + "H2 에 저장하며, Docker(compose)로 띄우면 다시 켜도 남는다(bootRun·테스트는 메모리 DB). "
+                        + "초기화(POST /admin/reset)하면 처음 상태로 돌아간다. 내부망 전용이라 간호기록 저장만 X-API-KEY 를 받는다.")
                 .version("0.0.1"))
         .components(
             new Components()

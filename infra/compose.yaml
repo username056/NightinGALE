@@ -121,6 +121,9 @@ services:
     restart: unless-stopped
     environment:
       TZ: Asia/Seoul
+    volumes:
+      # 고친 환자 정보와 받은 간호기록(H2 파일). 배포로 이미지를 다시 빌드해도 남는다
+      - mock-emr-data:/data
     mem_limit: 768m
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8091/health"]
@@ -133,3 +136,4 @@ volumes:
   postgres-data:
   rustfs-data:
   rustfs-logs:
+  mock-emr-data:

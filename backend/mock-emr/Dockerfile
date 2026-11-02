@@ -14,7 +14,10 @@ COPY src src
 RUN ./gradlew --no-daemon bootJar -x test
 
 FROM eclipse-temurin:21-jre
-RUN groupadd --system mockemr && useradd --system --gid mockemr mockemr
+# 환자·간호기록은 /data 안 H2 파일에 둔다. compose 가 /data 에 볼륨을 붙여 다시 빌드해도 남는다
+RUN groupadd --system mockemr && useradd --system --gid mockemr mockemr \
+    && mkdir /data && chown mockemr:mockemr /data
+ENV MOCK_EMR_DB_URL="jdbc:h2:file:/data/mock-emr;DB_CLOSE_ON_EXIT=FALSE"
 WORKDIR /app
 COPY --from=build /workspace/build/libs/*.jar app.jar
 USER mockemr

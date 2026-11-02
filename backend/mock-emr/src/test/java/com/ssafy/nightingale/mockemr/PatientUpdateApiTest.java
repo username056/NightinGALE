@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-/** 환자 수정(MEMR-04). 메모리 명단을 바꾸므로 테스트마다 컨텍스트를 새로 띄운다(다른 테스트가 시드 그대로를 기대한다). */
+/** 환자 수정(MEMR-04). DB 의 명단을 바꾸므로 테스트마다 컨텍스트(새 메모리 DB)를 띄운다(다른 테스트가 시드 그대로를 기대한다). */
 @SpringBootTest
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class PatientUpdateApiTest {
