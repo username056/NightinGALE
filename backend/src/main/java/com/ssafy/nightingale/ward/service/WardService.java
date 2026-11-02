@@ -2,8 +2,10 @@ package com.ssafy.nightingale.ward.service;
 
 import com.ssafy.nightingale.ward.domain.Ward;
 import com.ssafy.nightingale.ward.repository.WardRepository;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,5 +36,10 @@ public class WardService {
       return Optional.empty();
     }
     return wardRepository.findById(id).map(Ward::getCode);
+  }
+
+  /** 모든 병동의 내부 ID → 코드. 여러 장치의 병동 코드를 한 번에 바꿀 때 쓴다 */
+  public Map<UUID, String> codesById() {
+    return wardRepository.findAll().stream().collect(Collectors.toMap(Ward::getId, Ward::getCode));
   }
 }
