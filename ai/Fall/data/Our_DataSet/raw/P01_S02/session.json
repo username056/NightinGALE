@@ -1,0 +1,26 @@
+{
+ "session_id": "S02",
+ "participant_id": "P01",
+ "date": "2026-11-02T14:00:10",
+ "placement": "gown_chest_attached",
+ "gown": "",
+ "firmware": "fw-f752b1a1",
+ "stella_odr_hz": 50,
+ "stella_range_g": 8,
+ "uwb_hz": 5,
+ "device_id": "stella-02",
+ "protocol": "free",
+ "observer": "O1",
+ "note": "",
+ "end": "2026-11-02T14:03:11",
+ "falls": 14,
+ "tags": 0,
+ "accel_samples": 9040,
+ "accel_lost": 0,
+ "accel_saturated": 0,
+ "uwb_ok": 466,
+ "uwb_fail": 442,
+ "boot_ids": [
+  "14577C87"
+ ]
+}

@@ -2,8 +2,9 @@
 
 - 우리 팀이 Stella 를 **환자복에 부착하고** 직접 수집하는 가속도 데이터
 - 용도: 공개 데이터(HAR-UP, UMAFall)로 사전학습한 낙상 의심 모델의 파인튜닝, 모델 선택, 최종 평가
-- 상태: **수집 전**
-  - 선행 조건: Stella 가속도 원시값 수신 확인(낙상감지 개발계획서 1.3, Gate 0)
+- 상태: **파일럿 수집 중** (2026-11-02)
+  - Gate 0 통과: Stella 가속도 원시값을 BLE → C33 → USB로 50Hz, 누락 0으로 수신(낙상감지 개발계획서 1.3)
+  - 세션: P01_S02 파일럿 1개(3분, 낙상 14회). `sessions.csv` 의 `note` 참고
 
 ## 1. 우리 데이터가 필요한 이유
 
@@ -84,12 +85,17 @@
 
 ### 기록 방법
 
-1. Stella → USB 시리얼(또는 BLE) → 노트북 수집 스크립트 → CSV
+1. Stella(환자복, 보조배터리) → BLE → C33 앵커 → USB 시리얼 → 노트북 수집 스크립트(`ng-collect`) → CSV
    - 서버 파이프라인 준비 전에도 수집 가능하게 함
-2. 관찰자가 동작 시작·끝을 노트북에서 키로 찍어 `labels.csv` 에 시각과 라벨 기록
-3. FALL_LIKE 충격 시각: 관찰자가 표시한 구간 안의 가속도 크기 최대점, 그래프로 한 번 검수
-   - 주저앉는 낙상: 관찰자가 엉덩이가 바닥에 닿은 순간도 키로 표시
-   - 최대점이 뚜렷하지 않으면(예: 1.5g 미만) 그 표시 시각을 `impact_ms` 로 사용하고 `note` 에 기록
+   - 펌웨어: C33 `c33_anchor_fall`, Stella `stella_tag_fall`(50Hz, ±8g, 10샘플 묶음 BLE 전송, `boot_id`). 수집 스크립트·펌웨어는 레포 밖 개인 작업 폴더에 있음
+2. **자유 기록**(2026-11-02부터): 세션 내내 연속 기록하고, 관찰자가 넘어지는 순간 키(`i`)를 누름. 낙상 종류는 라벨로 나누지 않음(낙상 감지만 목표)
+   - 표시하지 않은 구간은 전부 ADL. 태그를 떨어뜨리거나 만지면 `t`(TAG_HANDLING, 표시 ±3초)
+   - 같은 키가 0.3초 안에 다시 들어오면 무시(키 자동 반복)
+   - 시작·끝에 태그를 3번 톡톡 치고 동기화 표시(`events.csv` 의 `sync_tap`)
+3. FALL_LIKE 충격 시각: 키 누른 시각 1.5초 전~0.5초 후의 가속도 크기 최대점
+   - 최대점이 1.5g 미만이면 키 누른 시각을 `impact_ms` 로 쓰고 `note=impact_from_observer`
+   - 라벨 구간은 충격 −3초 ~ +3.5초(창 라벨의 무시 구간을 덮음)
+   - 키 시각은 수신 패킷으로 잰 Stella–PC 시각 차이로 Stella 기준 ms 로 바꿔 적음
 4. 라벨링 보조용 영상 촬영 시
    - 참가자 동의 필수, 라벨 검수가 끝나면 삭제
    - 영상은 모델 입력으로 쓰지 않음
@@ -104,24 +110,35 @@ Our_DataSet/
 └── raw/
     └── {participant_id}_{session_id}/
         ├── accel.csv         가속도 원시값
-        └── labels.csv        동작 구간 라벨
+        ├── labels.csv        동작 구간 라벨
+        ├── uwb.csv           UWB 거리(앵커 원시값, 5Hz). 모델 입력 아님
+        ├── tag.csv           Stella 전원 전압·부팅 원인(1초마다)
+        ├── events.csv        동기화 표시, 키 표시, 재부팅, 앵커 연결 상태
+        └── session.json      세션 설정과 수신 통계(샘플 수, 누락, 포화)
 ```
 
 - `accel.csv` (개발계획서 2.5 형식)
 
 ```csv
-subject_id,session_id,device_id,boot_id,seq,sample_time_ms,ax_g,ay_g,az_g,placement,quality
-P01,S01,stella-02,3,1,1000,0.02,0.01,0.99,gown_chest_attached,valid
+subject_id,session_id,device_id,boot_id,seq,sample_time_ms,ax_g,ay_g,az_g,placement,quality,pc_rx_ms
+P01,S01,stella-02,1E651528,1,1000,0.02,0.01,0.99,gown_chest_attached,valid,10322990
 ```
+
+- `boot_id`: Stella 가 부팅마다 새로 뽑는 32비트 값(16진수 8자리). `sample_time_ms` 는 `boot_id` 안에서만 단조
+- `sample_time_ms`: Stella `micros()`(10샘플 묶음 첫 샘플) + 순번 × 20ms
+- `quality`: `valid` 또는 `saturated`(한 축이라도 ±7.99g 이상). `pc_rx_ms`: 수집 PC 수신 시각(단조 시계)
 
 - `labels.csv`
 
 ```csv
-recording_id,start_ms,end_ms,label,activity,impact_ms,observer,note
-P01_S01_003,12000,19500,FALL_LIKE,fall_transfer_side,15240,O1,
-P01_S01_004,21000,27000,ADL,sit_on_bed_hard,,O1,
-P01_S01_005,30000,37000,FALL_LIKE,fall_slide_wheelchair,33410,O1,impact_from_observer
+recording_id,start_ms,end_ms,label,activity,impact_ms,observer,note,boot_id
+P01_S02_adl1,1026067,1206847,ADL,free,,O1,continuous; FALL_LIKE·TAG_HANDLING·UNKNOWN 구간이 우선,14577C87
+P01_S02_001,1040790,1047290,FALL_LIKE,fall,1043790,O1,peak_1.61g;key_-14ms,14577C87
+P01_S02_005,1079107,1085607,FALL_LIKE,fall,1082107,O1,impact_from_observer,14577C87
 ```
+
+- 자유 기록 세션은 부팅 구간마다 ADL 한 줄(`activity=free`)과 키 표시마다 한 줄. 겹치면 FALL_LIKE·TAG_HANDLING·UNKNOWN 이 ADL 보다 우선
+- `note`: `peak_<g>` 충격 크기, `key_<ms>` 키 누른 시각 − 충격 시각
 
 - 수치는 형식 예시
 - `label`: FALL_LIKE / ADL / TAG_HANDLING / SENSOR_FAULT / UNKNOWN (개발계획서 2.4)
@@ -138,7 +155,8 @@ P01_S01_005,30000,37000,FALL_LIKE,fall_slide_wheelchair,33410,O1,impact_from_obs
 
 ## 6. 데이터 관리
 
-- 이 폴더의 데이터 파일은 `.gitignore`(`ai/Fall/data/*/*`)로 **커밋하지 않음**
-- 원본은 팀 공유 드라이브에 보관, 위치는 이 README 에 기록(위치 미정)
+- 이 폴더의 데이터는 **커밋함**(2026-11-02 결정). 용량이 작아서(1인 20분 약 6MB, 10명 약 60MB) 레포로 공유
+  - `.gitignore` 는 `ai/Fall/data/*/*` 를 빼되 `Our_DataSet` 만 예외. 공개 데이터(HAR-UP, UMAFall)는 여전히 커밋하지 않음
+  - 세션 폴더는 기록이 끝난 뒤 수정하지 않음. 라벨을 다시 계산하면 `sessions.csv` 의 `note` 에 기록
 - 이름 대신 가명 ID(P01, P02 …)만 사용. 이름–가명 ID 대응표는 이 폴더에 두지 않음
 - 동의서에 수집 목적(낙상 의심 모델 학습·평가), 보관 기간, 삭제 요청 방법 명시
