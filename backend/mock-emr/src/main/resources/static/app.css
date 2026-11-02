@@ -1,0 +1,201 @@
+/* Mock EMR 화면 공통 스타일 */
+:root {
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --line: #d9dde3;
+  --text: #1f2933;
+  --muted: #5f6b7a;
+  --accent: #2f6fde;
+  --danger: #c62828;
+  --ok: #2e7d32;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+  font-size: 15px;
+}
+
+header.bar {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 14px 24px;
+  background: #24364b;
+  color: #fff;
+}
+
+header.bar h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+header.bar a {
+  color: #fff;
+}
+
+header.bar .sub {
+  color: #c9d4e0;
+  font-size: 13px;
+}
+
+main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.toolbar h2 {
+  margin: 0;
+}
+
+.card {
+  margin-bottom: 16px;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+th,
+td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+th {
+  background: #eef1f5;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+input[type="text"],
+input[type="number"],
+select {
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+}
+
+input.room {
+  width: 84px;
+}
+
+input.bed {
+  width: 64px;
+}
+
+button {
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: #fff;
+  color: var(--accent);
+}
+
+.message {
+  font-size: 13px;
+}
+
+.message.error {
+  color: var(--danger);
+}
+
+.message.ok {
+  color: var(--ok);
+}
+
+.hint,
+.empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+dl.info {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 6px 12px;
+  margin: 0;
+}
+
+dl.info dt {
+  color: var(--muted);
+}
+
+dl.info dd {
+  margin: 0;
+}
+
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #e3ebfa;
+  color: #24467d;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.record {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.record h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.record .meta {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.record table {
+  border: none;
+}
+
+.record th {
+  width: 140px;
+  background: none;
+}

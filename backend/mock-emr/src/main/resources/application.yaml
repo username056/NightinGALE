@@ -32,6 +32,9 @@ springdoc:
     tags-sorter: alpha
 
 mock-emr:
+  # 간호기록 저장(MEMR-05)의 X-API-KEY. 우리 서버의 nightingale.emr.mock-api-key 와 같은 값이어야 한다.
+  # 로컬 기본값은 backend 의 application-local.yaml 과 같다. 운영 키로 사용하지 않는다
+  api-key: ${MOCK_EMR_API_KEY:local-mock-emr-api-key-change-me}
   seed:
     # 시연 명단을 바꾸려면 file: 경로를 넣는다. 예) MOCK_EMR_SEED_PATIENTS=file:/seed/patients.json
     patients: ${MOCK_EMR_SEED_PATIENTS:classpath:seed/patients.json}

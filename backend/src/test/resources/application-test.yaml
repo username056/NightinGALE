@@ -12,6 +12,8 @@ nightingale:
     enabled: true
   storage:
     enabled: false # 테스트는 객체 저장소를 띄우지 않는다
+  emr:
+    mock-api-key: test-mock-emr-api-key
 
 spring:
   docker:

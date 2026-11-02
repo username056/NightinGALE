@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mock EMR 환자</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Mock EMR</h1>
+    <a href="/">← 입원 환자 명단</a>
+  </header>
+  <main>
+    <section class="card">
+      <h2>환자 정보</h2>
+      <dl id="info" class="info"></dl>
+    </section>
+    <section class="card">
+      <h2>수정</h2>
+      <div id="form" class="toolbar"></div>
+      <span id="message" class="message" role="status"></span>
+    </section>
+    <section class="card">
+      <div class="toolbar">
+        <h2>받은 간호기록 <span id="count" class="badge"></span></h2>
+        <button id="refresh" type="button" class="secondary">새로고침</button>
+        <span class="hint">5초마다 새로 불러옵니다</span>
+      </div>
+      <div id="records"></div>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+  <script>MockEmr.patientPage();</script>
+</body>
+</html>

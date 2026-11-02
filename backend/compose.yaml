@@ -61,12 +61,17 @@ services:
     labels:
       org.springframework.boot.ignore: "true"
 
-  # 시연용 가짜 EMR (mock-emr/README.md). 직원 계정 확인·환자 명단. 로그인·명단 개발에 필요해서 기본으로 같이 뜬다.
+  # 시연용 가짜 EMR (mock-emr/README.md). 직원 계정 확인·환자 명단·간호기록 받기, 화면은 http://localhost:8091.
+  # 로그인·명단 개발에 필요해서 기본으로 같이 뜬다.
   # 처음 한 번은 이미지를 빌드하느라 몇 분 걸린다. 코드를 바꿨으면 docker compose up -d --build mock-emr
   mock-emr:
     build: ./mock-emr
     image: nightingale-mock-emr
     container_name: nightingale-mock-emr
+    environment:
+      # 간호기록 저장 키. compose 는 .env 의 값을 넘기지만 bootRun·IDE 로 띄운 backend 는 .env 를 읽지 않는다.
+      # 바꿀 때는 backend 실행 환경 변수 MOCK_EMR_API_KEY(nightingale.emr.mock-api-key)에도 같은 값을 넣는다
+      MOCK_EMR_API_KEY: ${MOCK_EMR_API_KEY:-local-mock-emr-api-key-change-me}
     ports:
       - "${MOCK_EMR_PORT:-8091}:8091"
     healthcheck:

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mock EMR 입원 환자 명단</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Mock EMR</h1>
+    <span class="sub">입원 환자 명단 · 시연용 가짜 EMR이라 재시작하면 처음 상태로 돌아갑니다</span>
+  </header>
+  <main>
+    <section class="toolbar">
+      <label>병동 <input id="ward" type="text" size="8"></label>
+      <button id="reload" type="button" class="secondary">불러오기</button>
+      <span id="message" class="message" role="status"></span>
+    </section>
+    <table>
+      <thead>
+        <tr>
+          <th>환자 ID</th>
+          <th>이름</th>
+          <th>병실</th>
+          <th>침상</th>
+          <th>낙상 고위험</th>
+          <th>상태</th>
+          <th>마지막 변경</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="hint">
+      입원 환자만 보입니다. 퇴원으로 저장하면 명단에서 빠지고, 다시 입원시키려면 환자 화면(/patients/환자 ID)에서 바꿉니다.
+      간호기록은 환자 ID를 누르면 볼 수 있습니다.
+    </p>
+  </main>
+  <script src="/app.js"></script>
+  <script>MockEmr.listPage();</script>
+</body>
+</html>

@@ -47,7 +47,7 @@ class SeedValidationTest {
   }
 
   private static MockEmrProperties properties(Resource patients, Resource staff) {
-    return new MockEmrProperties(new MockEmrProperties.Seed(patients, staff));
+    return new MockEmrProperties(new MockEmrProperties.Seed(patients, staff), null);
   }
 
   private static Resource patients(String... ids) {

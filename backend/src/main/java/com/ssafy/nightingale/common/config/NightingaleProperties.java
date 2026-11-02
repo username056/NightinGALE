@@ -55,8 +55,13 @@ public record NightingaleProperties(
       @DefaultValue("true") boolean pathStyle,
       @DefaultValue("false") boolean createBucket) {}
 
-  /** EMR 연동. baseUrl 은 Mock EMR(backend/mock-emr) 주소, timeout 은 연결·응답 대기 한도다. */
-  public record Emr(String baseUrl, @DefaultValue("3s") Duration timeout) {}
+  /**
+   * EMR 연동. baseUrl 은 Mock EMR(backend/mock-emr) 주소, timeout 은 연결·응답 대기 한도다.
+   *
+   * @param mockApiKey Mock EMR 간호기록 저장(MEMR-05)에 보내는 {@code X-API-KEY}. Mock EMR 의 {@code
+   *     mock-emr.api-key} 와 같은 값이어야 한다. 아직 운영 설정에는 없다(보내는 기능을 올릴 때 추가)
+   */
+  public record Emr(String baseUrl, @DefaultValue("3s") Duration timeout, String mockApiKey) {}
 
   /** 개발·시연 전용 기능. enabled 가 true 일 때만 {@code dev} 패키지의 빈을 만든다. local·test 에서만 켠다. */
   public record Dev(@DefaultValue("false") boolean enabled) {}
