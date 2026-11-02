@@ -18,6 +18,7 @@ nightingale:
       secret: ${JWT_SECRET}
     service-keys:
       "[FALL_AI]": ${FALL_AI_SERVICE_KEY}
+      "[GATEWAY]": ${GATEWAY_SERVICE_KEY}
   storage:
     endpoint: ${S3_ENDPOINT}
     access-key: ${S3_ACCESS_KEY}

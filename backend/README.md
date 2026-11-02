@@ -85,6 +85,7 @@ backend/
 │   ├── device/        태그·앵커·센서 등록, 장비 목록·연결 상태
 │   ├── positioning/   받은 위치 저장(POST /api/positions, 같은 서버의 위치 팀 프로그램이 계산), 환자 연결해 전송, 감시 공백 판단
 │   ├── safety/        SafetyEvent(낙상 의심·이탈·장시간 미동·패턴 변화), 경보 수락·에스컬레이션
+│   ├── fall/          낙상 의심 감지. 가속도 수신(FD-01), 태그별 2초 창 → 낙상 AI 점수(FD-02) → 연속 판정·묶기 → 경보 생성
 │   ├── charting/      Visit·RecordingSession·Utterance·ChartDraft·NursingRecord·Consent
 │   ├── handover/      SBAR 인계 초안·수신 확인
 │   ├── task/          미처리 업무·기한 알림
@@ -161,6 +162,7 @@ new WebSocket(`wss://…/ws/wards/${wardId}`, ['bearer', accessToken])
 | 객체 저장소 | `nightingale.storage.*` (`S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`) | 로컬은 compose 의 RustFS. 녹음 파일은 여기 두고 DB 에는 키만 저장한다(차팅 계획서 F2). MinIO 공식 이미지는 2026-10 기준 배포 중단되어 RustFS 로 대체했다 |
 | LLM | `spring.ai.openai.*` (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `LLM_MODEL`) | GMS 는 OpenAI 호환 프록시. Spring AI 가 `/v1/chat/completions` 를 붙이므로 base-url 은 `/v1` 없이. 모델 ID 는 GMS 콘솔에서 확인 필요 |
 | EMR | `nightingale.emr.base-url` (`EMR_BASE_URL`) | Mock EMR 주소. 로컬 기본 `http://localhost:8091`(compose 의 mock-emr), 운영은 기본값 없이 `http://mock-emr:8091`. HAPI FHIR 는 쓰지 않기로 했다(2026-10-29) |
+| 낙상 AI | `nightingale.fall.ai-base-url` (`FALL_AI_BASE_URL`) | 추론 서버 주소(`POST {주소}/v1/score`). 비우면(기본) 가속도는 저장만 하고 판정하지 않는다. 창·간격·연속·묶기 값은 `nightingale.fall.*` |
 
 ## 테스트
 
@@ -170,7 +172,7 @@ new WebSocket(`wss://…/ws/wards/${wardId}`, ['bearer', accessToken])
 
 - `@SpringBootTest` 는 `TestcontainersConfiguration` 을 `@Import` 하고 `@ActiveProfiles("test")` 를 붙인다. PostgreSQL 컨테이너가 자동으로 뜨고 Flyway 가 적용된다.
 - Docker 가 꺼져 있으면 DB 테스트가 실패한다. 순수 단위 테스트는 `@SpringBootTest` 없이 작성한다.
-- 들어 있는 테스트: 컨텍스트 기동(`NightingaleApplicationTests`), 헬스·OpenAPI(`HealthEndpointTest`), WebSocket 브로드캐스트·동시 전송 순서(`WardSocketHandlerTest`), 멈춘 연결 격리(`WardSocketHandlerSlowClientTest`, Docker 불필요), 실시간 연결 토큰 확인(`WardSocketAuthTest`), 토큰 만료 시 끊기(`WardSubscriberExpiryTest`, Docker 불필요).
+- 들어 있는 테스트: 컨텍스트 기동(`NightingaleApplicationTests`), 헬스·OpenAPI(`HealthEndpointTest`), WebSocket 브로드캐스트·동시 전송 순서(`WardSocketHandlerTest`), 멈춘 연결 격리(`WardSocketHandlerSlowClientTest`, Docker 불필요), 실시간 연결 토큰 확인(`WardSocketAuthTest`), 토큰 만료 시 끊기(`WardSubscriberExpiryTest`, Docker 불필요), 낙상 가속도 수신·중복·ACK(`SensorBatchApiTest`), 수신부터 경보까지(`FallPipelineIntegrationTest`, AI 는 가짜), 낙상 판정 버퍼·연속 판정·묶기(`fall.detect` 아래, Docker 불필요).
 
 ## 아직 없는 것
 

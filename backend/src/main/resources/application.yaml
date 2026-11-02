@@ -88,3 +88,9 @@ nightingale:
       day-start: "07:00"
       night-start: "19:00"
       zone: Asia/Seoul
+  fall:
+    # 낙상 AI 서버(FD-02 POST {주소}/v1/score). 비우면 가속도는 저장만 하고 판정하지 않는다
+    ai-base-url: ${FALL_AI_BASE_URL:}
+    sample-rate-hz: 50 # 태그 샘플링. 창 2초 = 100샘플, 판정 간격 0.2초 = 10샘플
+    max-lag: 60s # AI 가 느려 판정이 이만큼 밀리면 오래된 묶음부터 버린다. 그 전까지는 늦어도 전부 판정
+    lag-warn: 5s # 판정이 이만큼 밀리면 경고 로그

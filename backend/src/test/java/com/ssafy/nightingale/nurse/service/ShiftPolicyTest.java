@@ -23,7 +23,8 @@ class ShiftPolicyTest {
               null,
               new NightingaleProperties.Nurse(
                   Map.of(),
-                  new NightingaleProperties.Shift("07:00", "19:00", ZoneId.of("Asia/Seoul")))));
+                  new NightingaleProperties.Shift("07:00", "19:00", ZoneId.of("Asia/Seoul"))),
+              null));
 
   @ParameterizedTest(name = "{0} UTC ({1}) → {2}")
   @CsvSource({

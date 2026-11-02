@@ -27,4 +27,12 @@ public class WardService {
     }
     return wardRepository.findByCode(code).map(Ward::getId);
   }
+
+  /** 내부 ID 를 병동 코드로 바꾼다. DB 에서 읽은 {@code ward_id}(예: 장치의 병동)로 실시간 알림을 보낼 때 쓴다. null 이면 빈 값 */
+  public Optional<String> codeOf(UUID id) {
+    if (id == null) {
+      return Optional.empty();
+    }
+    return wardRepository.findById(id).map(Ward::getCode);
+  }
 }
