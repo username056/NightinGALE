@@ -17,6 +17,7 @@
                   ├─ /api/, /ws/               → 127.0.0.1:8080 (backend)
                   ├─ /swagger-ui, /v3/api-docs → 127.0.0.1:8080
                   ├─ /actuator/health          → 127.0.0.1:8080
+                  ├─ /api/internal/sensor-batches → 127.0.0.1:8080 (병동 게이트웨이 C33, 서비스 키)
                   └─ /api/internal/            → 404 (내부 서비스 전용)
 
 docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
@@ -240,6 +241,18 @@ cd /srv/nightingale && mv frontend frontend.bad && mv frontend.prev frontend && 
 - 백엔드에 필수 환경 변수가 새로 생기면 배포가 기동 실패로 되돌아간다 (2026-10-30 `JWT_SECRET` 이 그랬다). `compose.yaml` 의 backend `environment` 와 `.env.example` 에 추가해 머지하고, 서버에서 `bash <소스>/infra/server/init-env.sh` 를 다시 돌려 빠진 값을 채운다. 값을 바꾼 뒤에는 PC 의 `.env` 사본도 다시 받아 둔다.
 - 수동 배포(2단계·2-2단계 방법)도 그대로 쓸 수 있다. CI 가 막혔을 때 쓴다.
 - Runner 상태는 `sudo gitlab-runner status`, 로그는 `journalctl -u gitlab-runner -f`.
+
+## Nginx 설정을 바꿀 때
+
+CI 는 Nginx 설정을 배포하지 않는다. `nginx/` 를 바꿔 머지했으면 팀에 미리 알리고 서버에서 직접 적용한다. 소스는 2단계 1, 2 로 올린다.
+
+```bash
+sudo install -m 644 /srv/nightingale/src/infra/nginx/snippets/nightingale-proxy.conf /etc/nginx/snippets/nightingale-proxy.conf
+sudo install -m 644 /srv/nightingale/src/infra/nginx/nightingale.conf /etc/nginx/sites-available/nightingale
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+`nginx -t` 가 실패하면 reload 하지 않으므로 이전 설정이 그대로 돈다. 파일을 고쳐 다시 올린다.
 
 ## 서버가 초기화됐을 때
 
