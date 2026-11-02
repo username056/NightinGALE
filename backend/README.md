@@ -80,9 +80,9 @@ backend/
 │   ├── common/        config(보안·CORS·OpenAPI·설정 프로퍼티), storage(S3 클라이언트)
 │   ├── realtime/      WebSocket 설정, 병동 구독·브로드캐스트, Envelope
 │   ├── ward/          병동·도면·구역·경계·관리자 설정, 스냅샷
-│   ├── patient/       PatientLink(EMR 환자 ID ↔ 태그, 연결 기간), 외출 허가
+│   ├── patient/       환자–태그 연결·해제(PUT·DELETE /api/devices/{id}/patient-link, 이력 보존), 태그 → 환자(resolveTag), 외출 허가
 │   ├── nurse/         로그인·내 정보(API-01·02), JWT 발급·검증, 근무조(DAY/NIGHT), NurseRef
-│   ├── device/        태그·앵커·센서 등록, 장비 목록·연결 상태
+│   ├── device/        장치 등록(POST /api/devices), 병동 장치 목록(API-08), 연결 상태(15초 미수신이면 끊김, 바뀌면 device.status)
 │   ├── positioning/   받은 위치 저장(POST /api/positions, 같은 서버의 위치 팀 프로그램이 계산), 환자 연결해 전송, 감시 공백 판단
 │   ├── safety/        SafetyEvent(낙상 의심·이탈·장시간 미동·패턴 변화), 경보 수락·에스컬레이션
 │   ├── fall/          낙상 의심 감지. 가속도 수신(FD-01), 태그별 2초 창 → 낙상 AI 점수(FD-02) → 연속 판정·묶기 → 경보 생성
@@ -172,7 +172,7 @@ new WebSocket(`wss://…/ws/wards/${wardId}`, ['bearer', accessToken])
 
 - `@SpringBootTest` 는 `TestcontainersConfiguration` 을 `@Import` 하고 `@ActiveProfiles("test")` 를 붙인다. PostgreSQL 컨테이너가 자동으로 뜨고 Flyway 가 적용된다.
 - Docker 가 꺼져 있으면 DB 테스트가 실패한다. 순수 단위 테스트는 `@SpringBootTest` 없이 작성한다.
-- 들어 있는 테스트: 컨텍스트 기동(`NightingaleApplicationTests`), 헬스·OpenAPI(`HealthEndpointTest`), WebSocket 브로드캐스트·동시 전송 순서(`WardSocketHandlerTest`), 멈춘 연결 격리(`WardSocketHandlerSlowClientTest`, Docker 불필요), 실시간 연결 토큰 확인(`WardSocketAuthTest`), 토큰 만료 시 끊기(`WardSubscriberExpiryTest`, Docker 불필요), 낙상 가속도 수신·중복·ACK(`SensorBatchApiTest`), 수신부터 경보까지(`FallPipelineIntegrationTest`, AI 는 가짜), 낙상 판정 버퍼·연속 판정·묶기(`fall.detect` 아래, Docker 불필요).
+- 들어 있는 테스트: 컨텍스트 기동(`NightingaleApplicationTests`), 헬스·OpenAPI(`HealthEndpointTest`), WebSocket 브로드캐스트·동시 전송 순서(`WardSocketHandlerTest`), 멈춘 연결 격리(`WardSocketHandlerSlowClientTest`, Docker 불필요), 실시간 연결 토큰 확인(`WardSocketAuthTest`), 토큰 만료 시 끊기(`WardSubscriberExpiryTest`, Docker 불필요), 낙상 가속도 수신·중복·ACK(`SensorBatchApiTest`), 수신부터 경보까지(`FallPipelineIntegrationTest`, AI 는 가짜), 낙상 판정 버퍼·연속 판정·묶기(`fall.detect` 아래, Docker 불필요), 장치 등록·목록(`DeviceApiTest`), 연결 상태 알림(`DeviceStatusMonitorTest`), 환자–태그 연결·해제(`PatientLinkApiTest`).
 
 ## 아직 없는 것
 

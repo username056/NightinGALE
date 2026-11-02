@@ -26,6 +26,17 @@ public enum ErrorCode {
   // NURSE: 로그인(API-01)
   NURSE_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 틀렸습니다."),
 
+  // WARD: 병동
+  WARD_NOT_FOUND(HttpStatus.NOT_FOUND, "병동을 찾을 수 없습니다."),
+
+  // DEVICE: 장치
+  DEVICE_NOT_FOUND(HttpStatus.NOT_FOUND, "장치를 찾을 수 없습니다."),
+  DEVICE_DUPLICATED(HttpStatus.CONFLICT, "이미 등록된 장치 ID 입니다."),
+
+  // PATIENT: 환자–태그 연결
+  PATIENT_LINK_NOT_PATIENT_TAG(HttpStatus.BAD_REQUEST, "환자 태그에만 환자를 연결할 수 있습니다."),
+  PATIENT_LINK_TAG_IN_USE(HttpStatus.CONFLICT, "다른 환자에게 연결된 태그입니다. 먼저 연결을 해제하세요."),
+
   // ALERT: 경보
   ALERT_NOT_FOUND(HttpStatus.NOT_FOUND, "경보를 찾을 수 없습니다."),
   ALERT_NOT_OPEN(HttpStatus.CONFLICT, "열린 경보가 아니라 바꿀 수 없습니다."),
