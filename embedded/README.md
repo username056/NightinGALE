@@ -271,6 +271,21 @@ python embedded\uwb_twr_fields\fields_logger.py summary data\uwb\u3_twr_fields.c
 - **`aoa_azimuth_fom`은 늘 100이라** 이 조건에서는 측정 신뢰도를 구분하는 데 쓸 수 없었다. 위치 계산은 계획대로 거리만 쓴다.
 - **거리 편향이 위 「Shield ↔ Stella 거리 실측」과 다르다.** 같은 짝·같은 자세에서 이번에는 바닥 1m 0, 2m +16, 3m −6cm였다(그때는 +17, +27, +56~60). 이번 측정은 모두 복도에서 했다. 앵커별 고정 보정값을 정하기 전에 같은 자리에서 다시 재야 한다.
 
+### AoA·RSSI 설정과 조건별 측정 (계획서 C4·C5)
+
+`uwb_twr_fields.ino` 맨 위의 `AOA_RESULT_REQ`, `RSSI_REPORTING`으로 세션 시작 전에 앱 설정을 바꿀 수 있다(S15P31C101-494). `-1`이면 설정을 보내지 않고 칩 기본값을 쓴다. 부팅할 때 `[UWB] AOA_RESULT_REQ=… RSSI_REPORTING=…`을 찍는다.
+
+```cpp
+#define AOA_RESULT_REQ -1   // 0 끔, 1 방위각·고도각, 2 방위각만 ±90°, 3 방위각만 ±180°, 4 고도각만
+#define RSSI_REPORTING 1    // 0 끔, 1 켬
+```
+
+2026-11-02, 위와 같은 복도에서 설정 3가지와 가림·방향 9가지 조건을 2m에서 쟀다([`u3_twr_conditions.csv`](../data/uwb/u3_twr_conditions.csv)). 결과와 판단은 [`docs/measurements/twr_fields.md`](../docs/measurements/twr_fields.md)에 정리했다. 요약:
+
+- `RSSI_REPORTING 1`이면 rssi가 147~164로 나온다. 기본값에서는 0이다.
+- `AOA_RESULT_REQ 1`은 기본값과 같고(고도각 0), `3`은 방위각이 −2.9°로 고정돼 쓸 수 없다.
+- AoA·nlos·rssi 모두 위치 계산 가중치로 쓰지 않는다. 앵커 펌웨어는 `RSSI_REPORTING 1`로 rssi를 기록만 한다.
+
 ### 주의
 
 - **두 UWB 라이브러리 모두 ArduinoBLE이 있어야 컴파일된다.** BLE를 쓰지 않는 예제도 `UWBSessionManager.hpp`가 `ArduinoBLE.h`를 include한다. PortentaUWBShield의 `library.properties`에는 이 의존성이 적혀 있지 않다.

@@ -1,10 +1,16 @@
 // U3: Portenta C33 + UWB Shield(Controller)가 받는 측정마다 uwb::twr_mesr의 모든 필드를 한 줄씩 찍는다(S15P31C101-493).
 // 짝: Stella에 ../uwb_twr/stella_controlee. PC에서 fields_logger.py가 "F,"로 시작하는 줄만 골라 기록한다.
-// UWB 세션 부분은 ../uwb_distance_log와 같다. AoA·RSSI 관련 앱 설정(AoaResultReq, RssiReporting)은 건드리지 않고 칩 기본값으로 둔다.
+// UWB 세션 부분은 ../uwb_distance_log와 같다.
 #include <PortentaUWBShield.h>
 
 // 라이브러리 로그를 줄여 "F," 줄이 다른 스레드의 로그와 섞여 깨지지 않게 한다
 #define UWB_LOG_LEVEL uwb::LogLevel::UWB_INFO_LEVEL
+
+// AoA·RSSI 앱 설정(S15P31C101-494). -1이면 건드리지 않고 칩 기본값을 쓴다(493 측정은 둘 다 -1).
+// AOA_RESULT_REQ(0x0D, FiRa): 0 끔, 1 방위각 ±180°·고도각 ±90°, 2 방위각만 ±90°, 3 방위각만 ±180°, 4 고도각만
+// RSSI_REPORTING(0x13): 0 끔, 1 켬
+#define AOA_RESULT_REQ -1
+#define RSSI_REPORTING 1
 
 // 측정 1건:
 // F,board_ms,seq,interval_ms,rcr,peer,status,nlos,distance,rssi,
@@ -77,6 +83,16 @@ void setup() {
     delay(50);
   }
   static UWBRangingController session(0x11223344, src, dst);
+  Serial.print("[UWB] AOA_RESULT_REQ=");
+  Serial.print(AOA_RESULT_REQ);
+  Serial.print(" RSSI_REPORTING=");
+  Serial.println(RSSI_REPORTING);
+#if AOA_RESULT_REQ >= 0
+  session.appParams.addOrUpdateParam(buildScalar(uwb::AppConfigId::AoaResultReq, AOA_RESULT_REQ));
+#endif
+#if RSSI_REPORTING >= 0
+  session.appParams.addOrUpdateParam(buildScalar(uwb::AppConfigId::RssiReporting, RSSI_REPORTING));
+#endif
   UWBSessionManager.addSession(session);
   uwb::Status result = session.init();
   Serial.print("[UWB] init 0x");
