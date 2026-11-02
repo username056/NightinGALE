@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -19,7 +20,7 @@ public class InMemoryPatientRepository implements PatientRepository {
   private static final Comparator<Patient> BY_ROOM_AND_BED =
       Comparator.comparing(Patient::roomName).thenComparingInt(Patient::bedNo);
 
-  // 2차(MEMR-04 수정)에서 값을 바꿔 넣으므로 동시 접근에 안전한 맵을 쓴다
+  // 환자 수정(MEMR-04)이 값을 바꿔 넣으므로 동시 접근에 안전한 맵을 쓴다
   private final Map<String, Patient> byId;
 
   public InMemoryPatientRepository(MockEmrProperties properties, ObjectMapper objectMapper) {
@@ -44,5 +45,11 @@ public class InMemoryPatientRepository implements PatientRepository {
   @Override
   public Optional<Patient> findById(String emrPatientId) {
     return Optional.ofNullable(byId.get(emrPatientId));
+  }
+
+  @Override
+  public Optional<Patient> update(String emrPatientId, UnaryOperator<Patient> change) {
+    return Optional.ofNullable(
+        byId.computeIfPresent(emrPatientId, (id, patient) -> change.apply(patient)));
   }
 }

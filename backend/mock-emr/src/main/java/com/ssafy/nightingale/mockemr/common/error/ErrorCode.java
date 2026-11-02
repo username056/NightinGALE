@@ -6,7 +6,9 @@ import org.springframework.http.HttpStatus;
 public enum ErrorCode {
   VALIDATION_FAILED(HttpStatus.BAD_REQUEST),
   LOGIN_FAILED(HttpStatus.UNAUTHORIZED),
-  PATIENT_NOT_FOUND(HttpStatus.NOT_FOUND);
+  API_KEY_INVALID(HttpStatus.UNAUTHORIZED),
+  PATIENT_NOT_FOUND(HttpStatus.NOT_FOUND),
+  EXTERNAL_ID_CONFLICT(HttpStatus.CONFLICT);
 
   private final HttpStatus status;
 
