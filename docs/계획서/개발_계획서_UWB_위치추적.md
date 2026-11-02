@@ -143,11 +143,11 @@ DS-TWR은 **거리를 전송하지 않는다.** 3회 교환의 **송수신 시�
 |---|---|---|---|
 | `peer_addr[8]` | uint8[8] | 상대 MAC (SHORT는 앞 2B) | |
 | `status` | uint8 | **0 = 성공** | |
-| `nlos` | uint8 | 비가시선 플래그 | 0/1 추정, 확인 필요 |
-| `distance` | uint16 | 거리. **0xFFFF = 실패** | cm (U2 실측). 실제보다 길게 나옴: 1m +17, 2m +27, 3m +56~60 |
-| `rssi` | uint8 | 수신 세기 | 형식 확인 필요 |
-| `aoa_azimuth`, `aoa_elevation` | int16 | 상대 방향 (SR150 앵커만) | Q9.7 도, 확인 필요 |
-| `aoa_*_fom` | uint8 | 각도 신뢰도 | |
+| `nlos` | uint8 | 비가시선 플래그 | 0/1. 가림 없는 3m에서도 81~92%가 1이고 거리 오차와 맞지 않음(U3). 가림 조건 비교는 C5 |
+| `distance` | uint16 | 거리. **0xFFFF = 실패** | cm (U2 실측). 편향은 회차마다 다름: U2 1·2·3m +17·+27·+56~60, U3 0·+16·−6 |
+| `rssi` | uint8 | 수신 세기 | 기본 설정에서는 늘 0(U3). `RssiReporting` 설정 확인 필요 |
+| `aoa_azimuth`, `aoa_elevation` | int16 | 상대 방향 (SR150 앵커만) | Q9.7 도로 추정. 기본 설정에서 방위각은 나오고 고도각은 0. 방위각이 ±60° 근처에서 막히고 공중 3m에서는 2°와 60°를 오감(U3). 실제 각도 비교는 C4 |
+| `aoa_*_fom` | uint8 | 각도 신뢰도 | 방위각 fom은 1·2·3m에서 늘 100(U3) |
 | `slot_index` | uint8 | 슬롯 번호 | |
 
 유효 규칙: `status == 0 && distance != 0xFFFF`.

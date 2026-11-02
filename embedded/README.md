@@ -215,7 +215,7 @@ python embedded\uwb_distance_log\dist_logger.py log --port COM4 --true-cm 100 --
 python embedded\uwb_distance_log\dist_logger.py summary data\uwb\u2_shield_stella_100.csv data\uwb\u2_shield_stella_200.csv data\uwb\u2_shield_stella_300.csv
 ```
 
-측정 조건: 두 보드 모두 부품 면(UWB 모듈 안테나)이 천장을 향하게 눕혔고, 거리는 Shield UWB 모듈 중심에서 Stella UWB 모듈 중심까지 쟀다. 사람 몸이나 장애물로 가리지 않았다. 아래 값은 `status == 0 && distance != 0xFFFF`인 측정만 쓴다.
+측정 조건: 두 보드의 UWB 모듈이 서로를 향하게 놓았고, 거리는 Shield UWB 모듈 중심에서 Stella UWB 모듈 중심까지 쟀다. 사람 몸이나 장애물로 가리지 않았다. 아래 값은 `status == 0 && distance != 0xFFFF`인 측정만 쓴다.
 
 | 실제 거리 | 장소 | 파일 | 성공률 | 평균 | 중앙값 | 표준편차 | 범위 | 편향(평균 − 실제) |
 |---|---|---|---|---|---|---|---|---|
@@ -236,8 +236,40 @@ python embedded\uwb_distance_log\dist_logger.py summary data\uwb\u2_shield_stell
 
 - **1m는 2·3m와 다른 회차다.** 1m를 잰 뒤 C33을 리셋했고, 2·3m(실내)는 리셋 뒤에 이어서 쟀다. 3m(복도)는 그 뒤 다른 장소에서 쟀다.
 - **3m는 보드를 놓은 직후 흔들린다.** 복도 3m에서 처음 30초는 324~375로 흔들렸고, 이후 30초는 중앙값 357~358, 표준편차 2.5로 안정됐다.
-- **같은 날 먼저 잰 1차 측정([`u2_shield_stella.csv`](../data/uwb/u2_shield_stella.csv))은 분석에서 뺐다.** 모듈 중심을 기준점으로 정하기 전에 쟀고, 1m가 150, 3m가 227로 위 결과와 맞지 않는다. 그때 3m에서는 상태 `0x24`(36)·`0x82`(130) 실패가 섞여 성공률이 35~78%였다.
+- **같은 날 먼저 잰 1차 측정([`u2_shield_stella.csv`](../data/uwb/u2_shield_stella.csv))은 분석에서 뺐다.** 두 보드 모두 부품 면이 천장을 향하게 눕힌 자세였고, 모듈 중심을 기준점으로 정하기 전에 쟀다. 1m가 150, 3m가 227로 위 결과와 맞지 않는다. 그때 3m에서는 상태 `0x24`(36)·`0x82`(130) 실패가 섞여 성공률이 35~78%였다.
 - **CSV를 Excel에서 저장하면 `pc_ms`가 `1.79E+12`로 뭉개진다**(`u2_shield_stella_100.csv`). 분석에 쓰는 `board_ms`와 거리는 그대로다. CSV는 Excel로 열어 보기만 한다. 또 Excel이 파일을 열고 있으면 `dist_logger.py log`가 `PermissionError`로 끝난다.
+
+### twr_mesr 전 필드 확인 (계획서 U3)
+
+2026-11-02, 위 거리 실측과 같은 짝(Shield Controller ↔ Stella `uwb_twr/stella_controlee`)으로 측정 1건(`uwb::twr_mesr`)의 모든 필드를 찍었다(S15P31C101-493). C33에는 [`uwb_twr_fields`](uwb_twr_fields/uwb_twr_fields.ino)를 올린다. 측정마다 `F,` 한 줄에 상대 주소, status, nlos, distance, rssi, AoA 각도 4개와 각 fom, slot, 측거 주기를 찍는다. AoA·RSSI 관련 앱 설정(`AoaResultReq`, `RssiReporting`)은 건드리지 않고 칩 기본값을 썼다. PC에서는 [`fields_logger.py`](uwb_twr_fields/fields_logger.py)로 조건 이름(`--label`)과 함께 기록한다.
+
+```
+python embedded\uwb_twr_fields\fields_logger.py log --port COM4 --label clear --true-cm 100 --seconds 60 --out data\uwb\u3_twr_fields.csv
+python embedded\uwb_twr_fields\fields_logger.py summary data\uwb\u3_twr_fields.csv
+```
+
+측정 조건: 복도에서 두 보드의 UWB 모듈이 서로를 향하게 놓고, 가림 없이 60초(301건)씩 쟀다. 보드를 바닥에 놓은 조건(`clear`, 1·2·3m)과 두 사람이 각각 보드를 바닥에서 130cm 높이로 들고 잰 조건(`air`, 1·3m) 두 가지다. 결과는 [`u3_twr_fields.csv`](../data/uwb/u3_twr_fields.csv)에 있고, 모든 조건에서 성공률 100%였다.
+
+| 필드 | 바닥 1m | 바닥 2m | 바닥 3m | 공중 1m | 공중 3m | 내용 |
+|---|---|---|---|---|---|---|
+| `distance` 중앙값 [범위] | 100 [96~105] | 216 [195~225] | 294 [288~310] | 100 [91~109] | 286 [278~294] | |
+| `nlos` = 1 비율 | 0% | 4% | 81% | 9% | 92% | 가림이 없어도 3m에서는 대부분 1 |
+| `aoa_azimuth` (÷128, 도) | −3.4 [−4.9~−2.3] | 0.4 [−4.2~60] | 11.1 [8.8~12.6] | 16.9 [1.3~59.3] | 59.4 [−0.7~60] | 60° 근처에서 막힌다 |
+| `aoa_azimuth_fom` | 100 | 100 | 100 | 100 | 100 | 늘 100 |
+| `aoa_elevation`, fom | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 보고되지 않는다 |
+| `aoa_dest_*`, fom | 0 | 0 | 0 | 0 | 0 | 상대(Stella, SR040)는 AoA가 없다 |
+| `rssi` | 0 | 0 | 0 | 0 | 0 | 기본 설정에서는 보고되지 않는 것으로 보인다 |
+| `slot_index` | 5 | 5 | 5 | 5 | 5 | |
+| 측거 주기(`currRangeInterval`) | 200ms | 200ms | 200ms | 200ms | 200ms | |
+| 상대 주소 | `2222` | `2222` | `2222` | `2222` | `2222` | |
+
+알게 된 것:
+
+- **거리는 바닥과 공중이 거의 같다.** 1m는 둘 다 100, 3m는 294와 286이었다. 바닥 반사나 보드를 든 사람의 몸이 거리를 크게 바꾸지는 않았다.
+- **`nlos` 플래그는 거리 오차와 맞지 않았다.** 가림이 없는데도 3m에서 81~92%가 1이었고, `nlos`가 0인 측정과 1인 측정의 거리 중앙값이 같았다(바닥 3m 294·294, 공중 3m 284·286). 몸 가림을 잡는지는 S15P31C101-494에서 가림 조건과 비교한다.
+- **방위각은 아직 믿고 쓸 수 없다.** 바닥에서는 측정마다 ±1~2° 안에서 안정적이었다. 하지만 공중 3m에서는 약 2°와 약 60°를 10~30초 단위로 오갔고, 301건 중 178건이 59° 이상이었다. 원시값 최대가 7679(≈ 60.0°)라 ±60° 근처에서 값이 막히는 것으로 보인다. 공중 1m는 60초 동안 11°에서 26°로 점점 커졌다. 공중 측정은 손으로 들고 했으므로 보드가 돌아가거나 흔들렸을 수 있고, 들고 있는 사람의 몸이 모듈 가까이 있었다. 이런 값에도 fom은 100이었다. 원시값을 128로 나눈 것은 Q9.7로 본 것이고, 보드를 돌려 실제 각도와 비교하는 것은 494에서 한다.
+- **`aoa_azimuth_fom`은 늘 100이라** 이 조건에서는 측정 신뢰도를 구분하는 데 쓸 수 없었다. 위치 계산은 계획대로 거리만 쓴다.
+- **거리 편향이 위 「Shield ↔ Stella 거리 실측」과 다르다.** 같은 짝·같은 자세에서 이번에는 바닥 1m 0, 2m +16, 3m −6cm였다(그때는 +17, +27, +56~60). 이번 측정은 모두 복도에서 했다. 앵커별 고정 보정값을 정하기 전에 같은 자리에서 다시 재야 한다.
 
 ### 주의
 
