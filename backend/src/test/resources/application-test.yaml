@@ -6,6 +6,7 @@ nightingale:
       secret: test-jwt-secret-0123456789-0123456789
     service-keys:
       "[FALL_AI]": test-fall-ai-service-key
+      "[GATEWAY]": test-gateway-service-key
       "[REPLAY]": test-replay-service-key
   dev:
     enabled: true

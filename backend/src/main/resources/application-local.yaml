@@ -7,6 +7,7 @@ nightingale:
     # 로컬 전용 기본값. 운영 키로 사용하지 않는다.
     service-keys:
       "[FALL_AI]": ${FALL_AI_SERVICE_KEY:local-fall-ai-service-key-change-me}
+      "[GATEWAY]": ${GATEWAY_SERVICE_KEY:local-gateway-service-key-change-me}
       "[REPLAY]": ${REPLAY_SERVICE_KEY:local-replay-service-key-change-me}
   dev:
     enabled: true # 재생 도구용 /api/internal/dev/** 를 연다
