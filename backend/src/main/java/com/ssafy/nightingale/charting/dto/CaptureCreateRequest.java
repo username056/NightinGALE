@@ -1,9 +1,11 @@
 package com.ssafy.nightingale.charting.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.ssafy.nightingale.charting.TemplateType;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -11,17 +13,16 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * CHT-01 구술 접수(/api/captures) 입력 계약(S15P31C101-317). 서버는 음성을 받지 않는다. STT·화자 분리와 원본 음성 폐기는 앱 담당이다.
- */
+/** CHT-01 라운딩 접수(/api/captures) 입력 계약. 업로드된 음성 자산과 시간순 STT 결과를 연결한다. */
 public record CaptureCreateRequest(
+    @Schema(description = "앱이 생성한 재시도 중복 방지 ID") @NotNull UUID clientCaptureId,
     @Schema(description = "구술 시각(UTC)", example = "2026-11-03T05:12:30Z") @NotNull
         Instant capturedAt,
     @Schema(description = "차팅 양식", example = "ROUNDING") @NotNull TemplateType templateType,
     @ArraySchema(
             arraySchema =
                 @Schema(
-                    description = "근접 후보 태그 ID. 근처에 태그가 없으면 빈 배열",
+                    description = "1.5m 안의 환자 태그 ID를 가까운 순서로 보낸다. 후보가 없으면 빈 배열",
                     example = "[\"patient-tag-01\"]"))
         @NotNull
         List<@NotBlank String> candidateTagIds,
@@ -30,5 +31,44 @@ public record CaptureCreateRequest(
             example = "0f8e2c4a-6a7b-4c1d-9e2f-3b4a5c6d7e8f",
             nullable = true)
         UUID alertId,
+    @Schema(description = "백엔드가 발급하고 업로드 완료를 확인한 원본 음성 자산") @Valid @NotNull AudioReferenceDto audio,
     @ArraySchema(arraySchema = @Schema(description = "발화 목록. 1개 이상")) @NotEmpty
-        List<@Valid @NotNull UtteranceDto> utterances) {}
+        List<@Valid @NotNull UtteranceDto> utterances) {
+
+  @JsonIgnore
+  @Schema(hidden = true)
+  @AssertTrue(message = "발화 sequence는 1부터 배열 순서대로 증가해야 합니다.")
+  public boolean isUtteranceSequenceValid() {
+    if (utterances == null || utterances.isEmpty()) {
+      return true;
+    }
+    for (int index = 0; index < utterances.size(); index++) {
+      UtteranceDto utterance = utterances.get(index);
+      if (utterance == null || utterance.sequence() == null || utterance.sequence() != index + 1) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** 시작 시각은 오름차순이어야 하지만 서로 다른 화자의 발화 시간 구간은 겹칠 수 있다. */
+  @JsonIgnore
+  @Schema(hidden = true)
+  @AssertTrue(message = "발화 startMs는 시간순으로 와야 합니다.")
+  public boolean isUtteranceStartOrderValid() {
+    if (utterances == null || utterances.isEmpty()) {
+      return true;
+    }
+    Long previousStartMs = null;
+    for (UtteranceDto utterance : utterances) {
+      if (utterance == null || utterance.startMs() == null) {
+        continue;
+      }
+      if (previousStartMs != null && utterance.startMs() < previousStartMs) {
+        return false;
+      }
+      previousStartMs = utterance.startMs();
+    }
+    return true;
+  }
+}

@@ -1,0 +1,73 @@
+package com.ssafy.nightingale.charting.dto;
+
+import com.ssafy.nightingale.charting.DraftStatus;
+import com.ssafy.nightingale.charting.FieldSource;
+import com.ssafy.nightingale.charting.PatientMatchMethod;
+import com.ssafy.nightingale.charting.PatientMatchStatus;
+import com.ssafy.nightingale.charting.Speaker;
+import com.ssafy.nightingale.charting.TemplateType;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** 프론트 검토 화면 한 번의 조회에 필요한 조합 응답. DB 조인은 백엔드가 끝내서 돌려준다. */
+public record DraftReviewResponse(
+    UUID draftId,
+    UUID captureId,
+    int version,
+    DraftStatus status,
+    TemplateType templateType,
+    @Schema(nullable = true) Instant confirmedAt,
+    @Schema(nullable = true) String confirmedBy,
+    @Schema(nullable = true) Instant copiedAt,
+    @Schema(nullable = true) String copiedBy,
+    PatientMatchView patientMatch,
+    @Schema(nullable = true) AudioView audio,
+    List<UtteranceView> utterances,
+    List<FieldView> fields) {
+
+  public record AudioView(UUID audioAssetId, boolean available, long durationMs) {}
+
+  public record PatientMatchView(
+      PatientMatchStatus status,
+      @Schema(nullable = true) PatientMatchMethod method,
+      @Schema(nullable = true) String patientId,
+      @Schema(nullable = true) String reason,
+      List<PatientCandidateView> candidates) {}
+
+  public record PatientCandidateView(
+      String patientId,
+      String tagId,
+      String displayName,
+      String roomName,
+      @Schema(nullable = true) Integer bedNo) {}
+
+  public record UtteranceView(
+      UUID utteranceId,
+      int sequence,
+      String speakerLabel,
+      Speaker speaker,
+      long startMs,
+      long endMs,
+      String text,
+      @Schema(nullable = true) Double confidence,
+      List<AnnotationView> annotations) {}
+
+  public record AnnotationView(
+      @Schema(description = "주석 종류. 값 목록은 GMS 사실 추출 결과 형식과 함께 후속 확정한다") String type,
+      String value,
+      int startOffset,
+      int endOffset) {}
+
+  public record FieldView(
+      String fieldKey,
+      String label,
+      @Schema(nullable = true) String value,
+      boolean required,
+      FieldSource source,
+      List<FieldEvidenceView> evidence) {}
+
+  /** 필드 값의 근거 발화와 실제로 재생할 원본 음성 구간. */
+  public record FieldEvidenceView(UUID utteranceId, long startMs, long endMs) {}
+}
