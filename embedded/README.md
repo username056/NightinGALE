@@ -157,7 +157,7 @@ Shield ↔ Stella에서는 같은 시각에 Shield `72`, Stella `69`~`80`이 나
 
 Stella 스케치는 공식 `StellaUWB/UWB_Tracker`에서 세션 생성만 예제 주석에 적힌 RESPONDER/CONTROLEE 형태(`UWBTracker(0x11223344, dstAddr, srcAddr, uwb::DeviceRole::RESPONDER, uwb::DeviceType::CONTROLEE)`)로 바꾼 것이다. 원본 예제의 변수 이름과 주석은 Controller 기준이라 `dstAddr`(0x2222)가 이 보드의 주소가 된다. 공식 `StellaUWB/UWB_RangingControlee`로는 시험하지 않았다.
 
-`cm`는 스케치가 붙인 글자이고 라이브러리가 알려준 단위가 아니다. 값의 크기로는 cm일 가능성이 높지만, 단위는 S15P31C101-307에서 줄자로 확정한다(계획서 C1).
+`cm`는 스케치가 붙인 글자이고 라이브러리가 알려준 단위가 아니다. 단위는 아래 「Shield ↔ Stella 거리 실측」에서 줄자로 재어 cm로 확인했다(계획서 C1).
 
 원인 후보(미확인): 공식 Controller 예제의 SET_APP_CONFIG 패킷(`UWB_RX_LEVEL` 로그)에서 상대 주소가 `0x2222` 2바이트가 아니라 8바이트(`51 07 00 …`)로 나갔다. `UWBAppParamList::destinationMacAddr`이 주소 바이트를 복사하지 않고 생성자 인자의 포인터를 저장하기 때문으로 보인다. 이 상태에서 `RANGE_START`는 성공 응답 뒤 곧바로 `SESSION_STATUS_NTF`(상태 IDLE, 이유 `0x8D`)로 끝났다. 이 측정은 상대 보드 없이 한 것이다.
 
@@ -206,6 +206,39 @@ C33의 Wi-Fi와 BLE는 같은 ESP32-C3 모듈이 처리하지만 MCU와 붙는 �
 - 업로드 직후 첫 실행에서 `[UWB] start 0x0` 뒤로 C33 시리얼 출력이 멈추고 BLE 광고도 없었다(1회). 이때도 UWB 칩은 혼자 측거를 계속해 Stella에는 거리가 찍혔다. 리셋 버튼을 한 번 누르니 정상으로 돌았다. Stella에 거리가 나온다고 C33 MCU가 살아 있다는 뜻은 아니다.
 - 노트북 블루투스가 꺼져 있으면 `bleak`이 `Bluetooth radio is not powered on`으로 끝난다. 수신기 경로 인자는 cmd에서는 `%USERPROFILE%`, PowerShell에서는 `$env:USERPROFILE`을 쓴다.
 
+### Shield ↔ Stella 거리 실측 (계획서 U2·C1)
+
+2026-11-02, Portenta C33 + UWB Shield(Controller) ↔ Stella(`uwb_twr/stella_controlee`)로 줄자로 잰 거리와 원시 `distance`를 비교했다(S15P31C101-307). C33에는 [`uwb_distance_log`](uwb_distance_log/uwb_distance_log.ino)를 올린다. 세션은 `uwb_twr/c33_controller`와 같고, 측정마다 `M,board_ms,seq,status,distance_raw` 한 줄을 찍는다. PC에서는 [`dist_logger.py`](uwb_distance_log/dist_logger.py)(`pip install pyserial`)로 거리마다 60초(약 300건)씩 기록한다.
+
+```
+python embedded\uwb_distance_log\dist_logger.py log --port COM4 --true-cm 100 --seconds 60 --out data\uwb\u2_shield_stella_100.csv
+python embedded\uwb_distance_log\dist_logger.py summary data\uwb\u2_shield_stella_100.csv data\uwb\u2_shield_stella_200.csv data\uwb\u2_shield_stella_300.csv
+```
+
+측정 조건: 두 보드 모두 부품 면(UWB 모듈 안테나)이 천장을 향하게 눕혔고, 거리는 Shield UWB 모듈 중심에서 Stella UWB 모듈 중심까지 쟀다. 사람 몸이나 장애물로 가리지 않았다. 아래 값은 `status == 0 && distance != 0xFFFF`인 측정만 쓴다.
+
+| 실제 거리 | 장소 | 파일 | 성공률 | 평균 | 중앙값 | 표준편차 | 범위 | 편향(평균 − 실제) |
+|---|---|---|---|---|---|---|---|---|
+| 100cm | 실내 | [`u2_shield_stella_100.csv`](../data/uwb/u2_shield_stella_100.csv) | 100% (301/301) | 117.0 | 114 | 7.6 | 104~140 | +17.0 |
+| 200cm | 실내 | [`u2_shield_stella_200.csv`](../data/uwb/u2_shield_stella_200.csv) | 99.7% (300/301) | 227.4 | 227 | 3.0 | 220~237 | +27.4 |
+| 300cm | 실내 | [`u2_shield_stella_300.csv`](../data/uwb/u2_shield_stella_300.csv) | 99.0% (298/301) | 359.7 | 362 | 10.5 | 319~379 | +59.7 |
+| 300cm | 장애물 없는 복도 | [`u2_shield_stella_300_v2.csv`](../data/uwb/u2_shield_stella_300_v2.csv) | 100% (301/301) | 355.6 | 358 | 8.9 | 324~375 | +55.6 |
+
+실내 세 거리의 평균으로 맞춘 직선은 `raw = 1.214 × true_cm − 8.0`이다. 실패는 모두 상태 `0x21`(상대 응답 없음)이었다.
+
+결론:
+
+- **`distance` 단위는 cm다**(계획서 C1). 기울기가 1 근처이고, mm라면 10 근처여야 한다. 매뉴얼의 mm 설명은 이 구성에 맞지 않는다.
+- **거리가 멀수록 실제보다 길게 나온다.** 편향이 1m +17, 2m +27, 3m +56~60cm로 일정하지 않아 오프셋 하나로는 보정되지 않는다. 3m는 실내와 복도에서 거의 같아 장소의 반사 때문이 아니다.
+- 원인(거리에 비례하는 오차인지, 3m 근처에서 뛰는 것인지)은 5m 이상 측정이 없어 가르지 못했다. 5·10m는 계획서 10.1 거리 정확도 측정에서 잰다.
+
+측정 중 확인한 것:
+
+- **1m는 2·3m와 다른 회차다.** 1m를 잰 뒤 C33을 리셋했고, 2·3m(실내)는 리셋 뒤에 이어서 쟀다. 3m(복도)는 그 뒤 다른 장소에서 쟀다.
+- **3m는 보드를 놓은 직후 흔들린다.** 복도 3m에서 처음 30초는 324~375로 흔들렸고, 이후 30초는 중앙값 357~358, 표준편차 2.5로 안정됐다.
+- **같은 날 먼저 잰 1차 측정([`u2_shield_stella.csv`](../data/uwb/u2_shield_stella.csv))은 분석에서 뺐다.** 모듈 중심을 기준점으로 정하기 전에 쟀고, 1m가 150, 3m가 227로 위 결과와 맞지 않는다. 그때 3m에서는 상태 `0x24`(36)·`0x82`(130) 실패가 섞여 성공률이 35~78%였다.
+- **CSV를 Excel에서 저장하면 `pc_ms`가 `1.79E+12`로 뭉개진다**(`u2_shield_stella_100.csv`). 분석에 쓰는 `board_ms`와 거리는 그대로다. CSV는 Excel로 열어 보기만 한다. 또 Excel이 파일을 열고 있으면 `dist_logger.py log`가 `PermissionError`로 끝난다.
+
 ### 주의
 
 - **두 UWB 라이브러리 모두 ArduinoBLE이 있어야 컴파일된다.** BLE를 쓰지 않는 예제도 `UWBSessionManager.hpp`가 `ArduinoBLE.h`를 include한다. PortentaUWBShield의 `library.properties`에는 이 의존성이 적혀 있지 않다.
@@ -213,4 +246,4 @@ C33의 Wi-Fi와 BLE는 같은 ESP32-C3 모듈이 처리하지만 MCU와 붙는 �
 - **C33에서 UWB 측거 중 Wi-Fi를 켜면 측거가 멈추고 Wi-Fi도 연결되지 않는다.** Truesense가 SPI 버스 공유 때문이라고 답변했고([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12)), 우리 보드에서도 재현됐다(위 「C33 UWB 측거 중 Wi-Fi 송신 시험」). BLE는 측거와 함께 쓸 수 있다(위 「C33 UWB 측거 중 BLE 송신 시험」).
 - **업로드 후 `UWBD IO GPIO Pin not supported 6` 로그와 세션 시작 실패가 보고되어 있다**([이슈 #5](https://github.com/Truesense-it/PortentaUWBShield/issues/5)). 우리 C33에서도 공식 1:1 예제로 재현됐고, `uwb_twr/` 스케치로 우회했다(위 「업로드와 1:1 측거 확인」).
 - **공식 1:1 예제의 역할은 계획서 U2와 반대다.** 매뉴얼은 Stella가 Controller(`UWBTracker`), Shield가 Controlee(`UWBRangingControlee`)다. 세션 ID `0x11223344`, 주소 Stella `0x2222` ↔ Shield `0x1111`.
-- **거리 단위**: 매뉴얼은 시리얼 모니터 거리를 mm로 설명한다. 계획서 4.4는 cm로 추정했으므로 C1에서 실측으로 정한다.
+- **거리 단위**: 매뉴얼은 시리얼 모니터 거리를 mm로 설명하지만, Shield ↔ Stella 실측에서는 cm였다(위 「Shield ↔ Stella 거리 실측」). 실제보다 길게 나오고 그 차이가 거리에 따라 커진다.
