@@ -1,0 +1,22 @@
+pc_rx_ms,sample_time_ms_est,boot_id,event,detail
+24504929,,,port_open,/dev/serial/by-id/usb-Arduino_Portenta_C33_4207298D35373539273E46534E4B2CDB-if00
+24511192,,,anchor,found 22:9d:97:09:52:bc rssi=-29
+24511900,,,anchor,ble subscribed
+24542168,36020,04D2B89B,mark_fall,
+24544406,38258,04D2B89B,anchor,ble disconnected
+24548159,42010,04D2B89B,anchor,found 22:9d:97:09:52:bc rssi=-54
+24548906,42758,04D2B89B,anchor,ble subscribed
+24549058,42910,04D2B89B,tag_reboot,04D2B89B->10BE5DAC
+24582931,39508,10BE5DAC,mark_fall,
+24586241,42819,10BE5DAC,anchor,ble disconnected
+24598172,54750,10BE5DAC,anchor,found 22:9d:97:09:52:bc rssi=-74
+24599065,55643,10BE5DAC,anchor,ble subscribed
+24599236,55813,10BE5DAC,tag_reboot,10BE5DAC->ADFB9C23
+24616994,28589,ADFB9C23,mark_fall,
+24651334,62922,ADFB9C23,mark_fall,
+24695289,106879,ADFB9C23,mark_fall,
+24750196,161788,ADFB9C23,mark_fall,
+24780634,192218,ADFB9C23,mark_fall,
+24828876,240468,ADFB9C23,mark_fall,
+24854892,266485,ADFB9C23,mark_fall,
+24891684,303280,ADFB9C23,mark_fall,
