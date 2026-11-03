@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * CHT-01 구술 접수(앱).
  *
- * <p>저장, 환자 식별(CHT-02), 초안 생성(CHT-04)은 ERD 확정 후 구현한다(S15P31C101-424). 지금은 요청 검증 후 접수 ID 만 돌려준다.
+ * <p>현재는 요청 검증 후 접수 ID만 돌려준다. V3 스키마 저장, 환자 식별(CHT-02), 초안 생성(CHT-04)은 후속 서비스 작업에서 연결한다.
  */
 @Tag(name = "차팅", description = "CHT 구술 접수")
 @RestController

@@ -65,7 +65,7 @@ public record DraftReviewResponse(
       String label,
       @Schema(nullable = true) String value,
       boolean required,
-      FieldSource source,
+      @Schema(nullable = true, description = "값의 출처. 아직 값이 없는 필드는 null") FieldSource source,
       List<FieldEvidenceView> evidence) {}
 
   /** 필드 값의 근거 발화와 실제로 재생할 원본 음성 구간. */

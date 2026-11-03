@@ -1,0 +1,82 @@
+package com.ssafy.nightingale.charting.domain;
+
+import com.ssafy.nightingale.charting.AudioAssetStatus;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+/** RustFS 원본 음성 객체의 소유권과 업로드 검증 메타데이터. 음성 바이트는 DB에 저장하지 않는다. */
+@Entity
+@Table(name = "audio_asset")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class AudioAsset {
+
+  @Id
+  @GeneratedValue(strategy = GenerationType.UUID)
+  private UUID id;
+
+  @Column(name = "owner_staff_id", nullable = false, updatable = false)
+  private String ownerStaffId;
+
+  @Column(name = "client_upload_id", nullable = false, updatable = false)
+  private UUID clientUploadId;
+
+  @Column(name = "object_key", nullable = false, updatable = false)
+  private String objectKey;
+
+  @Column(name = "mime_type", nullable = false, updatable = false)
+  private String mimeType;
+
+  @Column(name = "size_bytes", nullable = false, updatable = false)
+  private long sizeBytes;
+
+  @Column(name = "duration_ms")
+  private Long durationMs;
+
+  @Column(length = 44, updatable = false)
+  private String checksum;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false)
+  private AudioAssetStatus status;
+
+  @CreationTimestamp
+  @Column(name = "created_at", nullable = false, updatable = false)
+  private Instant createdAt;
+
+  @UpdateTimestamp
+  @Column(name = "updated_at", nullable = false)
+  private Instant updatedAt;
+
+  /** 업로드 URL을 발급할 새 음성 자산. 완료 검증 전까지 UPLOAD_PENDING이다. */
+  public static AudioAsset pending(
+      String ownerStaffId,
+      UUID clientUploadId,
+      String objectKey,
+      String mimeType,
+      long sizeBytes,
+      String checksum) {
+    AudioAsset asset = new AudioAsset();
+    asset.ownerStaffId = ownerStaffId;
+    asset.clientUploadId = clientUploadId;
+    asset.objectKey = objectKey;
+    asset.mimeType = mimeType;
+    asset.sizeBytes = sizeBytes;
+    asset.checksum = checksum;
+    asset.status = AudioAssetStatus.UPLOAD_PENDING;
+    return asset;
+  }
+}
