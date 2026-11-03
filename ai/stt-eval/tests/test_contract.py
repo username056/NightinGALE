@@ -22,16 +22,18 @@ def _read(rel: str) -> str:
 def test_utterance_fields_match_server_dto():
     src = _read("dto/UtteranceDto.java")
     # 레코드 컴포넌트: 애너테이션 뒤의 "타입 이름" 이 , 또는 ) 로 끝남
-    fields = re.findall(r"\b(Speaker|String|Integer)\s+(\w+)\s*[,)]", src)
-    assert fields == [("Speaker", "speaker"), ("String", "text"), ("Integer", "startSec")]
+    fields = re.findall(r"\b(Speaker|String|Integer|Long|Double)\s+(\w+)\s*[,)]", src)
+    assert fields == [("Integer", "sequence"), ("String", "speakerLabel"), ("Speaker", "speaker"), ("String", "text"),
+                      ("Long", "startMs"), ("Long", "endMs"), ("Double", "confidence")]
 
     out = to_json(CaptureResult(
         datetime(2026, 11, 3, 5, 12, 30, tzinfo=timezone.utc),
-        [Utterance(Speaker.NURSE, "어디가 불편하세요?", 0)],
+        [Utterance(1, "SPEAKER_1", Speaker.NURSE, "어디가 불편하세요?", 0, 1800)],
     ))
     u = json.loads(json.dumps(out, ensure_ascii=False))["utterances"][0]
     assert list(u) == [name for _, name in fields]
-    assert isinstance(u["speaker"], str) and isinstance(u["text"], str) and type(u["startSec"]) is int
+    assert all(type(u[k]) is int for k in ("sequence", "startMs", "endMs"))
+    assert isinstance(u["speakerLabel"], str) and isinstance(u["speaker"], str) and u["confidence"] is None
 
 
 def test_speaker_values_match_server_enum():

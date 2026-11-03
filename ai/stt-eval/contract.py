@@ -14,6 +14,7 @@ from enum import Enum
 class Speaker(str, Enum):
     NURSE = "NURSE"
     PATIENT = "PATIENT"
+    UNKNOWN = "UNKNOWN"  # 화자 분리 라벨은 있지만 역할을 정하지 못함
     OTHER = "OTHER"
 
 
@@ -37,9 +38,14 @@ class Segment:
 
 @dataclass(frozen=True)
 class Utterance:
+    """서버 UtteranceDto. 시각은 녹음 시작 기준 ms. confidence 는 엔진이 주지 않으면 None."""
+    sequence: int
+    speaker_label: str
     speaker: Speaker
     text: str
-    start_sec: int
+    start_ms: int
+    end_ms: int
+    confidence: float | None = None
 
 
 @dataclass
@@ -63,11 +69,12 @@ def instant_str(dt: datetime) -> str:
 
 
 def to_json(result: CaptureResult) -> dict:
-    """요청 본문 중 모듈이 채우는 부분. templateType·candidateTagIds·alertId 는 앱이 붙인다."""
+    """요청 본문 중 모듈이 채우는 부분. clientCaptureId·templateType·candidateTagIds·alertId·audio 는 앱이 붙인다."""
     return {
         "capturedAt": instant_str(result.captured_at),
         "utterances": [
-            {"speaker": u.speaker.value, "text": u.text, "startSec": u.start_sec}
+            {"sequence": u.sequence, "speakerLabel": u.speaker_label, "speaker": u.speaker.value, "text": u.text,
+             "startMs": u.start_ms, "endMs": u.end_ms, "confidence": u.confidence}
             for u in result.utterances
         ],
     }
