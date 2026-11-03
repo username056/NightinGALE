@@ -358,14 +358,14 @@ UWB는 3차원 직선거리를 측정한다. 초기 평면 시험은 대상 높�
 | C4 | Shield AoA 유효값(FoM>0), `AoaResultReq` 설정. **2026-11-02 확인**: 방위각만 나오고 ±60°에서 막힘. C33을 ±30°로 돌리면 둘 다 +20·+59°로 나와 실제 각도를 따라가지 않음. fom은 늘 100, `AoaResultReq`=3은 값 고정 → **거리만 쓴다**(`docs/measurements/twr_fields.md`, S15P31C101-494) | U3 | 거리만 |
 | C5 | `nlos`·`rssi` 의미. **2026-11-02 확인**: `nlos`는 몸 가림 외에 모듈 방향만 바뀌어도 1이 되고 거리 오차와 무관. `rssi`는 `RssiReporting`=1로 켜지지만 조건 간 차이가 약 3dB뿐 → **둘 다 가중치 제외**, rssi는 기록만(`docs/measurements/twr_fields.md`, S15P31C101-494) | U3, 몸 가림 | 가중치 제외 |
 | C6 | 200 ms·세션 3개 갱신 주기·드롭률 | `seqCtr` | 500 ms |
-| C7 | Stella 개시자(OneToMany)가 Shield·Stella 응답자와 동작 | U4 | 앵커 C를 `UWBTracker` 1:1로 |
+| C7 | Stella 개시자(OneToMany)가 Shield·Stella 응답자와 동작. **2026-11-03 확인**: Stella 앵커 C ↔ Stella 태그(`MulticastResponder`)는 1·2·3m에서 성공률 100%, 200ms. Shield 응답자는 4.2 대안(C2 실패 시)에만 필요해 미확인(`embedded/README.md`, S15P31C101-495) | U4 | 앵커 C를 `UWBTracker` 1:1로 |
 | C8 | 두 라이브러리 include guard 동일(`ARDUWB_H`) | 보드별 스케치 분리 | – |
 | C9 | CR2032로 세션 3개·200 ms 지속 시간 | 전압 로그 | 주기↑, 충전식 |
 | C10 | 폰 controlee 세션 3개 동시 | U10 | 대안 1~3 |
 | C11 | 폰 controller + 앵커 controlee를 `NearbySession`이 받는가 | U10 대안 1 | 대안 2·3 |
 | C12 | 폰 `UwbComplexChannel(9,12)` 지정 허용 | U9 | 앵커 preamble 재배치 |
 | C13 | Jetpack 최신 버전 API 변동 | 빌드 | 데모 버전 고정 |
-| C14 | Shield·Stella 혼용 앵커의 정확도·성공률·갱신 속도 차이 | 10.1 비교 실험 후 U5·U12 통합 검증 | 보정·배치·주기 조정 후 재측정, 앵커 구성 재검토 |
+| C14 | Shield·Stella 혼용 앵커의 정확도·성공률·갱신 속도 차이. **2026-11-03 첫 비교**: 2m에서 Shield 앵커 +10cm, Stella 앵커 +75cm(Stella 태그 기준, 자리를 바꿔도 같음). 앵커 C 보정 필요 | 10.1 비교 실험 후 U5·U12 통합 검증 | 보정·배치·주기 조정 후 재측정, 앵커 구성 재검토 |
 | C15 | C33에서 UWB 측거 중 Wi-Fi 송신 유지. Truesense가 SPI 버스 공유로 동시 사용 불가라고 답변([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12)). **2026-10-30 확인**: 측거 중 Wi-Fi를 켜면 측거가 멈춤(Wi-Fi 먼저 켜는 순서는 미검증). BLE Notify는 두 순서 모두 측거·송신 유지(`embedded/README.md`, S15P31C101-429·477) | U2 직후, Shield 200 ms 측거와 Wi-Fi 송신을 동시에 돌려 송신 성공률·측거 유지 확인 | 앵커 A·B도 USB 시리얼 → 브리지(앵커 C 경로). 이후 C33 UART → XIAO ESP32S3 Wi-Fi 검토 |
 
 ---
