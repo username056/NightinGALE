@@ -14,6 +14,7 @@ nightingale:
     enabled: false # 테스트는 객체 저장소를 띄우지 않는다
   emr:
     mock-api-key: test-mock-emr-api-key
+    refresh-interval: 1h # 테스트 중에 스케줄러가 가짜 EMR 명단을 바꿔치기하지 않게. 다시 읽기는 테스트가 직접 부른다
 
 spring:
   docker:
