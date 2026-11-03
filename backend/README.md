@@ -95,6 +95,7 @@ backend/
 │   └── db/migration/V1__init.sql                       Flyway
 ├── src/test/java/...                                   Testcontainers 설정, 헬스·WebSocket 테스트
 ├── mock-emr/                                           시연용 가짜 EMR. 따로 빌드하는 Gradle 프로젝트 (mock-emr/README.md)
+├── fall-ai/                                            낙상 AI 추론 서버(FD-02). 따로 빌드하는 Python 프로젝트 (fall-ai/README.md)
 └── tools/uwb_sim/                                      Python UWB 시뮬레이터 (Gradle 과 무관, tools/uwb_sim/README.md)
 ```
 

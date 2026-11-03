@@ -1,0 +1,4 @@
+# 이미지에 쓰는 것은 pyproject.toml, uv.lock, serve/ 뿐이다
+.venv/
+**/__pycache__/
+README.md

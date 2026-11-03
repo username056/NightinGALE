@@ -1,0 +1,22 @@
+[project]
+name = "fall-ai"
+version = "0.1.0"
+description = "낙상 AI 추론 서버(FD-02 POST /v1/score)"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "torch>=2.7",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "pandas>=2.1",  # serve.replay(수집 세션 재생)용
+]
+
+# 추론은 CPU 로 충분(창 하나 약 14ms). CUDA 빌드는 용량만 커서 CPU 전용 torch 를 쓴다
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
