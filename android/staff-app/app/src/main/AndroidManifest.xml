@@ -2,6 +2,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- 서버(REST·WebSocket) 통신 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- UWB 근접 측거. UWB_RANGING은 Jetpack UWB, RANGING은 Android 16 android.ranging API용 -->
+    <uses-permission android:name="android.permission.UWB_RANGING" />
+    <uses-permission android:name="android.permission.RANGING" />
+    <!-- 경보 수신 시 진동 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-feature android:name="android.hardware.uwb" android:required="false" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -10,6 +19,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.NightinGALEStaff">
         <activity
             android:name=".MainActivity"

@@ -1,0 +1,151 @@
+package com.nightingale.staff.data
+
+import com.google.gson.JsonElement
+
+/*
+ * 서버와 주고받는 데이터 모양. 웹 대시보드 frontend/src/api/types.ts, realtime/envelope.ts와 같다
+ * (backend/README.md: "이름·payload는 웹 대시보드 … 와 노션 API 명세서가 같다").
+ * 시각은 모두 UTC ISO-8601 문자열. Gson으로 변환하므로 필드 이름을 JSON 키와 똑같이 둔다.
+ */
+
+/** WebSocket 봉투 {type, seq, ts, payload}. payload는 type에 따라 다르므로 JsonElement로 받아 나중에 변환한다 */
+data class Envelope(val type: String, val seq: Long, val ts: String, val payload: JsonElement?)
+
+// ---- 도면 ----
+data class Zone(val id: String, val kind: String, val label: String, val polygon: List<List<Double>>)
+data class Anchor(val id: String, val x: Double, val y: Double)
+data class Bed(val id: String, val zoneId: String, val label: String, val x: Double, val y: Double, val radiusM: Double)
+data class WardLayout(
+    val configVersion: String,
+    val unit: String,
+    val bounds: List<Double>,
+    val zones: List<Zone> = emptyList(),
+    val anchors: List<Anchor> = emptyList(),
+    val beds: List<Bed> = emptyList(),
+)
+
+// ---- 사람·장치 ----
+data class Nurse(val id: String, val name: String)
+data class Patient(
+    val emrPatientId: String,
+    val name: String,
+    val zoneId: String?,
+    val roomLabel: String,
+    val bedLabel: String,
+    val fallHighRisk: Boolean,
+    val tagId: String?,
+)
+data class DeviceStatus(
+    val deviceId: String, val kind: String, val label: String,
+    val online: Boolean, val battery: Int?, val lastSeenAt: String?,
+)
+
+// ---- 위치 (UWB 계획서 6.2). 서버가 계산한 결과만 받는다 ----
+data class Position(
+    val targetId: String,
+    val targetKind: String,          // patient_tag / nurse_phone
+    val emrPatientId: String?,
+    val x: Double?,                  // m. 위치 미상이면 null
+    val y: Double?,
+    val zoneId: String?,
+    val state: String,               // valid / degraded / stale / unknown
+    val measuredAt: String,
+    val replay: Boolean = false,
+)
+
+// ---- 경보·방문 ----
+data class SafetyEvent(
+    val id: String,
+    val kind: String,                // fall / fall_suspected / exit_approach / pattern_change
+    val emrPatientId: String,
+    val occurredAt: String,
+    val zoneId: String?,
+    val roomLabel: String?,
+    val bedLabel: String?,
+    val evidence: String,
+    val receivedCount: Int = 0,
+    val deliveryFailed: Boolean = false,
+    val arrivedBy: String?,
+    val arrivedAt: String?,
+    val closedAt: String?,
+    val draftId: String?,
+)
+data class Visit(
+    val id: String,
+    val emrPatientId: String,
+    val nurseName: String,
+    val startedAt: String,
+    val endedAt: String?,
+    val method: String,              // uwb / manual / replay
+)
+
+// ---- 스냅샷 ----
+data class WardSnapshot(
+    val wardId: String,
+    val wardName: String,
+    val seq: Long,
+    val layout: WardLayout?,
+    val nurses: List<Nurse> = emptyList(),
+    val patients: List<Patient> = emptyList(),
+    val positions: List<Position> = emptyList(),
+    val openEvents: List<SafetyEvent> = emptyList(),
+    val lastVisits: List<Visit> = emptyList(),
+    val devices: List<DeviceStatus> = emptyList(),
+)
+
+// ---- 초안 ----
+data class DraftSource(val kind: String, val id: String)   // kind: event / visit
+data class Draft(
+    val id: String,
+    val version: Int,                // 동시 수정 감지용. PUT에 그대로 돌려보낸다
+    val status: String,              // draft / confirmed / copied
+    val source: DraftSource,
+    val emrPatientId: String,
+    val focus: String,
+    val data: String,
+    val action: String,
+    val response: String,
+    val dictation: String,
+    val generatedBy: String,         // llm / fallback
+    val fallCheckResult: String?,    // actual_fall / sat_down / false_alarm
+    val confirmedBy: String?,
+    val confirmedAt: String?,
+    val copiedAt: String?,
+)
+data class DraftUpdate(val version: Int, val focus: String, val data: String, val action: String, val response: String)
+data class DraftConfirm(
+    val version: Int,
+    val confirmedBy: String,
+    val fallCheckResult: String? = null,
+    val falseAlarmReason: String? = null,
+)
+
+// ---- 미처리 ----
+data class BindingCandidate(val emrPatientId: String, val name: String, val roomLabel: String, val bedLabel: String)
+data class PendingItem(
+    val kind: String,                // unconfirmed_event / binding_needed / draft_review / uncopied_record
+    val id: String,
+    val eventId: String? = null,
+    val eventKind: String? = null,
+    val emrPatientId: String? = null,
+    val draftId: String? = null,
+    val occurredAt: String? = null,
+    val dictationId: String? = null,
+    val text: String? = null,
+    val nurseName: String? = null,
+    val candidates: List<BindingCandidate>? = null,
+    val createdAt: String? = null,
+    val confirmedAt: String? = null,
+)
+data class PendingList(val items: List<PendingItem> = emptyList())
+
+// ---- 로그인 (API-01·02) ----
+data class AuthNurse(val staffId: String, val name: String, val role: String, val wardId: String, val shift: String, val phoneDeviceId: String?)
+data class LoginRequest(val loginId: String, val password: String, val shift: String? = null)
+data class LoginResponse(val accessToken: String, val tokenType: String, val expiresAt: String, val nurse: AuthNurse)
+
+// ---- 앱 전용 (임시 — 백엔드와 확정 필요) ----
+/** 방문 시작. 앱이 UWB 근접으로 판단했을 때 보낸다. 서버는 tagId → 환자 매핑, 열린 경보의 도착 기록을 한다 */
+data class VisitStartRequest(val tagId: String, val method: String = "uwb", val startedAt: String)
+/** 방문 종료. endType: out_of_range(1.5m 밖 30초) / other_patient(다른 환자 방문 시작) / timeout(30분) / manual */
+data class VisitEndRequest(val endType: String, val endedAt: String)
