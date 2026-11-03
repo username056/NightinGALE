@@ -9,4 +9,5 @@ bin/
 *.iml
 .env
 mock-emr/
+fall-ai/
 tools/

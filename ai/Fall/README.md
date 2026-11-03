@@ -35,6 +35,7 @@
 | `data/processed/` | 전처리 출력(커밋 안 함). 형식은 [README](data/processed/README.md) |
 | `preprocess/` | 전처리 코드. 이유·방법은 [README](preprocess/README.md) |
 | `model/` | 학습·평가 코드와 조건 A 결과. [README](model/README.md) |
+| `../../backend/fall-ai/` | 추론 서버(FD-02 `POST /v1/score`). 따로 빌드하는 프로젝트. [README](../../backend/fall-ai/README.md) |
 
 ## 1. 전체 파이프라인
 
