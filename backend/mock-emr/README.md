@@ -42,7 +42,7 @@ backend 폴더를 IDE 로 열면 `mock-emr` 는 안쪽의 별도 Gradle 프로�
 |---|---|---|---|
 | MEMR-01 | POST | `/api/auth/verify` | 아이디·비밀번호 확인 → 직원 정보. 토큰은 만들지 않는다 |
 | MEMR-02 | GET | `/api/patients?wardId=ward-3` | 입원 환자 명단. 퇴원 환자 제외, 병실·침상 순. 모르는 병동은 빈 배열 |
-| MEMR-03 | GET | `/api/patients/{emrPatientId}` | 환자 한 명. 퇴원 환자도 준다 |
+| MEMR-03 | GET | `/api/patients/{emrPatientId}` | 환자 한 명. 퇴원 환자도 준다. 응답에 `wardId` 가 있어 받는 서버가 병동 명단 캐시에 넣을 수 있다 |
 | MEMR-04 | PATCH | `/api/patients/{emrPatientId}` | 병실·침상·낙상 고위험·입원 상태 중 보낸 값만 바꾼다. 실제로 바뀐 값이 있을 때만 `updatedAt` 이 바뀐다 |
 | MEMR-05 | POST | `/emr/nursing-records` | 간호기록 저장(확정 기록 받기). 헤더 `X-API-KEY`. 처음 받은 `externalId` 면 201, 다시 받으면 저장하지 않고 200. 다른 환자로 다시 오면 409 |
 | MEMR-06 | GET | `/emr/nursing-records?emrPatientId=P-0003` | 환자별 간호기록 목록. 간호 일시 최신순. 키 필요 없음 |

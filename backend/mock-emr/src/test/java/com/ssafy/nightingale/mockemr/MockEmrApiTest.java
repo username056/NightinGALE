@@ -107,7 +107,7 @@ class MockEmrApiTest {
         .andExpect(jsonPath("$[*].emrPatientId", contains("P-0002", "P-0001", "P-0004", "P-0003")))
         .andExpect(jsonPath("$[0].roomName").value("305호"))
         .andExpect(jsonPath("$[0].bedNo").value(1))
-        .andExpect(jsonPath("$[0].wardId").doesNotExist());
+        .andExpect(jsonPath("$[0].wardId").value("ward-3"));
   }
 
   @Test

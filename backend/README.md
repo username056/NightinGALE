@@ -80,7 +80,7 @@ backend/
 │   ├── common/        config(보안·CORS·OpenAPI·설정 프로퍼티), storage(S3 클라이언트)
 │   ├── realtime/      WebSocket 설정, 병동 구독·브로드캐스트, Envelope
 │   ├── ward/          병동·도면·구역·경계·관리자 설정, 스냅샷
-│   ├── patient/       환자–태그 연결·해제(PUT·DELETE /api/devices/{id}/patient-link, 이력 보존), 태그 → 환자(resolveTag), 외출 허가
+│   ├── patient/       환자 한 명 조회(API-07, EMR 정보 + 태그), 환자–태그 연결·해제(PUT·DELETE /api/devices/{id}/patient-link, 이력 보존), 태그 → 환자(resolveTag), 외출 허가
 │   ├── nurse/         로그인·내 정보(API-01·02), JWT 발급·검증, 근무조(DAY/NIGHT), NurseRef
 │   ├── device/        장치 등록(POST /api/devices), 병동 장치 목록(API-08), 연결 상태(15초 미수신이면 끊김, 바뀌면 device.status)
 │   ├── positioning/   받은 위치 저장(POST /api/positions, 같은 서버의 위치 팀 프로그램이 계산), 환자 연결해 전송, 감시 공백 판단
@@ -89,7 +89,7 @@ backend/
 │   ├── charting/      Visit·RecordingSession·Utterance·ChartDraft·NursingRecord·Consent
 │   ├── handover/      SBAR 인계 초안·수신 확인
 │   ├── task/          미처리 업무·기한 알림
-│   └── emr/           EmrAdapter 경계(Mock EMR 을 HTTP 로 호출)
+│   └── emr/           EMR 경계. 직원 계정 확인·환자 명단을 Mock EMR 에서 HTTP 로 읽고(client), 병동별 명단을 메모리에만 둔다(EmrPatientService. EMR 이 죽으면 마지막 명단 + emrStale)
 ├── src/main/resources/
 │   ├── application.yaml, application-local.yaml, application-prod.yaml
 │   └── db/migration/V1__init.sql                       Flyway
@@ -161,7 +161,7 @@ new WebSocket(`wss://…/ws/wards/${wardId}`, ['bearer', accessToken])
 |---|---|---|
 | 객체 저장소 | `nightingale.storage.*` (`S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`) | 로컬은 compose 의 RustFS. 녹음 파일은 여기 두고 DB 에는 키만 저장한다(차팅 계획서 F2). MinIO 공식 이미지는 2026-10 기준 배포 중단되어 RustFS 로 대체했다 |
 | LLM | `spring.ai.openai.*` (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `LLM_MODEL`) | GMS 는 OpenAI 호환 프록시. Spring AI 가 `/v1/chat/completions` 를 붙이므로 base-url 은 `/v1` 없이. 모델 ID 는 GMS 콘솔에서 확인 필요 |
-| EMR | `nightingale.emr.base-url` (`EMR_BASE_URL`) | Mock EMR 주소. 로컬 기본 `http://localhost:8091`(compose 의 mock-emr), 운영은 기본값 없이 `http://mock-emr:8091`. HAPI FHIR 는 쓰지 않기로 했다(2026-10-29) |
+| EMR | `nightingale.emr.base-url` (`EMR_BASE_URL`) | Mock EMR 주소. 로컬 기본 `http://localhost:8091`(compose 의 mock-emr), 운영은 기본값 없이 `http://mock-emr:8091`. HAPI FHIR 는 쓰지 않기로 했다(2026-10-29). 환자 명단은 `emr.service.EmrPatientService` 가 병동별로 메모리에만 둔다(`listAdmitted(wardId)`, `find(emrPatientId)`, `roster(wardId)`). 처음 요청 때 읽고, 다시 읽기(`refresh`)에 실패하면 마지막 명단을 `emrStale=true` 로 계속 준다. 환자 한 명을 찾을 때 캐시에 없으면 EMR 에 직접 묻고, 입원 환자면 응답의 `wardId` 명단에 넣는다(그 병동을 아직 안 읽었으면 병동 전체를 읽는다). 퇴원 환자는 캐시하지 않는다. 한 번도 읽지 못한 병동은 503 `EMR_UNAVAILABLE` |
 | 낙상 AI | `nightingale.fall.ai-base-url` (`FALL_AI_BASE_URL`) | 추론 서버 주소(`POST {주소}/v1/score`). 비우면(기본) 가속도는 저장만 하고 판정하지 않는다. 창·간격·연속·묶기 값은 `nightingale.fall.*` |
 
 ## 테스트
@@ -172,14 +172,14 @@ new WebSocket(`wss://…/ws/wards/${wardId}`, ['bearer', accessToken])
 
 - `@SpringBootTest` 는 `TestcontainersConfiguration` 을 `@Import` 하고 `@ActiveProfiles("test")` 를 붙인다. PostgreSQL 컨테이너가 자동으로 뜨고 Flyway 가 적용된다.
 - Docker 가 꺼져 있으면 DB 테스트가 실패한다. 순수 단위 테스트는 `@SpringBootTest` 없이 작성한다.
-- 들어 있는 테스트: 컨텍스트 기동(`NightingaleApplicationTests`), 헬스·OpenAPI(`HealthEndpointTest`), WebSocket 브로드캐스트·동시 전송 순서(`WardSocketHandlerTest`), 멈춘 연결 격리(`WardSocketHandlerSlowClientTest`, Docker 불필요), 실시간 연결 토큰 확인(`WardSocketAuthTest`), 토큰 만료 시 끊기(`WardSubscriberExpiryTest`, Docker 불필요), 낙상 가속도 수신·중복·ACK(`SensorBatchApiTest`), 수신부터 경보까지(`FallPipelineIntegrationTest`, AI 는 가짜), 낙상 판정 버퍼·연속 판정·묶기(`fall.detect` 아래, Docker 불필요), 장치 등록·목록(`DeviceApiTest`), 연결 상태 알림(`DeviceStatusMonitorTest`), 환자–태그 연결·해제(`PatientLinkApiTest`).
+- 들어 있는 테스트: 컨텍스트 기동(`NightingaleApplicationTests`), 헬스·OpenAPI(`HealthEndpointTest`), WebSocket 브로드캐스트·동시 전송 순서(`WardSocketHandlerTest`), 멈춘 연결 격리(`WardSocketHandlerSlowClientTest`, Docker 불필요), 실시간 연결 토큰 확인(`WardSocketAuthTest`), 토큰 만료 시 끊기(`WardSubscriberExpiryTest`, Docker 불필요), 낙상 가속도 수신·중복·ACK(`SensorBatchApiTest`), 수신부터 경보까지(`FallPipelineIntegrationTest`, AI 는 가짜), 낙상 판정 버퍼·연속 판정·묶기(`fall.detect` 아래, Docker 불필요), 장치 등록·목록(`DeviceApiTest`), 연결 상태 알림(`DeviceStatusMonitorTest`), 환자–태그 연결·해제(`PatientLinkApiTest`), EMR 명단 캐시·장애 시 마지막 명단(`EmrPatientServiceTest`, Docker 불필요), 환자 한 명 조회(`PatientApiTest`).
 
 ## 아직 없는 것
 
 | 항목 | 언제 |
 |---|---|
 | 역할별 권한, REST API 의 병동 권한 확인 | 로그인·WebSocket 토큰 확인(COM-02)은 있음. 간호사 폰 장비 ID 는 `nightingale.nurse.phone-devices` 설정(device 테이블 전까지) |
-| `EmrAdapter` 인터페이스와 Mock EMR 구현 | `emr`/`charting` 착수 시 |
+| EMR 명단 30초 갱신과 `patient.changed`(EMR-03), 간호기록 전송 `EmrPort` | 직원 확인·환자 명단 읽기는 있음. 갱신은 EMR-03, 전송은 `charting` 착수 시 |
 | 도메인 테이블(V2~) 과 엔티티 | 각 기능 브랜치 |
 | STT 연동 | 차팅 계획서대로 서비스 선정 후 |
 | Redis | 서버 인스턴스를 늘리거나 큐가 필요해질 때 |
