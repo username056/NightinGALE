@@ -169,9 +169,9 @@ Stella 스케치는 공식 `StellaUWB/UWB_Tracker`에서 세션 생성만 예제
 |---|---|
 | UWB만 (C에서 Wi-Fi가 실패한 뒤 구간) | 약 100초 동안 매초 `cb=5 ok=5`. 1분에 한두 번 실패(상태 `0x21`) |
 | B: UWB 세션 시작 → 10초 뒤 Wi-Fi 연결 | `WiFi.begin()` 직후 UWB 쪽에 `uwb_uwbs_tml_data_rx failed`, `uwb_bus_io_irq_wait` 오류가 이어지고 이후 `cb=0`(측거 정지). Wi-Fi는 약 52초 뒤 `status=6`(DISCONNECTED)으로 실패. 핫스팟에는 잠깐 붙었다가 끊겼다. 안테나를 끼운 상태 1회, 안테나가 빠진 상태 2회 모두 Wi-Fi 시작과 함께 측거가 멈췄다 |
-| C: Wi-Fi 연결 → UWB 세션 시작 | 미검증. 시험 장소(보안 사업장)에서 C33이 붙을 수 있는 2.4GHz WPA2-Personal 네트워크를 쓰지 못했다 |
+| C: Wi-Fi 연결 → UWB 세션 시작 | 그때는 시험 장소(보안 사업장)에서 C33이 붙을 수 있는 2.4GHz WPA2-Personal 네트워크를 쓰지 못했다. 11/03 캠퍼스 `SSAFY`로 다시 시험했고, UWB를 켠 뒤 첫 전송에서 C33이 멈췄다(아래 「C33 → 서버 HTTPS 전송 시험」) |
 
-결론: **UWB 측거 중에는 C33 내장 Wi-Fi를 쓸 수 없다.** 제조사 답변([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12), UWB Shield와 Wi-Fi 모듈이 같은 SPI 버스를 공유)과 같다. Wi-Fi를 먼저 연결하는 순서(C)는 확인하지 못했으므로, 앵커 A·B의 서버 전달은 Wi-Fi를 전제로 하지 않는다.
+결론: **UWB 측거 중에는 C33 내장 Wi-Fi를 쓸 수 없다.** 제조사 답변([이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12), UWB Shield와 Wi-Fi 모듈이 같은 SPI 버스를 공유)과 같다. 11/03 Wi-Fi를 먼저 연결하는 순서(C)와 B를 다시 시험해 두 순서 모두 안 되는 것을 확인했다. 앵커 A·B의 서버 전달은 Wi-Fi를 전제로 하지 않는다.
 
 시험 중 확인한 것:
 
@@ -210,7 +210,8 @@ C33의 Wi-Fi와 BLE는 같은 ESP32-C3 모듈이 처리하지만 MCU와 붙는 �
 
 C33이 Wi-Fi로 우리 서버에 HTTPS 요청을 보낼 수 있는지 확인한다(S15P31C101-484). 낙상 가속도·위치처럼 C33이 서버로 올릴 데이터에 공통으로 필요한 경로다. 요청은 낙상 수신 API(FD-01, `POST /api/internal/sensor-batches`)로 보낸다. 스케치는 [`c33_https_test`](c33_https_test/c33_https_test.ino)다. 1초마다 가짜 묶음(50Hz 25샘플)을 HTTPS로 보내고 응답 코드와 걸린 시간을 찍는다. 태그 ID는 서버에 없는 `c33-smoke-test`라서 서버는 저장하지 않고 200 + `UNKNOWN_DEVICE`로 답한다.
 
-- `TEST_UWB 0`: HTTPS만. `TEST_UWB 1`: Wi-Fi를 먼저 연결하고 UWB 측거를 시작한다(위 C15의 C 순서, 미검증). 짝은 Stella의 `uwb_twr/stella_controlee`.
+- `TEST_UWB 0`: HTTPS만. `TEST_UWB 1`: Wi-Fi를 먼저 연결하고 첫 POST 뒤 UWB 측거를 시작한다(위 C15의 C 순서). `TEST_UWB 2`: UWB 측거만 10초 돌린 뒤 Wi-Fi를 연결한다(B 순서). 짝은 Stella의 `uwb_twr/stella_controlee`.
+- 처음 3번의 POST는 단계마다 `[TRACE]` 한 줄을 찍는다. 멈추면 마지막 `[TRACE]`가 멈춘 단계다.
 - 비밀값은 `arduino_secrets.example.h`를 `arduino_secrets.h`로 복사해 채운다. `SECRET_GATEWAY_KEY`를 비우면 401이 온다(HTTPS 연결만 확인).
 - 서버 인증서 루트(ISRG Root X2·X1)는 `isrg_roots.h`에 넣었다. C33 기본 인증서 경로(`/mbedtls`)에는 아무것도 없어 `setCACert`로 준다.
 - 코어의 `SSLClient`가 `SE05X.h`를 쓰므로 `Arduino_SE05X` 라이브러리(0.0.2)가 필요하다. `arduino-cli lib install Arduino_SE05X`.
@@ -224,9 +225,28 @@ C33이 Wi-Fi로 우리 서버에 HTTPS 요청을 보낼 수 있는지 확인한�
 | 첫 TLS 연결 | 약 3.1초(첫 요청 포함 3.8초). 한 번만 걸린다 |
 | 이후 요청 | 같은 연결을 다시 써서(`reused=1`, `tls_connects=1`) 70~120ms |
 
-결론: **C33은 Wi-Fi로 서버에 HTTPS로 보낼 수 있다.** 연결을 끊지 않고 다시 쓰면 0.5~1초 묶음 주기에 충분하다. UWB를 함께 켠 경우(`TEST_UWB 1`)는 아직 확인하지 않았다.
+결론: **C33은 Wi-Fi로 서버에 HTTPS로 보낼 수 있다.** 연결을 끊지 않고 다시 쓰면 0.5~1초 묶음 주기에 충분하다. 단, UWB 측거를 켜지 않았을 때만이다(아래).
 
 - 캠퍼스 `SSAFY`에 붙었다. 위 C15 시험 메모(「`SSAFY`는 5GHz라 스캔에 나오지 않는다」)와 달리 자리에 따라 2.4GHz WPA2-Personal로 잡히는 곳이 있다.
+
+#### UWB 측거와 함께 (계획서 C15 재시험)
+
+같은 날 같은 구성에 Stella(`uwb_twr/stella_controlee`)를 약 80cm 떨어뜨려 두고 확인했다. UWB만 돌 때는 매초 `cb=5`, 거리 88~101이었다.
+
+| 순서 | 회차 | 결과 |
+|---|---|---|
+| C: Wi-Fi 연결·첫 POST → UWB 시작 (`TEST_UWB 1`) | 3회(업로드 직후 2회, 리셋 1회) | 3회 모두 `[UWB] start 0x0` 뒤 두 번째 POST의 `client.write()`에서 C33이 멈췄다. 직전의 `client.connected()`는 지나갔다 |
+| B: UWB 시작 → 10초 뒤 Wi-Fi (`TEST_UWB 2`) | 1회차 | Wi-Fi 연결과 POST는 끝까지 매초 200(55~110ms). 연결 뒤 약 10초는 측거도 됐다(`cb=50 ok=46`). 세 번째 POST 뒤로 `cb=0`이 이어졌고 `uwb_bus_io_irq_wait: ... failed`가 약 10초마다 찍혔다 |
+| B (`TEST_UWB 2`) | 2회차(리셋) | Wi-Fi 연결 뒤 첫 POST의 TLS 연결(`ensureConnected`)에서 C33이 멈췄다. 핸드셰이크 제한 15초가 지나도 실패 메시지가 없었다 |
+
+C33이 멈추거나 `cb=0`인 동안에도 Stella에는 거리가 계속 찍혔다. UWB 칩은 측거를 계속하고, 결과가 C33 MCU로 넘어오지 못한다. 위 C15 시험의 B와 같은 오류이고, 그때 Wi-Fi가 실패한 것은 핫스팟 탓이 아니라 같은 원인으로 보인다.
+
+원인 근거:
+
+- 제조사(Truesense, 저장소 소유자)가 [이슈 #12](https://github.com/Truesense-it/PortentaUWBShield/issues/12)에서 2026-06-05에 답했다. UWB Shield와 C33 Wi-Fi 모듈이 같은 SPI 버스를 쓰는데, Wi-Fi 드라이버는 Renesas 네이티브 SPI 드라이버를, UWB Shield는 Arduino SPI API를 써서 둘을 조율할 수 없다. C33의 TCP 스택도 멀티스레드를 고려하지 않았다. UWB 스택을 Arduino-Zephyr 코어로 옮기는 중이라고 했다. 이슈 작성자도 Wi-Fi → UWB 순서에서 UDP 전송이 멈췄다.
+- 코어 1.6.0 소스로도 같은 핀임을 확인했다. Wi-Fi 드라이버(`libraries/ESPhost/src/EspChipManager.h`, `EspSpiDriver.cpp`)는 P100·P101·P102(MISO·MOSI·SCK)를 FSP SPI 채널 1로 직접 쓴다. UWB 라이브러리(`libUWBShieldApi.a`)는 Arduino `SPI1` 객체를 쓰고(`arm-none-eabi-nm`으로 확인), `SPI1`의 핀이 D45·D46·D47 = P100·P101·P102다(`variants/PORTENTA_C33/variant.cpp`).
+
+결론: **순서와 관계없이 C33은 UWB 측거와 Wi-Fi 전송을 함께 쓸 수 없다.** Wi-Fi로 서버에 보내는 C33은 UWB를 켜지 않아야 한다.
 
 ### Shield ↔ Stella 거리 실측 (계획서 U2·C1)
 
