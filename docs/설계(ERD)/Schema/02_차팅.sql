@@ -1,25 +1,17 @@
 -- =====================================================================
--- 스키마 — 차팅: 경보·방문·구술·발화·초안
--- 명세: docs/설계(ERD)/정리본/02_차팅.md, ERD: docs/설계(ERD)/ERD/ERD_02_차팅.md
--- 선행: 00_공통.sql (ward). tag_id 의 FK 대상은 미확정
+-- 스키마 — 차팅 V3
+-- 구현 기준: backend/src/main/resources/db/migration/V6__charting_v3_storage.sql
+-- 선행: 00_공통.sql(ward), 기존 마이그레이션의 alert
+-- visit은 아직 마이그레이션이 없다(설계안). 방문 기능(VIS-01) 작업에서 추가한다.
 --
--- 설계 문서다. Flyway 마이그레이션이 아니다. 표기는 00_공통.sql 머리말과 같음.
--- 정리본(차팅_1.md)의 Long PK·camelCase 는 V1 규칙에 따라 uuid·snake_case 로 옮김(CH-1)
--- 만들지 않은 것
---   template                 DB 테이블로 둘지 코드·시드로 둘지 미정(CH-20)
---   capture.candidate_tag_ids 별도 테이블 / JSON 컬럼 미정(CH-14)
--- 정리본에 없는 컬럼 (설계 제안)
---   alert·draft 의 updated_at, version. 여러 번 갱신되는 행이라 마지막 갱신 시각과 낙관적 잠금(JPA @Version)을 둔다.
---   두 간호사가 같은 경보를 동시에 확인하거나, 앱과 웹에서 같은 초안을 동시에 고치는 경우를 막는다.
---   updated_at 은 트리거 없이 애플리케이션이 갱신한다(JPA @UpdateTimestamp 등)
--- 이름 주의: alert.type, utterance.text, draft_field.key·value 는 SQL 키워드와 겹친다.
---   PostgreSQL 에서는 그대로 동작한다(비예약어). 정리본의 이름이라 유지하고, 바꿀지는 팀 확인
+-- 설계 문서다. Flyway 마이그레이션이 아니다.
+-- 원본 음성 파일은 RustFS에 두고 audio_asset에는 객체 키와 검증 메타데이터만 저장한다.
+-- 템플릿 정의는 애플리케이션 TemplateCatalog에서 관리한다.
+-- 보존·삭제 정책이 정해지지 않았으므로 V3 FK에는 ON DELETE CASCADE를 사용하지 않는다.
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
--- [참조용 공통 테이블 시작]
---   이 파일만 단독으로 가져올 때(dbdiagram 등) 참조 대상이 있도록 둔 최소 정의. 실제 정의는 00_공통.sql
---   ERD_02_차팅.md 에 표시한 엔티티·컬럼과 같음. 선행 파일을 먼저 실행했으면 IF NOT EXISTS 로 건너뜀. 04_전체.sql 에는 넣지 않음
+-- [참조용 공통 테이블]
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS ward (
     id    uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -27,23 +19,22 @@ CREATE TABLE IF NOT EXISTS ward (
     CONSTRAINT pk_ward PRIMARY KEY (id),
     CONSTRAINT uk_ward_code UNIQUE (code)
 );
--- [참조용 공통 테이블 끝]
 
 -- ---------------------------------------------------------------------
--- alert: 경보(낙상·낙상 의심·이상 패턴)
+-- alert: 기존 경보 모델. capture.alert_id의 참조 대상
 -- ---------------------------------------------------------------------
 CREATE TABLE alert (
     id              uuid        NOT NULL DEFAULT gen_random_uuid(),
     event_id        text        NOT NULL,
     type            text        NOT NULL,
     status          text        NOT NULL,
-    tag_id          text,        -- 미확정(CH-3): device.code / device.id 참조 / FK 없음
+    tag_id          text,
     emr_patient_id  text,
     device_serial   text,
-    ward_id         uuid,        -- 수정 요청. NULL 허용은 설계 제안(병동을 알 수 없는 경우)
-    room_name       text,        -- 수정 요청: 발생 당시 값 복사(정리본 location 대체)
-    bed_no          smallint,    -- 수정 요청: 발생 당시 값 복사
-    fall_high_risk  boolean,     -- 수정 요청: 발생 당시 값 복사
+    ward_id         uuid,
+    room_name       text,
+    bed_no          smallint,
+    fall_high_risk  boolean,
     payload         jsonb,
     source          text        NOT NULL,
     occurred_at     timestamptz NOT NULL,
@@ -52,170 +43,279 @@ CREATE TABLE alert (
     confirmed_at    timestamptz,
     confirmed_by    text,
     result          text,
-    closed_at       timestamptz, -- 미확정(CH-7): CLOSED 전환 기준
-    created_at      timestamptz NOT NULL DEFAULT now(),  -- DEFAULT 는 설계 제안
-    updated_at      timestamptz NOT NULL DEFAULT now(),  -- 설계 제안
-    version         integer     NOT NULL DEFAULT 0,      -- 설계 제안: 낙관적 잠금
+    closed_at       timestamptz,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    updated_at      timestamptz NOT NULL DEFAULT now(),
+    version         integer     NOT NULL DEFAULT 0,
     CONSTRAINT pk_alert PRIMARY KEY (id),
     CONSTRAINT fk_alert_ward FOREIGN KEY (ward_id) REFERENCES ward (id),
     CONSTRAINT uk_alert_event_id UNIQUE (event_id)
 );
--- 설계 제안: 미처리 경보 목록, 환자 카드, 병동별 경보 목록(환자 미확인 포함, FK 인덱스 겸함)
 CREATE INDEX ix_alert_status_occurred ON alert (status, occurred_at);
 CREATE INDEX ix_alert_patient_occurred ON alert (emr_patient_id, occurred_at DESC);
 CREATE INDEX ix_alert_ward_occurred ON alert (ward_id, occurred_at DESC);
 
-COMMENT ON TABLE  alert                IS '경보. 발생·첫 방문·현장 확인·종료를 한 행에 기록';
-COMMENT ON COLUMN alert.event_id       IS '보낸 쪽 이벤트 ID. 중복 방지';
-COMMENT ON COLUMN alert.type           IS 'FALL / FALL_SUSPECT / BEHAVIOR';
-COMMENT ON COLUMN alert.status         IS 'OPEN → CONFIRMED → CLOSED';
-COMMENT ON COLUMN alert.tag_id         IS '환자 태그 코드(예: patient-tag-01). BEHAVIOR 는 없을 수 있음. FK 대상 미확정';
-COMMENT ON COLUMN alert.emr_patient_id IS 'EMR 환자 ID. 태그 매핑 실패 시 NULL(환자 미확인 경보)';
-COMMENT ON COLUMN alert.device_serial  IS '감지 기기';
-COMMENT ON COLUMN alert.ward_id        IS '경보가 난 병동. 환자 미확인 경보도 병동별로 조회';
-COMMENT ON COLUMN alert.room_name      IS '발생 당시 병실(EMR roomName, 예: 305호). 환자가 옮겨도 바꾸지 않음';
-COMMENT ON COLUMN alert.bed_no         IS '발생 당시 침상 번호(EMR bedNo)';
-COMMENT ON COLUMN alert.fall_high_risk IS '발생 당시 낙상 고위험 여부(EMR fallHighRisk). 환자 미확인이면 NULL';
-COMMENT ON COLUMN alert.payload        IS '유형별 부가 정보. FALL_SUSPECT 의 키는 docs/설계(ERD)/정리본/03_낙상.md 3.4';
-COMMENT ON COLUMN alert.source         IS 'AUTO / MANUAL / REPLAY';
-COMMENT ON COLUMN alert.occurred_at    IS '발생 시각(장비 시각)';
-COMMENT ON COLUMN alert.arrived_by     IS '첫 방문 간호사 EMR staffId';
-COMMENT ON COLUMN alert.confirmed_by   IS '현장 확인 간호사 EMR staffId';
-COMMENT ON COLUMN alert.result         IS '낙상 FALL / NOT_FALL, 이상 패턴 CHECKED / NO_ISSUE / ACTION_TAKEN';
-COMMENT ON COLUMN alert.created_at     IS '서버 수신 시각';
-COMMENT ON COLUMN alert.updated_at     IS '마지막 갱신 시각(도착·확인·종료, 낙상 경보 묶기). 설계 제안';
-COMMENT ON COLUMN alert.version        IS '낙관적 잠금 버전. 갱신할 때마다 1 증가. 설계 제안';
-
 -- ---------------------------------------------------------------------
--- visit: 간호사의 환자 방문
+-- visit: 간호사 환자 방문 모델 설계안. 아직 마이그레이션 없음, 방문 기능(VIS-01) 작업에서 추가
+--        V3와 직접 FK로 연결하지 않음
 -- ---------------------------------------------------------------------
 CREATE TABLE visit (
     id              uuid        NOT NULL DEFAULT gen_random_uuid(),
     staff_id        text        NOT NULL,
-    tag_id          text        NOT NULL,  -- 미확정(CH-3): FK 대상
+    tag_id          text        NOT NULL,
     emr_patient_id  text        NOT NULL,
     started_at      timestamptz NOT NULL,
     ended_at        timestamptz,
-    end_type        text,                  -- 미확정(CH-11): 값 이름·목록
+    end_type        text,
     source          text        NOT NULL,
     CONSTRAINT pk_visit PRIMARY KEY (id)
 );
--- 간호사당 열린 방문 하나 (정리본 제약)
 CREATE UNIQUE INDEX uk_visit_open_staff ON visit (staff_id) WHERE ended_at IS NULL;
--- 설계 제안: 마지막 방문 조회(VIS-02)
 CREATE INDEX ix_visit_patient_started ON visit (emr_patient_id, started_at DESC);
 
-COMMENT ON TABLE  visit          IS '간호사의 환자 방문';
-COMMENT ON COLUMN visit.staff_id IS '방문 간호사 EMR staffId (JWT)';
-COMMENT ON COLUMN visit.tag_id   IS '앱이 보낸 환자 태그 코드. FK 대상 미확정';
-COMMENT ON COLUMN visit.ended_at IS 'NULL 이면 열린 방문';
-COMMENT ON COLUMN visit.end_type IS '수동 종료 / 30분 자동 종료 구분. 값 미확정';
-COMMENT ON COLUMN visit.source   IS 'AUTO / MANUAL / REPLAY';
+-- ---------------------------------------------------------------------
+-- audio_asset: RustFS 원본 음성 객체의 메타데이터
+-- ---------------------------------------------------------------------
+CREATE TABLE audio_asset (
+    id                uuid        NOT NULL DEFAULT gen_random_uuid(),
+    owner_staff_id    text        NOT NULL,
+    client_upload_id  uuid        NOT NULL,
+    object_key        text        NOT NULL,
+    mime_type         text        NOT NULL,
+    size_bytes        bigint      NOT NULL,
+    duration_ms       bigint,
+    checksum          varchar(44),
+    status            text        NOT NULL,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    updated_at        timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_audio_asset PRIMARY KEY (id),
+    CONSTRAINT uk_audio_asset_owner_client UNIQUE (owner_staff_id, client_upload_id),
+    CONSTRAINT uk_audio_asset_object_key UNIQUE (object_key),
+    CONSTRAINT uk_audio_asset_id_owner UNIQUE (id, owner_staff_id),
+    CONSTRAINT ck_audio_asset_mime_type CHECK (
+        mime_type IN ('audio/mp4', 'audio/mpeg', 'audio/aac', 'audio/ogg', 'audio/webm', 'audio/x-m4a')
+    ),
+    CONSTRAINT ck_audio_asset_size CHECK (size_bytes > 0 AND size_bytes <= 104857600),
+    CONSTRAINT ck_audio_asset_duration CHECK (duration_ms IS NULL OR duration_ms > 0),
+    CONSTRAINT ck_audio_asset_checksum CHECK (
+        checksum IS NULL OR checksum ~ '^[A-Za-z0-9+/]{43}=$'
+    ),
+    CONSTRAINT ck_audio_asset_status CHECK (status IN ('UPLOAD_PENDING', 'READY', 'FAILED')),
+    CONSTRAINT ck_audio_asset_ready_duration CHECK (status <> 'READY' OR duration_ms IS NOT NULL)
+);
+CREATE INDEX ix_audio_asset_owner_status ON audio_asset (owner_staff_id, status);
+
+COMMENT ON TABLE audio_asset IS 'RustFS 원본 음성 객체의 소유권·업로드 검증 메타데이터';
+COMMENT ON COLUMN audio_asset.owner_staff_id IS 'JWT에서 읽은 EMR staffId. FK 아님';
+COMMENT ON COLUMN audio_asset.client_upload_id IS 'Android 업로드 재시도 멱등키';
+COMMENT ON COLUMN audio_asset.object_key IS '비공개 RustFS 객체 키. 클라이언트에 직접 노출하지 않음';
+COMMENT ON COLUMN audio_asset.checksum IS 'x-amz-checksum-sha256과 같은 표준 base64 SHA-256(44자)';
 
 -- ---------------------------------------------------------------------
--- capture: 구술 접수
+-- capture: 한 번의 라운딩 대화 접수
 -- ---------------------------------------------------------------------
 CREATE TABLE capture (
-    id              uuid        NOT NULL DEFAULT gen_random_uuid(),
-    staff_id        text        NOT NULL,
-    captured_at     timestamptz NOT NULL,
-    template_type   text        NOT NULL,
-    -- candidate_tag_ids: 미확정(CH-14). 저장 방식이 정해지면 추가
-    alert_id        uuid,
-    process_status  text,                  -- 미확정(CH-15): 값·재시도 방식
-    created_at      timestamptz NOT NULL DEFAULT now(),  -- DEFAULT 는 설계 제안
+    id                 uuid        NOT NULL DEFAULT gen_random_uuid(),
+    staff_id           text        NOT NULL,
+    client_capture_id  uuid        NOT NULL,
+    audio_asset_id     uuid        NOT NULL,
+    template_type      text        NOT NULL,
+    captured_at        timestamptz NOT NULL,
+    alert_id           uuid,
+    created_at         timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT pk_capture PRIMARY KEY (id),
-    CONSTRAINT fk_capture_alert FOREIGN KEY (alert_id) REFERENCES alert (id)
+    CONSTRAINT fk_capture_audio_asset_owner FOREIGN KEY (audio_asset_id, staff_id)
+        REFERENCES audio_asset (id, owner_staff_id),
+    CONSTRAINT fk_capture_alert FOREIGN KEY (alert_id) REFERENCES alert (id),
+    CONSTRAINT uk_capture_staff_client UNIQUE (staff_id, client_capture_id),
+    CONSTRAINT uk_capture_audio_asset UNIQUE (audio_asset_id),
+    CONSTRAINT ck_capture_template_type CHECK (template_type IN ('ROUNDING', 'FALL_FOLLOWUP'))
 );
-CREATE INDEX ix_capture_alert ON capture (alert_id);  -- 설계 제안: FK 인덱스
-COMMENT ON TABLE  capture                IS '구술 접수 한 건';
-COMMENT ON COLUMN capture.staff_id       IS '작성자 EMR staffId (JWT)';
-COMMENT ON COLUMN capture.template_type  IS 'ROUNDING / FALL_FOLLOWUP';
-COMMENT ON COLUMN capture.alert_id       IS '낙상 후처리 대상 경보';
-COMMENT ON COLUMN capture.process_status IS 'GPT 처리 실패 상태·재시도. 값 미확정';
-COMMENT ON COLUMN capture.created_at     IS '접수 시각';
+CREATE INDEX ix_capture_staff_captured ON capture (staff_id, captured_at DESC);
+CREATE INDEX ix_capture_alert ON capture (alert_id) WHERE alert_id IS NOT NULL;
+
+COMMENT ON TABLE capture IS '한 번의 라운딩 대화 접수. Android 재시도는 staffId와 clientCaptureId로 식별';
+COMMENT ON COLUMN capture.staff_id IS 'JWT에서 읽은 EMR staffId. FK 아님';
+COMMENT ON COLUMN capture.audio_asset_id IS '같은 직원이 올린 음성 자산만 연결(복합 FK). READY 여부는 서비스에서 확인';
 
 -- ---------------------------------------------------------------------
--- utterance: 구술의 발화
---   수정 요청(보관 규칙): 초안 확정 전까지만 두는 임시 데이터. 수정은 덮어쓰기(이력 없음).
---   확정해 EMR 로 보내면 같은 구술의 draft·draft_field 와 함께 삭제(capture 는 남음)
+-- capture_candidate_tag: Android가 가까운 순서로 보낸 환자 태그 후보
+-- ---------------------------------------------------------------------
+CREATE TABLE capture_candidate_tag (
+    id               uuid    NOT NULL DEFAULT gen_random_uuid(),
+    capture_id       uuid    NOT NULL,
+    candidate_order  integer NOT NULL,
+    tag_id           text    NOT NULL,
+    CONSTRAINT pk_capture_candidate_tag PRIMARY KEY (id),
+    CONSTRAINT fk_capture_candidate_capture FOREIGN KEY (capture_id) REFERENCES capture (id),
+    CONSTRAINT uk_capture_candidate_order UNIQUE (capture_id, candidate_order),
+    CONSTRAINT uk_capture_candidate_tag UNIQUE (capture_id, tag_id),
+    CONSTRAINT ck_capture_candidate_order CHECK (candidate_order >= 1)
+);
+
+COMMENT ON TABLE capture_candidate_tag IS 'Android가 가까운 순서로 보낸 환자 태그 후보';
+COMMENT ON COLUMN capture_candidate_tag.tag_id IS 'device.code 형식의 원본 태그 ID. 미등록 태그도 보존하기 위해 FK 아님';
+
+-- ---------------------------------------------------------------------
+-- utterance: 원본 음성의 시간순 화자 분리 STT 발화
 -- ---------------------------------------------------------------------
 CREATE TABLE utterance (
-    id          uuid    NOT NULL DEFAULT gen_random_uuid(),
-    capture_id  uuid    NOT NULL,
-    seq         integer NOT NULL,
-    speaker     text    NOT NULL,
-    text        text    NOT NULL,
-    start_sec   integer NOT NULL,
+    id             uuid             NOT NULL DEFAULT gen_random_uuid(),
+    capture_id     uuid             NOT NULL,
+    sequence       integer          NOT NULL,
+    speaker_label  text             NOT NULL,
+    speaker        text             NOT NULL,
+    text           text             NOT NULL,
+    start_ms       bigint           NOT NULL,
+    end_ms         bigint           NOT NULL,
+    confidence     double precision,
+    created_at     timestamptz      NOT NULL DEFAULT now(),
     CONSTRAINT pk_utterance PRIMARY KEY (id),
     CONSTRAINT fk_utterance_capture FOREIGN KEY (capture_id) REFERENCES capture (id),
-    CONSTRAINT uk_utterance_capture_seq UNIQUE (capture_id, seq)  -- 설계 제안
+    CONSTRAINT uk_utterance_capture_sequence UNIQUE (capture_id, sequence),
+    CONSTRAINT uk_utterance_id_capture UNIQUE (id, capture_id),
+    CONSTRAINT ck_utterance_sequence CHECK (sequence >= 1),
+    CONSTRAINT ck_utterance_speaker CHECK (speaker IN ('NURSE', 'PATIENT', 'OTHER', 'UNKNOWN')),
+    CONSTRAINT ck_utterance_start CHECK (start_ms >= 0),
+    CONSTRAINT ck_utterance_range CHECK (end_ms >= start_ms),
+    CONSTRAINT ck_utterance_confidence CHECK (confidence IS NULL OR confidence BETWEEN 0.0 AND 1.0)
 );
-COMMENT ON TABLE  utterance           IS '구술의 발화 단위. 초안 근거 연결에 사용. 확정 전 임시, 수정은 덮어쓰기, EMR 전송 후 삭제';
-COMMENT ON COLUMN utterance.seq       IS '발화 순서';
-COMMENT ON COLUMN utterance.speaker   IS 'NURSE / PATIENT / OTHER';
-COMMENT ON COLUMN utterance.start_sec IS '구술 시작 기준 초';
+
+COMMENT ON TABLE utterance IS '원본 음성의 시간순 화자 분리 STT 발화';
 
 -- ---------------------------------------------------------------------
--- draft: 간호기록 초안
---   수정 요청(보관 규칙): 확정 전까지만 두는 임시 데이터. 수정은 덮어쓰기(이력 없음).
---   확정해 EMR 로 보내면 draft_field·utterance 와 함께 삭제
---   alert_id 에 UK 를 걸지 않음: 정리본의 경보–초안 0..1 표기가 다른 관계와 모순(CH-10)
+-- draft: GMS가 만들고 간호사가 검토·확정하는 차팅 초안
 -- ---------------------------------------------------------------------
 CREATE TABLE draft (
-    id              uuid        NOT NULL DEFAULT gen_random_uuid(),
-    capture_id      uuid        NOT NULL,
-    staff_id        text        NOT NULL,
-    emr_patient_id  text,
-    needs_patient   boolean     NOT NULL,
-    template_type   text        NOT NULL,
-    status          text        NOT NULL,
-    alert_id        uuid,
-    location        text,
-    external_id     text        NOT NULL,  -- 생성 규칙 미확정(CH-16)
-    emr_record_id   text,
-    confirmed_at    timestamptz,
-    sent_at         timestamptz,           -- 정리본 "(제안)"
-    created_at      timestamptz NOT NULL DEFAULT now(),  -- DEFAULT 는 설계 제안
-    updated_at      timestamptz NOT NULL DEFAULT now(),  -- 설계 제안
-    version         integer     NOT NULL DEFAULT 0,      -- 설계 제안: 낙관적 잠금
+    id                    uuid        NOT NULL DEFAULT gen_random_uuid(),
+    capture_id            uuid        NOT NULL,
+    status                text        NOT NULL,
+    emr_patient_id        text,
+    patient_match_status  text        NOT NULL,
+    patient_match_method  text,
+    patient_match_reason  text,
+    initial_match_status  text        NOT NULL,
+    initial_match_method  text,
+    initial_emr_patient_id text,
+    confirmed_at          timestamptz,
+    confirmed_by          text,
+    copied_at             timestamptz,
+    copied_by             text,
+    created_at            timestamptz NOT NULL DEFAULT now(),
+    updated_at            timestamptz NOT NULL DEFAULT now(),
+    version               integer     NOT NULL DEFAULT 0,
     CONSTRAINT pk_draft PRIMARY KEY (id),
     CONSTRAINT fk_draft_capture FOREIGN KEY (capture_id) REFERENCES capture (id),
-    CONSTRAINT fk_draft_alert FOREIGN KEY (alert_id) REFERENCES alert (id),
     CONSTRAINT uk_draft_capture UNIQUE (capture_id),
-    CONSTRAINT uk_draft_external_id UNIQUE (external_id),                                      -- 설계 제안
-    CONSTRAINT ck_draft_patient_before_confirm CHECK (status = 'DRAFT' OR emr_patient_id IS NOT NULL),  -- 설계 제안
-    CONSTRAINT ck_draft_sent_has_record CHECK (status <> 'SENT' OR emr_record_id IS NOT NULL)          -- 설계 제안
+    CONSTRAINT uk_draft_id_capture UNIQUE (id, capture_id),
+    -- SENT·SEND_FAILED는 2차 직접 EMR 전송(CONFIRMED → SENT / SEND_FAILED)을 위해 미리 허용해 둔 값이다.
+    -- MVP는 DRAFT → CONFIRMED → COPIED만 쓴다. 전송 시각·EMR 기록 ID·실패 사유 컬럼은 전송 작업에서 함께 추가한다.
+    CONSTRAINT ck_draft_status CHECK (status IN ('DRAFT', 'CONFIRMED', 'COPIED', 'SENT', 'SEND_FAILED')),
+    CONSTRAINT ck_draft_match_status CHECK (patient_match_status IN ('MATCHED', 'REVIEW_REQUIRED')),
+    CONSTRAINT ck_draft_match_method CHECK (
+        patient_match_method IS NULL
+        OR patient_match_method IN ('ACTIVE_VISIT', 'TAG_PROXIMITY', 'ALERT_PATIENT', 'MANUAL')
+    ),
+    CONSTRAINT ck_draft_patient_match CHECK (
+        (patient_match_status = 'REVIEW_REQUIRED' AND emr_patient_id IS NULL AND patient_match_method IS NULL)
+        OR
+        (patient_match_status = 'MATCHED' AND emr_patient_id IS NOT NULL AND patient_match_method IS NOT NULL)
+    ),
+    -- 생성 시 자동 매칭 결과. 간호사가 직접 고른 경우(MANUAL)는 들어가지 않는다
+    CONSTRAINT ck_draft_initial_match_status CHECK (initial_match_status IN ('MATCHED', 'REVIEW_REQUIRED')),
+    CONSTRAINT ck_draft_initial_match CHECK (
+        (initial_match_status = 'REVIEW_REQUIRED' AND initial_emr_patient_id IS NULL AND initial_match_method IS NULL)
+        OR
+        (initial_match_status = 'MATCHED' AND initial_emr_patient_id IS NOT NULL
+            AND initial_match_method IN ('ACTIVE_VISIT', 'TAG_PROXIMITY', 'ALERT_PATIENT'))
+    ),
+    -- 환자가 배정되지 않은 초안은 확정할 수 없다(PATIENT_NOT_ASSIGNED)
+    CONSTRAINT ck_draft_confirm_requires_patient CHECK (
+        status = 'DRAFT' OR patient_match_status = 'MATCHED'
+    ),
+    -- DRAFT 이후 상태는 확정 감사 정보를, COPIED는 복사 감사 정보를 반드시 가진다
+    CONSTRAINT ck_draft_confirmed_audit CHECK (
+        status = 'DRAFT' OR (confirmed_at IS NOT NULL AND confirmed_by IS NOT NULL)
+    ),
+    CONSTRAINT ck_draft_copied_audit CHECK (
+        status <> 'COPIED' OR (copied_at IS NOT NULL AND copied_by IS NOT NULL)
+    ),
+    CONSTRAINT ck_draft_version CHECK (version >= 0)
 );
-CREATE INDEX ix_draft_alert ON draft (alert_id);  -- 설계 제안: FK 인덱스
-COMMENT ON TABLE  draft                IS '간호기록 초안. 구술 1건당 1건. 확정 전 임시, EMR 전송 후 삭제';
-COMMENT ON COLUMN draft.staff_id       IS '작성자 EMR staffId. 본인만 조회·수정';
-COMMENT ON COLUMN draft.emr_patient_id IS '대상 환자. 미지정이면 NULL, 미지정 상태로는 확정 불가';
-COMMENT ON COLUMN draft.needs_patient  IS '환자 직접 지정 필요';
-COMMENT ON COLUMN draft.template_type  IS 'ROUNDING / FALL_FOLLOWUP. capture 와 같은 값';
-COMMENT ON COLUMN draft.status         IS 'DRAFT → CONFIRMED → SENT / SEND_FAILED';
-COMMENT ON COLUMN draft.alert_id       IS '낙상 후처리 초안이면 대상 경보';
-COMMENT ON COLUMN draft.location       IS '구역명(백엔드 1 POS-04 결과)';
-COMMENT ON COLUMN draft.external_id    IS 'EMR 중복 방지 키 (예: DRAFT-88). 재전송 시 같은 값';
-COMMENT ON COLUMN draft.emr_record_id  IS 'SENT 일 때 EMR 기록 ID';
-COMMENT ON COLUMN draft.confirmed_at   IS '확정 시각. 이후 수정 불가';
-COMMENT ON COLUMN draft.sent_at        IS 'EMR 전송 성공 시각';
-COMMENT ON COLUMN draft.updated_at     IS '마지막 갱신 시각. 설계 제안';
-COMMENT ON COLUMN draft.version        IS '낙관적 잠금 버전. 앱·웹 동시 수정 방지. 설계 제안';
+CREATE INDEX ix_draft_status_updated ON draft (status, updated_at);
+CREATE INDEX ix_draft_patient_updated ON draft (emr_patient_id, updated_at DESC)
+    WHERE emr_patient_id IS NOT NULL;
+
+COMMENT ON TABLE draft IS 'GMS가 만들고 간호사가 검토·확정하는 차팅 초안';
+COMMENT ON COLUMN draft.emr_patient_id IS 'EMR 환자 ID. REVIEW_REQUIRED이면 NULL';
+COMMENT ON COLUMN draft.version IS '낙관적 잠금 버전';
+COMMENT ON COLUMN draft.initial_match_status IS '초안 생성 시 서버 자동 매칭 상태. 간호사가 환자를 교정해도 바꾸지 않는다(자동 매칭 정확도·확인 필요 비율 지표)';
+COMMENT ON COLUMN draft.initial_match_method IS '초안 생성 시 자동 매칭 방법. MANUAL은 들어가지 않는다';
+COMMENT ON COLUMN draft.initial_emr_patient_id IS '초안 생성 시 자동 매칭된 EMR 환자 ID. 최종 emr_patient_id와 다르면 간호사가 교정한 것';
 
 -- ---------------------------------------------------------------------
--- draft_field: 초안의 칸별 값
---   미확정(CH-19): draft 의 JSON 컬럼으로 대신할 수도 있음
+-- draft_field: 템플릿 필드 값
 -- ---------------------------------------------------------------------
 CREATE TABLE draft_field (
-    id        uuid NOT NULL DEFAULT gen_random_uuid(),  -- 정리본에 PK 없음. V1 규칙 적용
-    draft_id  uuid NOT NULL,
-    key       text NOT NULL,
-    value     text NOT NULL,
+    id          uuid        NOT NULL DEFAULT gen_random_uuid(),
+    draft_id    uuid        NOT NULL,
+    capture_id  uuid        NOT NULL,
+    field_key   text        NOT NULL,
+    value       text,
+    source      text,
+    initial_value  text,
+    initial_source text,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_at  timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT pk_draft_field PRIMARY KEY (id),
-    -- 설계 제안: draft 를 지우면 칸 값도 함께 지움(보관 규칙)
-    CONSTRAINT fk_draft_field_draft FOREIGN KEY (draft_id) REFERENCES draft (id) ON DELETE CASCADE,
-    CONSTRAINT uk_draft_field_draft_key UNIQUE (draft_id, key)  -- 설계 제안
+    -- capture_id는 근거 발화가 같은 접수의 것인지 DB에서 확인하려고 draft에서 내려받는다
+    CONSTRAINT fk_draft_field_draft FOREIGN KEY (draft_id, capture_id) REFERENCES draft (id, capture_id),
+    CONSTRAINT uk_draft_field_id_capture UNIQUE (id, capture_id),
+    CONSTRAINT uk_draft_field_key UNIQUE (draft_id, field_key),
+    CONSTRAINT ck_draft_field_key CHECK (length(trim(field_key)) > 0),
+    CONSTRAINT ck_draft_field_source CHECK (
+        source IS NULL OR source IN ('LLM', 'FALLBACK', 'PATIENT_INFO', 'NURSE_EDIT')
+    ),
+    CONSTRAINT ck_draft_field_value_source CHECK (
+        (value IS NULL AND source IS NULL) OR (value IS NOT NULL AND source IS NOT NULL)
+    ),
+    -- 생성 시 값. 간호사 수정(NURSE_EDIT)은 들어가지 않는다
+    CONSTRAINT ck_draft_field_initial_source CHECK (
+        initial_source IS NULL OR initial_source IN ('LLM', 'FALLBACK', 'PATIENT_INFO')
+    ),
+    CONSTRAINT ck_draft_field_initial_value_source CHECK (
+        (initial_value IS NULL AND initial_source IS NULL)
+        OR (initial_value IS NOT NULL AND initial_source IS NOT NULL)
+    )
 );
-COMMENT ON TABLE  draft_field     IS '초안의 칸별 값. 저장 방식 미확정';
-COMMENT ON COLUMN draft_field.key IS '칸 키. EMR fields key·템플릿 칸 key 와 같게';
+
+COMMENT ON TABLE draft_field IS '템플릿 필드 값. label·required·순서는 코드의 TemplateCatalog에서 제공';
+COMMENT ON COLUMN draft_field.initial_value IS '초안 생성 시 AI·대체 문장·환자 정보로 채운 값. 간호사가 고쳐도 바꾸지 않으며, value와 비교해 AI 초안 수정률을 계산한다';
+COMMENT ON COLUMN draft_field.capture_id IS 'draft.capture_id와 같은 값. 근거 발화 복합 FK에 쓴다';
+COMMENT ON COLUMN draft_field.initial_source IS '초안 생성 시 값의 출처. NURSE_EDIT는 들어가지 않는다';
+
+-- ---------------------------------------------------------------------
+-- draft_field_evidence: 필드 근거 발화와 원본 음성 재생 구간
+-- ---------------------------------------------------------------------
+CREATE TABLE draft_field_evidence (
+    id              uuid   NOT NULL DEFAULT gen_random_uuid(),
+    draft_field_id  uuid   NOT NULL,
+    capture_id      uuid   NOT NULL,
+    utterance_id    uuid   NOT NULL,
+    start_ms        bigint NOT NULL,
+    end_ms          bigint NOT NULL,
+    CONSTRAINT pk_draft_field_evidence PRIMARY KEY (id),
+    -- 필드와 근거 발화가 같은 capture에 속해야 한다(다른 접수·다른 환자의 발화 연결 방지)
+    CONSTRAINT fk_evidence_draft_field FOREIGN KEY (draft_field_id, capture_id)
+        REFERENCES draft_field (id, capture_id),
+    CONSTRAINT fk_evidence_utterance FOREIGN KEY (utterance_id, capture_id)
+        REFERENCES utterance (id, capture_id),
+    CONSTRAINT uk_draft_field_evidence UNIQUE (draft_field_id, utterance_id, start_ms, end_ms),
+    CONSTRAINT ck_evidence_start CHECK (start_ms >= 0),
+    CONSTRAINT ck_evidence_range CHECK (end_ms >= start_ms)
+);
+CREATE INDEX ix_evidence_utterance ON draft_field_evidence (utterance_id);
+
+COMMENT ON TABLE draft_field_evidence IS '차팅 필드의 근거 발화와 실제 원본 음성 재생 구간';
+COMMENT ON COLUMN draft_field_evidence.capture_id IS '필드와 근거 발화가 같은 접수에 속함을 복합 FK로 보장하기 위한 값';
+COMMENT ON COLUMN draft_field_evidence.start_ms IS '재생 구간 시작. 발화 구간 안에 있는지는 DraftFieldEvidence.link에서 확인';
