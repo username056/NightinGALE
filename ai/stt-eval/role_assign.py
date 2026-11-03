@@ -6,6 +6,7 @@ DIALOGUE
 3. 나머지 중 발화 시간이 가장 긴 클러스터 → PATIENT
 4. 그 외 → OTHER (의사·보호자 등 제3자)
 - 불확실하다고 OTHER 로 보내지 않는다. 환자 발화가 OTHER 가 되면 서버의 환자 호소·식별(-313)에서 빠진다
+- 배정 결과에 없는 클러스터는 UNKNOWN. 휴리스틱으로 정한 역할은 그대로 두고 low_confidence 로만 표시한다
 
 DICTATION: 모든 발화 NURSE
 """
@@ -40,7 +41,7 @@ class RoleAssignment:
         return self.method == "heuristic"
 
     def role_of(self, cluster: int | None) -> Speaker:
-        return Speaker.NURSE if self.method == "dictation" else self.roles[cluster]
+        return Speaker.NURSE if self.method == "dictation" else self.roles.get(cluster, Speaker.UNKNOWN)
 
 
 def is_question(text: str) -> bool:

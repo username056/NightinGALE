@@ -36,8 +36,8 @@ class Emb:
 
 def test_dialogue_enrolled_splits_and_assigns():
     result, trace = process(AUDIO, Mode.DIALOGUE, AT, Stt(), Diar(), Emb(), nurse_embedding=np.array([1.0, 0.0]))
-    assert [(u.speaker, u.text, u.start_sec) for u in result.utterances] == [
-        (Speaker.NURSE, "어디가 불편하세요?", 0), (Speaker.PATIENT, "머리가 아파요.", 2)]
+    assert [(u.speaker, u.speaker_label, u.text, u.start_ms) for u in result.utterances] == [
+        (Speaker.NURSE, "SPEAKER_4", "어디가 불편하세요?", 0), (Speaker.PATIENT, "SPEAKER_9", "머리가 아파요.", 2100)]
     assert trace.role.method == "enrolled" and trace.clusters == 2 and not result.low_confidence_speaker_indexes
     assert set(trace.timing) == {"stt", "diarization", "embedding"}
 

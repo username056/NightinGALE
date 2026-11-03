@@ -2,7 +2,7 @@
 
 - 간호 차팅 구술을 폰에서 처리할 STT·화자 분리 모델을 **같은 테스트셋, 같은 지표**로 비교해 고르는 코드
 - 원칙: STT·화자 분리는 앱에서 온디바이스로 처리, 서버는 음성을 받지 않음 (S15P31C101-240)
-- 출력은 서버 `POST /api/captures` 의 `utterances` 와 같은 형식 (`speaker`, `text`, `startSec`)
+- 출력은 서버 `POST /api/captures` 의 `utterances` 와 같은 형식 (차팅 v3 `UtteranceDto`: `sequence`, `speakerLabel`, `speaker`, `text`, `startMs`, `endMs`, `confidence`)
 - 역할 배정·변환 규칙은 Android `speech-core` 와 같게 구현하고 [parity/capture_cases.json](parity/capture_cases.json) 으로 대조
 
 | 상태 | 내용 |
@@ -10,7 +10,9 @@
 | 완료 (M1) | 평가 데이터 형식, 정규화, 지표, 역할 배정, `/captures` 변환, 단위 테스트 |
 | 코드 완료 (M2) | 후보 STT 7종 엔진(-510), whisper-1 기준점(-511), 평가 실행·리포트(-512). 모델 동작은 6절 |
 | 코드 완료 (M3) | 화자 분리·화자 임베딩(-513), STT 구간과 화자 구간 병합, 등록 방식 vs 휴리스틱 평가. 동작은 7절 |
-| 대기 | 평가 수치: 역할극 녹음·간호사 등록 샘플(-507) 후 `runner.py stt`, `runner.py dialogue`. whisper-1 실제 호출은 확인받고 진행 |
+| 완료 (M6) | case01 녹음으로 PC 평가와 Fold5 측정 후 **SenseVoice + ResNet34** 선정: [모델_선정.md](모델_선정.md) |
+| 완료 | whisper-1 기준점 case01: CER 0.087, 용어 프롬프트를 주면 0.113 (SenseVoice 0.170). GMS 는 `timestamp_granularities[]` 를 빼야 받는다 |
+| 대기 | case02~04 녹음, 간호사 등록 샘플로 등록 임계값 정하기 |
 
 ```bash
 cd ai/stt-eval
@@ -121,7 +123,8 @@ cases:
 | └ 등록 없음·임계값 미만 | 질문형 문장 비율이 가장 높은 클러스터. 없거나 동률이면 첫 발화자. **모든 발화를 `lowConfidenceSpeakerIndexes` 에** |
 | PATIENT | 나머지 중 발화 시간이 가장 긴 클러스터 (같으면 글자 수, 그래도 같으면 먼저 말한 쪽) |
 | OTHER | 그 외. 불확실하다는 이유로는 쓰지 않음 |
-| 정리 | 공백만 남은 발화 제거 → 시작 시각 순 → 같은 화자 연속 구간은 간격 1.0초 이하면 병합 → `startSec` 내림 |
+| UNKNOWN | 배정 결과에 없는 클러스터만 |
+| 정리 | 공백만 남은 발화 제거 → 시작 시각 순 → 같은 화자 연속 구간은 간격 1.0초 이하면 병합 → `sequence` 1부터, `startMs`·`endMs` 는 가장 가까운 ms, `speakerLabel` 은 `SPEAKER_{클러스터+1}` (구술 `SPEAKER_1`), `confidence` 는 null |
 | 발화 0개 | `NoSpeechDetected`. 앱은 서버로 보내지 않음 |
 
 - 휴리스틱일 때 모든 발화를 낮은 신뢰로 표시하는 이유: NURSE 가 틀리면 PATIENT·OTHER 도 같이 틀림

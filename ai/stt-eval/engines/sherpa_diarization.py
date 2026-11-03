@@ -60,17 +60,22 @@ class SherpaDiarizer:
     num_speakers: int = -1
     min_duration_on: float = 0.3
     min_duration_off: float = 0.5
+    window_shift: float = 0.25     # pyannote 분할 창 이동 비율. case01 에서 0.1 과 정확도 같고 2.4배 빠름. 0.5 는 역할 뒤바뀜
+    num_threads: int = 4           # 주지 않으면 1개로 돈다
     timing: dict[str, float] = field(default_factory=dict)
 
     def __post_init__(self):
-        self.name = f"pyannote+{self.embedding}@{self.threshold}"
+        self.name = f"pyannote+{self.embedding}@{self.threshold}" + (f"/shift{self.window_shift}" if self.window_shift != 0.25 else "")
         if not SEGMENTATION.exists():
             raise FileNotFoundError(f"{SEGMENTATION} 없음. download_models.py pyannote-seg")
         cfg = sherpa_onnx.OfflineSpeakerDiarizationConfig(
             segmentation=sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
-                pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(SEGMENTATION)),
+                pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(
+                    model=str(SEGMENTATION), window_shift_ratio=self.window_shift),
+                num_threads=self.num_threads,
             ),
-            embedding=sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=_embedding_path(self.embedding)),
+            embedding=sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=_embedding_path(self.embedding),
+                                                                  num_threads=self.num_threads),
             clustering=sherpa_onnx.FastClusteringConfig(num_clusters=self.num_speakers, threshold=self.threshold),
             min_duration_on=self.min_duration_on,
             min_duration_off=self.min_duration_off,

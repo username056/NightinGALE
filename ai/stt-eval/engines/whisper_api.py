@@ -59,11 +59,9 @@ class WhisperApi:
         return self._client
 
     def _request(self, wav: bytes) -> dict:
-        data = dict(self.params)
-        if data["response_format"] == "verbose_json":
-            data["timestamp_granularities[]"] = "segment"
+        # verbose_json 은 구간 시각을 기본으로 준다. timestamp_granularities[] 를 넣으면 GMS 가 500 을 낸다 (2026-11-02)
         r = self._client_or_default().post(
-            "/v1/audio/transcriptions", data=data, files={"file": ("audio.wav", wav, "audio/wav")},
+            "/v1/audio/transcriptions", data=dict(self.params), files={"file": ("audio.wav", wav, "audio/wav")},
         )
         r.raise_for_status()
         return r.json()

@@ -46,3 +46,8 @@ def test_question_tie_falls_back_to_first_speaker():
     segs = [Segment(0, 1, "뭐 드셨어요?", 1), Segment(1, 2, "어디 가세요?", 0)]
     # 둘 다 1.0 동률 → 첫 발화자 1
     assert assign_roles(segs, Mode.DIALOGUE).roles[1] is Speaker.NURSE
+
+
+def test_cluster_without_role_is_unknown():
+    a = assign_roles([Segment(0, 1, "약 드릴게요", 4)], Mode.DIALOGUE)
+    assert a.role_of(7) is Speaker.UNKNOWN
