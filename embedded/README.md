@@ -206,6 +206,28 @@ C33의 Wi-Fi와 BLE는 같은 ESP32-C3 모듈이 처리하지만 MCU와 붙는 �
 - 업로드 직후 첫 실행에서 `[UWB] start 0x0` 뒤로 C33 시리얼 출력이 멈추고 BLE 광고도 없었다(1회). 이때도 UWB 칩은 혼자 측거를 계속해 Stella에는 거리가 찍혔다. 리셋 버튼을 한 번 누르니 정상으로 돌았다. Stella에 거리가 나온다고 C33 MCU가 살아 있다는 뜻은 아니다.
 - 노트북 블루투스가 꺼져 있으면 `bleak`이 `Bluetooth radio is not powered on`으로 끝난다. 수신기 경로 인자는 cmd에서는 `%USERPROFILE%`, PowerShell에서는 `$env:USERPROFILE`을 쓴다.
 
+### C33 → 서버 HTTPS 전송 시험
+
+C33이 Wi-Fi로 우리 서버에 HTTPS 요청을 보낼 수 있는지 확인한다(S15P31C101-484). 낙상 가속도·위치처럼 C33이 서버로 올릴 데이터에 공통으로 필요한 경로다. 요청은 낙상 수신 API(FD-01, `POST /api/internal/sensor-batches`)로 보낸다. 스케치는 [`c33_https_test`](c33_https_test/c33_https_test.ino)다. 1초마다 가짜 묶음(50Hz 25샘플)을 HTTPS로 보내고 응답 코드와 걸린 시간을 찍는다. 태그 ID는 서버에 없는 `c33-smoke-test`라서 서버는 저장하지 않고 200 + `UNKNOWN_DEVICE`로 답한다.
+
+- `TEST_UWB 0`: HTTPS만. `TEST_UWB 1`: Wi-Fi를 먼저 연결하고 UWB 측거를 시작한다(위 C15의 C 순서, 미검증). 짝은 Stella의 `uwb_twr/stella_controlee`.
+- 비밀값은 `arduino_secrets.example.h`를 `arduino_secrets.h`로 복사해 채운다. `SECRET_GATEWAY_KEY`를 비우면 401이 온다(HTTPS 연결만 확인).
+- 서버 인증서 루트(ISRG Root X2·X1)는 `isrg_roots.h`에 넣었다. C33 기본 인증서 경로(`/mbedtls`)에는 아무것도 없어 `setCACert`로 준다.
+- 코어의 `SSLClient`가 `SE05X.h`를 쓰므로 `Arduino_SE05X` 라이브러리(0.0.2)가 필요하다. `arduino-cli lib install Arduino_SE05X`.
+
+2026-11-03, Portenta C33(UWB Shield 꽂은 채, UWB 끔) + 캠퍼스 `SSAFY` Wi-Fi(RSSI -43dBm)로 확인했다(`TEST_UWB 0`).
+
+| 단계 | 결과 |
+|---|---|
+| 키 없이 | 매초 `status=401 SERVICE_KEY_INVALID`. Wi-Fi·인증서 검증·Nginx 경로까지 정상 |
+| GATEWAY 키 | 매초 `status=200`, `UNKNOWN_DEVICE`, `ackSeq` 25씩 증가. 실패 0 |
+| 첫 TLS 연결 | 약 3.1초(첫 요청 포함 3.8초). 한 번만 걸린다 |
+| 이후 요청 | 같은 연결을 다시 써서(`reused=1`, `tls_connects=1`) 70~120ms |
+
+결론: **C33은 Wi-Fi로 서버에 HTTPS로 보낼 수 있다.** 연결을 끊지 않고 다시 쓰면 0.5~1초 묶음 주기에 충분하다. UWB를 함께 켠 경우(`TEST_UWB 1`)는 아직 확인하지 않았다.
+
+- 캠퍼스 `SSAFY`에 붙었다. 위 C15 시험 메모(「`SSAFY`는 5GHz라 스캔에 나오지 않는다」)와 달리 자리에 따라 2.4GHz WPA2-Personal로 잡히는 곳이 있다.
+
 ### Shield ↔ Stella 거리 실측 (계획서 U2·C1)
 
 2026-11-02, Portenta C33 + UWB Shield(Controller) ↔ Stella(`uwb_twr/stella_controlee`)로 줄자로 잰 거리와 원시 `distance`를 비교했다(S15P31C101-307). C33에는 [`uwb_distance_log`](uwb_distance_log/uwb_distance_log.ino)를 올린다. 세션은 `uwb_twr/c33_controller`와 같고, 측정마다 `M,board_ms,seq,status,distance_raw` 한 줄을 찍는다. PC에서는 [`dist_logger.py`](uwb_distance_log/dist_logger.py)(`pip install pyserial`)로 거리마다 60초(약 300건)씩 기록한다.
