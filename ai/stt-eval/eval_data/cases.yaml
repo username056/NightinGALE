@@ -1,0 +1,47 @@
+# 역할극 평가 케이스 (S15P31C101-506). 대본은 references/<id>.txt, 녹음은 audio/<id>.<확장자>
+# - 대략적인 성능 확인용 최소 세트. 실제 환자 정보가 아니다 (이름·생년월일·병실은 지어낸 값)
+# - template 은 서버 templateType, pair 는 같은 환자의 대화↔구술 짝
+# - condition 은 녹음 계획. 실제와 다르면 고친다
+#   noise: quiet(조용한 방) | ward(TV·복도 소리 틀어 둠)   distance: near(폰 30cm 안) | far(1.5m)
+
+cases:
+  - id: case01
+    mode: DIALOGUE
+    speakers: 2
+    nurse: nurse_a
+    template: ROUNDING
+    pair: case04
+    condition: {noise: quiet, distance: near, device: fold5}
+    identifiers:
+      - {type: name, text: 박순자}
+      - {type: birth, text: 1941년 3월 9일, alt: [41년 3월 9일]}
+      - {type: room, text: 303호}
+  - id: case02
+    mode: DIALOGUE
+    speakers: 2
+    nurse: nurse_a
+    template: FALL_FOLLOWUP
+    condition: {noise: quiet, distance: far, device: fold5}
+    identifiers:
+      - {type: name, text: 정복례}
+      - {type: room, text: 312호}
+  - id: case03
+    mode: DIALOGUE
+    speakers: 3
+    nurse: nurse_a
+    template: ROUNDING
+    condition: {noise: ward, distance: near, device: fold5}
+    identifiers:
+      - {type: name, text: 오병철}
+      - {type: birth, text: 1940년 9월 3일, alt: [40년 9월 3일]}
+      - {type: room, text: 308호}
+  - id: case04
+    mode: DICTATION
+    speakers: 1
+    nurse: nurse_a
+    template: ROUNDING
+    pair: case01
+    condition: {noise: quiet, distance: near, device: fold5}
+    identifiers:
+      - {type: name, text: 박순자}
+      - {type: room, text: 303호}

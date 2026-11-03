@@ -1,0 +1,23 @@
+[project]
+name = "stt-eval"
+version = "0.1.0"
+description = "온디바이스 STT·화자 분리 후보 모델 평가"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.28.1",
+    "numpy>=1.26",
+    "python-dotenv>=1.2.4",
+    "pyyaml>=6.0",
+    "rapidfuzz>=3.9",
+    "sentencepiece>=0.2.2",
+    "sherpa-onnx>=2.0.1",
+    "soundfile>=0.14.0",
+    "soxr>=1.1.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

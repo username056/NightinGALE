@@ -1,0 +1,17 @@
+# 단위 테스트용 샘플. 실제 평가 케이스는 eval_data/cases.yaml (S15P31C101-506)
+cases:
+  - id: sample01
+    mode: DIALOGUE
+    speakers: 3
+    nurse: nurse_a
+    condition: {noise: quiet, distance: near, device: fold5}
+    identifiers:
+      - {type: name, text: 김영희}
+      - {type: birth, text: 1945년 3월 2일, alt: [45년 3월 2일]}
+      - {type: room, text: 302호}
+  - id: sample02
+    mode: DICTATION
+    speakers: 1
+    condition: {noise: ward, distance: far, device: fold5}
+    identifiers:
+      - {type: room, text: 302호}
