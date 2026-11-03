@@ -2,6 +2,14 @@
 
 아두이노 코드 (UWB, mmWave, LoRa, BLE 센서)
 
+## 폴더
+
+| 폴더 | 내용 |
+|---|---|
+| uwb/stella_tag_phone | 스텔라를 간호사 폰(Android 16, android.ranging)과 측거시키는 최소 스케치. 채널 9, 240 ms, 슬롯 6, 정적 STS, 호핑, IDLE 시 재시작 |
+| uwb/stella_two_phones | 스텔라 한 대가 폰 두 대와 동시에 측거되는지 확인하는 스케치(세션 2개, 프리앰블 10·11) |
+| uwb/positioning | 앵커 3개 2차원 위치 추정식 검증 스크립트(Python) |
+
 ## UWB 개발 환경
 
 Portenta C33 + UWB Shield(앵커 A·B)와 Arduino Stella(앵커 C, 환자 태그)의 펌웨어를 빌드하기 위한 환경이다(S15P31C101-305, [UWB 계획서](../docs/계획서/개발_계획서_UWB_위치추적.md) U1). 보드별 사양과 역할은 [부품 소개](../docs/부품/부품_소개.md)를 따른다.
