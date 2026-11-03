@@ -33,7 +33,8 @@ public enum ErrorCode {
   DEVICE_NOT_FOUND(HttpStatus.NOT_FOUND, "장치를 찾을 수 없습니다."),
   DEVICE_DUPLICATED(HttpStatus.CONFLICT, "이미 등록된 장치 ID 입니다."),
 
-  // PATIENT: 환자–태그 연결
+  // PATIENT: 환자 조회, 환자–태그 연결
+  PATIENT_NOT_FOUND(HttpStatus.NOT_FOUND, "환자를 찾을 수 없습니다."),
   PATIENT_LINK_NOT_PATIENT_TAG(HttpStatus.BAD_REQUEST, "환자 태그에만 환자를 연결할 수 있습니다."),
   PATIENT_LINK_TAG_IN_USE(HttpStatus.CONFLICT, "다른 환자에게 연결된 태그입니다. 먼저 연결을 해제하세요."),
 
