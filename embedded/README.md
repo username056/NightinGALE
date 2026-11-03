@@ -286,6 +286,47 @@ python embedded\uwb_twr_fields\fields_logger.py summary data\uwb\u3_twr_fields.c
 - `AOA_RESULT_REQ 1`은 기본값과 같고(고도각 0), `3`은 방위각이 −2.9°로 고정돼 쓸 수 없다.
 - AoA·nlos·rssi 모두 위치 계산 가중치로 쓰지 않는다. 앵커 펌웨어는 `RSSI_REPORTING 1`로 rssi를 기록만 한다.
 
+### Stella 앵커 C 개시자 확인 (계획서 U4·C7)
+
+2026-11-03, 계획서 4.2 기본안의 앵커 C(Stella, 개시자) ↔ 태그(Stella, 응답자)를 확인했다(S15P31C101-495). C33은 꺼 두었다. 같은 세션 ID·주소로 측거를 시작하는 스케치가 올라가 있어 결과가 섞이기 때문이다.
+
+| 보드 | 스케치 | MAC |
+|---|---|---|
+| Stella #1 (앵커 C, `UWBRangingOneToMany`) | [`uwb_onetomany/stella_onetomany`](uwb_onetomany/stella_onetomany/stella_onetomany.ino) | `0x1111`, 응답자 목록 `0x2222`·`0x3333` |
+| Stella #2 (태그, `MulticastResponder`) | 공식 `StellaUWB/UWB_MulticastResponder` (수정 없음) | `0x2222` |
+
+앵커 C는 [`uwb_twr_fields`](uwb_twr_fields/uwb_twr_fields.ino)와 같은 `F,` 형식으로 찍으므로 [`fields_logger.py`](uwb_twr_fields/fields_logger.py)로 기록한다. 요약은 응답자(peer)별로 나뉘고, 응답자가 둘 이상이면 같은 라운드(`seq`)에 모두 성공한 비율도 나온다.
+
+```
+python embedded\uwb_twr_fields\fields_logger.py log --port COM7 --label stella_tag --true-cm 200 --seconds 60 --out data\uwb\u4_onetomany.csv
+python embedded\uwb_twr_fields\fields_logger.py summary data\uwb\u4_onetomany.csv
+```
+
+두 UWB 모듈이 마주 보게 하고, 거리는 모듈 중심끼리 쟀다. 각 60초(301라운드). 결과는 [`u4_onetomany.csv`](../data/uwb/u4_onetomany.csv)에 있다.
+
+| 조건 | 실제 거리 | 성공률 | distance 중앙값 [범위] | 편향 |
+|---|---|---|---|---|
+| `stella_tag` | 1m | 100% | 150 [143~156] | +50 |
+| `stella_tag_r2` (1m 다시 잼) | 1m | 100% | 168 [117~174] | +68 |
+| `stella_tag` | 2m | 100% | 277 [242~285] | +77 |
+| `stella_tag` | 3m | 100% | 376 [365~383] | +76 |
+| `swap` (두 Stella 자리만 바꿈) | 1m | 100% | 155 [142~166] | +55 |
+| `swap` | 2m | 100% | 274 [236~278] | +74 |
+
+알게 된 것:
+
+- **Stella는 앵커 C(개시자)로 동작한다.** 모든 조건에서 성공률 100%, 측거 주기 200ms였다(계획서 C7의 Stella 응답자 쪽).
+- **응답자 목록에 있지만 응답하지 않는 주소는 매 라운드 status `2`로 보고된다**(`0x3333`, 거리 `0xFFFF`). Shield 쪽의 응답 없음 `0x21`과 코드가 다르다.
+- **Stella 앵커 ↔ Stella 태그는 2m 이상에서 약 +75cm 길게 나온다.** 2m에서 3m로 갈 때 측정값도 99 늘어 고정 오프셋으로 보인다. 같은 2m에서 Shield 앵커 ↔ Stella 태그는 +10cm였다(`docs/measurements/twr_fields.md` `clear`). 앵커 C에는 따로 보정이 필요하다(계획서 C14).
+- **편향은 놓인 자리가 아니라 보드 짝을 따라간다.** 두 Stella의 자리만 바꿔도 2m 277 → 274, 1m 150·168 → 155였다.
+- **1m에서는 편향이 +50~+68로 흔들린다.** 다시 잰 1m에서는 301건 중 59건이 117~159로 짧게 나왔다. 원인은 확인하지 않았다.
+- `nlos`는 늘 0, `rssi`(Stella의 `rssi_rx1`)는 늘 0이었다. Stella에서 RSSI 설정은 시도하지 않았다.
+
+하지 않은 것:
+
+- **Shield가 Stella 개시자의 멀티캐스트 응답자로 참가하는지는 확인하지 않았다.** 기본안에서 C33 앵커는 늘 개시자이고, 응답자가 되는 것은 태그가 앵커 3개에 동시에 응답하지 못할 때(C2 실패) 쓰는 4.2 대안뿐이다. C2는 U5에서 확인한다. 그때 필요하면 [`uwb_onetomany/c33_multicast_responder`](uwb_onetomany/c33_multicast_responder/c33_multicast_responder.ino)(MAC `0x3333`, `UWBRangingControlee`를 `MULTICAST`로 바꿈, 미검증)를 쓴다.
+- 응답자 2개가 한 라운드에 함께 오는지도, 위 이유로 응답자가 하나뿐이라 확인하지 못했다. 다만 응답하지 않는 `0x3333`도 같은 `seq`로 매 라운드 보고됐다.
+
 ### 주의
 
 - **두 UWB 라이브러리 모두 ArduinoBLE이 있어야 컴파일된다.** BLE를 쓰지 않는 예제도 `UWBSessionManager.hpp`가 `ArduinoBLE.h`를 include한다. PortentaUWBShield의 `library.properties`에는 이 의존성이 적혀 있지 않다.

@@ -4,7 +4,8 @@
 기록: python fields_logger.py log --port COM4 --label clear --true-cm 200 --seconds 60 --out twr_fields.csv
       같은 --out에 조건별로 이어 붙인다(파일이 없으면 헤더를 쓴다). --label은 가림·방향 같은 조건 이름이다.
 요약: python fields_logger.py summary twr_fields.csv [다른 CSV ...]
-      조건(label, true_cm)별 성공률, 거리, nlos 분포, rssi, AoA 각도·신뢰도(fom)를 출력한다.
+      조건(label, true_cm)과 상대(peer)별 성공률, 거리, nlos 분포, rssi, AoA 각도·신뢰도(fom)를 출력한다.
+      한 조건에 상대가 둘 이상이면(1:N 개시자 기록) 같은 라운드(seq)에 모두 성공한 비율도 출력한다.
 CSV는 Excel로 열어 보기만 한다. Excel에서 저장하면 pc_ms가 1.79E+12처럼 뭉개진다.
 """
 import argparse
@@ -80,13 +81,12 @@ def summary(args):
     for path in args.csv:
         with open(path, encoding="utf-8") as f:
             for row in csv.DictReader(f):
-                groups.setdefault((row["label"], int(row["true_cm"])), []).append(row)
+                groups.setdefault((row["label"], int(row["true_cm"]), row["peer"]), []).append(row)
 
-    for (label, true_cm), rows in sorted(groups.items()):
+    for (label, true_cm, peer), rows in sorted(groups.items()):
         ok = [r for r in rows if r["status"] == "0" and r["distance"] != "65535"]
-        print(f"\n== label={label} true_cm={true_cm}: {len(rows)} rows, ok {len(ok)} ({len(ok) / len(rows):.1%})")
+        print(f"\n== label={label} true_cm={true_cm} peer={peer}: {len(rows)} rows, ok {len(ok)} ({len(ok) / len(rows):.1%})")
         print(f"  status      {dict(Counter(r['status'] for r in rows))}")
-        print(f"  peer        {dict(Counter(r['peer'] for r in rows))}")
         print(f"  interval_ms {dict(Counter(r['interval_ms'] for r in rows))}")
         if not ok:
             continue
@@ -99,6 +99,20 @@ def summary(args):
         print(f"  rcr         {dict(Counter(r['rcr'] for r in ok))}")
         for key in ("az", "el", "dest_az", "dest_el"):
             print(f"  {key:<11} deg {spread(deg(key))}  fom {spread(num(key + '_fom'))}")
+
+    # 1:N 개시자 기록: 같은 seq(라운드)에 응답자 전부가 성공했는지
+    rounds = {}
+    for (label, true_cm, peer), rows in groups.items():
+        for r in rows:
+            ok = r["status"] == "0" and r["distance"] != "65535"
+            rounds.setdefault((label, true_cm), {}).setdefault(r["seq"], {})[peer] = ok
+    for (label, true_cm), by_seq in sorted(rounds.items()):
+        peers = {p for seq in by_seq.values() for p in seq}
+        if len(peers) < 2:
+            continue
+        both = sum(1 for seq in by_seq.values() if len(seq) == len(peers) and all(seq.values()))
+        print(f"\n== label={label} true_cm={true_cm} rounds: {len(by_seq)}, all {len(peers)} peers ok in {both}"
+              f" ({both / len(by_seq):.1%})")
 
 
 def main():
