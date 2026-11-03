@@ -28,10 +28,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,38 +57,87 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/*
+ * ============================================================================
+ * MainActivity.kt — 화면(UI). Jetpack Compose로 그린다
+ * ============================================================================
+ *
+ * [Compose 기본 개념]
+ *   - @Composable 함수 = 화면 조각. 함수를 부르면 UI가 그려진다.
+ *   - 상태(state)가 바뀌면 그 상태를 읽는 @Composable만 다시 실행된다 = 리컴포지션(recomposition).
+ *     그래서 "값을 바꾸면 화면이 알아서 바뀐다". 직접 setText 같은 걸 부르지 않는다.
+ *   - remember { }:        리컴포지션이 일어나도 값을 잃지 않게 기억한다.
+ *   - mutableStateOf:      바뀌면 리컴포지션을 일으키는 상태 상자.
+ *   - collectAsState():    StateFlow(AppController·Ranger 등의 상태)를 Compose 상태로 바꿔 구독한다.
+ *   - by 키워드:            상자(.value) 없이 바로 값처럼 읽고 쓰게 해 주는 위임 문법.
+ *
+ * [화면 구성]
+ *   상단 TabRow (기능 확인 / A 보드 역할 / B 폰 역할 / 스텔라 / 지도)
+ *   가운데 선택된 탭 내용 (스크롤 가능)
+ *   하단 로그 패널 (높이 240dp 고정)
+ *
+ * 이 파일은 "보여 주기"만 하고 실제 일은 AppController와 각 클래스가 한다.
+ * 버튼을 누르면 ctrl.phone.startScan() 같은 함수를 부르고, 결과는 StateFlow로 다시 화면에 돌아온다.
+ */
+
+/**
+ * 앱의 유일한 Activity. ComponentActivity = Compose를 쓰는 Activity의 기본 부모 클래스.
+ * onCreate는 화면이 처음 만들어질 때(그리고 회전 등으로 재생성될 때) 불린다.
+ */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 싱글턴이라 Activity가 다시 만들어져도 같은 컨트롤러(같은 측거 상태)를 받는다.
         val ctrl = AppController.get(this)
+        // setContent { } = 이 Activity의 화면을 Compose로 그린다. XML 레이아웃 대신 쓴다.
         setContent {
             MaterialTheme { App(ctrl) }
         }
     }
 }
 
-private val TABS = listOf("기능 확인", "A 보드 역할", "B 폰 역할")
+private val TABS = listOf("기능 확인", "A 보드 역할", "B 폰 역할", "스텔라", "지도")
 
+/** 최상위 화면. 탭 + 탭 내용 + 로그 패널 */
 @Composable
 fun App(ctrl: AppController) {
+    // 지금 선택된 탭 번호. remember로 기억해야 리컴포지션 때 0으로 돌아가지 않는다.
     var tab by remember { mutableIntStateOf(0) }
-    val context = LocalContext.current
+    val context = LocalContext.current   // Compose 안에서 Context를 얻는 방법
+    /*
+     * 권한 요청 런처.
+     * Activity Result API: "다른 화면(여기선 권한 팝업)을 띄우고 결과를 받는" 표준 방식.
+     * RequestMultiplePermissions = 여러 권한을 한 번에 묻는다. 결과는 Map<권한, 허용여부>.
+     * 결과가 오면 기능 확인을 다시 돌려 표를 갱신한다.
+     */
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         AppLog.i("권한", result.entries.joinToString { "${it.key.substringAfterLast('.')}=${if (it.value) "허용" else "거부"}" })
         ctrl.refreshCapabilities()
     }
+    /*
+     * LaunchedEffect(Unit) = 이 Composable이 처음 화면에 나타날 때 "한 번만" 실행되는 블록.
+     * (key가 Unit이라 바뀔 일이 없으므로 다시 실행되지 않는다)
+     * 권한이 다 있으면 바로 기능 확인, 없으면 권한 팝업부터 띄운다.
+     */
     LaunchedEffect(Unit) {
         if (Capabilities.allGranted(context)) ctrl.refreshCapabilities()
         else permLauncher.launch(Capabilities.PERMISSIONS)
     }
 
+    // Scaffold = 머티리얼 화면 뼈대. pad는 상태바·내비게이션바에 가리지 않도록 줄 여백.
     Scaffold { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            TabRow(selectedTabIndex = tab) {
+            ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                 TABS.forEachIndexed { i, t ->
+                    // 탭을 누르면 tab 값이 바뀌고 → 리컴포지션 → 아래 when이 다른 탭을 그린다.
                     Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) })
                 }
             }
+            /*
+             * Modifier = 크기·여백·스크롤·배경 등 "꾸밈"을 체인으로 붙이는 도구. 순서가 의미를 가진다.
+             *   weight(1f): Column 안에서 남는 세로 공간을 모두 차지 (로그 패널을 뺀 나머지)
+             *   verticalScroll: 내용이 길면 스크롤
+             */
             Column(
                 Modifier
                     .weight(1f)
@@ -93,7 +147,9 @@ fun App(ctrl: AppController) {
                 when (tab) {
                     0 -> CapabilityTab(ctrl) { permLauncher.launch(Capabilities.PERMISSIONS) }
                     1 -> BoardTab(ctrl)
-                    else -> PhoneTab(ctrl)
+                    2 -> PhoneTab(ctrl)
+                    3 -> StellaTab(ctrl)
+                    else -> MapTab(ctrl)
                 }
             }
             HorizontalDivider()
@@ -104,8 +160,14 @@ fun App(ctrl: AppController) {
 
 // ---------------- 탭 1: 기능 확인 ----------------
 
+/**
+ * 권한 요청 버튼 + 다시 확인 버튼 + 결과 표.
+ * requestPermissions처럼 "할 일"을 함수로 받는 방식 = 상태 끌어올리기(state hoisting).
+ * 이 Composable은 권한을 어떻게 요청하는지 몰라도 되고, 버튼만 그린다.
+ */
 @Composable
 private fun CapabilityTab(ctrl: AppController, requestPermissions: () -> Unit) {
+    // StateFlow → Compose 상태. 값이 바뀌면 이 함수가 다시 실행된다.
     val caps by ctrl.caps.collectAsState()
     val busy by ctrl.capsBusy.collectAsState()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -121,6 +183,7 @@ private fun CapabilityTab(ctrl: AppController, requestPermissions: () -> Unit) {
     CapabilityList(caps)
 }
 
+/** 기능 확인 결과 표. SelectionContainer로 감싸서 길게 눌러 값을 복사할 수 있다 (주소 복사 등). */
 @Composable
 private fun CapabilityList(caps: List<Pair<String, String>>) {
     SelectionContainer {
@@ -133,6 +196,10 @@ private fun CapabilityList(caps: List<Pair<String, String>>) {
     }
 }
 
+/**
+ * "항목 : 값" 한 줄. 화면 곳곳에서 재사용하는 작은 부품.
+ * weight(1f) : weight(1.3f) = 가로를 1 : 1.3 비율로 나눠 왼쪽은 이름, 오른쪽은 값.
+ */
 @Composable
 private fun KV(k: String, v: String, highlight: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
@@ -151,11 +218,16 @@ private fun KV(k: String, v: String, highlight: Boolean = false) {
 
 // ---------------- 공용: 측거 결과 ----------------
 
+/**
+ * UWB 측거 카드. A·B 탭이 같이 쓴다. UwbRanger의 RangingUi를 그대로 보여 준다.
+ * 이 함수는 상태를 받기만 하고(ui), 직접 바꾸지 않는다 → 미리보기(@Preview)로 쉽게 확인할 수 있다.
+ */
 @Composable
 private fun RangingPanel(ui: RangingUi) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Text("UWB 측거 (${ui.role})", style = MaterialTheme.typography.titleSmall)
+            // 거리를 크게. distance가 null(아직 결과 없음)이면 "-- m". "%.2f" = 소수점 둘째 자리까지.
             Text(
                 ui.distance?.let { "%.2f m".format(it) } ?: "-- m",
                 fontSize = 40.sp, fontWeight = FontWeight.Bold,
@@ -177,6 +249,10 @@ private fun RangingPanel(ui: RangingUi) {
 
 // ---------------- 탭 2: A 보드 역할 ----------------
 
+/**
+ * 폰 A 화면. 시작 버튼 하나로 GATT 서버 + 광고가 켜지고, 이후는 폰 B가 연결해 오기를 기다린다.
+ * 두 상태를 구독한다: board.ui(BLE 쪽 상태), rangerA.ui(UWB 측거 상태).
+ */
 @Composable
 private fun BoardTab(ctrl: AppController) {
     val ui by ctrl.board.ui.collectAsState()
@@ -214,6 +290,10 @@ private fun BoardTab(ctrl: AppController) {
 
 // ---------------- 탭 3: B 폰 역할 ----------------
 
+/**
+ * 폰 B 화면 = 간호사 폰. 스캔 → 목록에서 연결 → 이후 단계는 자동으로 진행되고 "단계" 줄에 표시된다.
+ * 입력칸(채널·프리앰블)은 값이 바뀔 때마다 ctrl.phone.setChannel()로 PhoneClient 상태에 저장된다.
+ */
 @Composable
 private fun PhoneTab(ctrl: AppController) {
     val ui by ctrl.phone.ui.collectAsState()
@@ -258,8 +338,15 @@ private fun PhoneTab(ctrl: AppController) {
     KV("받은 DevCfg", ui.devCfg)
     ui.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     Spacer(Modifier.height(8.dp))
-    Text("발견된 기기 (${ui.devices.size})", style = MaterialTheme.typography.titleSmall)
+    // 전체 발견 수와 화면에 보이는 수가 다르면 "상위 n개만 표시 중"이라고 알려 준다.
+    Text(
+        if (ui.totalFound > ui.devices.size) "발견된 기기 (${ui.totalFound}개 중 가까운 ${ui.devices.size}개 표시)"
+        else "발견된 기기 (${ui.devices.size})",
+        style = MaterialTheme.typography.titleSmall,
+    )
     if (ui.devices.isEmpty()) Text("아직 발견된 기기가 없습니다.", style = MaterialTheme.typography.bodySmall)
+    // 이미 연결되어 있으면 다른 기기의 "연결" 버튼은 비활성화한다.
+    // 목록이 짧아서 LazyColumn 대신 forEach를 썼다 (바깥 Column이 이미 스크롤되므로 중첩 스크롤을 피함).
     ui.devices.forEach { d ->
         DeviceRow(d, enabled = ui.connected == null) { ctrl.phone.connect(d.address) }
     }
@@ -275,6 +362,7 @@ private fun PhoneTab(ctrl: AppController) {
     )
 }
 
+/** 스캔 목록의 기기 한 줄: 이름·신호 세기·주소 + 연결 버튼. "· NUS"가 붙으면 우리 보드일 가능성이 높다. */
 @Composable
 private fun DeviceRow(d: FoundDevice, enabled: Boolean, onConnect: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -288,6 +376,12 @@ private fun DeviceRow(d: FoundDevice, enabled: Boolean, onConnect: () -> Unit) {
 
 // ---------------- 공용: 수동 모드 (BLE 없이 UWB만) ----------------
 
+/**
+ * 수동 모드 카드. BLE 교환을 사람이 대신한다.
+ * 입력값(sessionId, peer 등)은 이 카드 안에서만 쓰는 화면 상태라 remember로 여기서 직접 들고 있다.
+ * (앱 전체가 알아야 하는 상태는 StateFlow로, 화면 하나에서만 쓰는 입력값은 remember로 — 이렇게 나눈다)
+ * onStart의 타입 (String, String, String, String) -> Unit = 문자열 4개를 받는 함수.
+ */
 @Composable
 private fun ManualPanel(
     controller: Boolean,
@@ -339,11 +433,144 @@ private fun ManualPanel(
     }
 }
 
+// ---------------- 탭 4: 스텔라 (내 주소 고정) ----------------
+
+/**
+ * 간호사 폰이 Arduino Stella 태그와 바로 측거하는 탭.
+ * Jetpack UWB와 달리 내 주소를 직접 정한다(FixedRanger.kt). 기본값은 폰 테스트용 스텔라 스케치와 같다:
+ *   스텔라 devAddr 33:33 = 여기의 상대 주소,  스텔라 peerAddr 44:44 = 여기의 내 주소.
+ * 입력값은 FixedParams 하나로 묶어 remember로 들고 있고, copy()로 한 칸씩 바꾼다.
+ */
+@Composable
+private fun StellaTab(ctrl: AppController) {
+    val ui by ctrl.fixed.ui.collectAsState()
+    var p by remember { mutableStateOf(FixedParams()) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Text("스텔라 직접 측거 (내 주소 고정)", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "스텔라 스케치의 peerAddr = 내 주소, devAddr = 상대 주소. 폰은 채널 9만 됩니다(한국 규제). " +
+                    "Android 16 이상, RANGING 권한 필요.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (!ctrl.fixed.supported) {
+                Text("이 폰은 Android 16 미만이라 쓸 수 없습니다", color = MaterialTheme.colorScheme.error)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = p.myAddress, onValueChange = { p = p.copy(myAddress = it) },
+                    modifier = Modifier.weight(1f), label = { Text("내 주소") }, singleLine = true,
+                )
+                OutlinedTextField(
+                    value = p.peerAddress, onValueChange = { p = p.copy(peerAddress = it) },
+                    modifier = Modifier.weight(1f), label = { Text("상대 주소") }, singleLine = true,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = p.sessionId, onValueChange = { p = p.copy(sessionId = it) },
+                    modifier = Modifier.weight(1.4f), label = { Text("세션 ID") }, singleLine = true,
+                )
+                OutlinedTextField(
+                    value = p.channel, onValueChange = { p = p.copy(channel = it) },
+                    modifier = Modifier.weight(0.8f), label = { Text("채널") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                OutlinedTextField(
+                    value = p.preamble, onValueChange = { p = p.copy(preamble = it) },
+                    modifier = Modifier.weight(1f), label = { Text("프리앰블") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
+            // 역할: 스텔라가 컨트롤리라 폰은 컨트롤러. 스텔라를 컨트롤러로 바꿔 시험할 때만 컨트롤리를 고른다.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("역할", Modifier.width(56.dp), style = MaterialTheme.typography.bodySmall)
+                RadioButton(selected = p.initiator, onClick = { p = p.copy(initiator = true) })
+                Text("컨트롤러")
+                RadioButton(selected = !p.initiator, onClick = { p = p.copy(initiator = false) })
+                Text("컨트롤리")
+            }
+            // 갱신 속도: RawRangingDevice.UPDATE_RATE_NORMAL(1) / FREQUENT(3) / INFREQUENT(2)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("속도", Modifier.width(56.dp), style = MaterialTheme.typography.bodySmall)
+                listOf(1 to "보통", 3 to "빠르게", 2 to "느리게").forEach { (v, label) ->
+                    RadioButton(selected = p.updateRate == v, onClick = { p = p.copy(updateRate = v) })
+                    Text(label)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { ctrl.fixed.start(p) }, enabled = ctrl.fixed.supported) { Text("측거 시작") }
+                OutlinedButton(onClick = { ctrl.fixed.stop() }) { Text("중지") }
+                TextButton(onClick = { p = FixedParams() }) { Text("기본값") }
+            }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    RangingPanel(ui)
+}
+
+// ---------------- 탭 5: 지도 ----------------
+
+/**
+ * 층 지도 탭. assets/map_2f.json을 읽어 FloorMapView로 그린다.
+ *
+ * [스텔라 위치 계산 — 1단계(폰 한 대)]
+ *   폰 한 대로는 삼각측량이 안 된다. 대신 스텔라 탭의 측거 결과(거리 + 방위각)를 쓴다.
+ *   폰 위치는 사람이 정한다(기본 221 가운데, 지도를 길게 누르면 옮김). 폰 뒷면이 지도 위쪽을 향한다고 가정하고,
+ *   스텔라 = 폰 위치 + 거리 × (sin 방위각, -cos 방위각). 방위각 +는 폰 기준 오른쪽.
+ *   앵커 3개로 폰 위치를 구하는 2단계가 되면 phonePos를 그 결과로 바꾸면 된다.
+ * remember(context) = 지도 파일은 한 번만 읽는다(리컴포지션마다 다시 읽지 않는다).
+ */
+@Composable
+private fun MapTab(ctrl: AppController) {
+    val context = LocalContext.current
+    val map = remember(context) { FloorMapLoader.load(context) }
+    val ui by ctrl.fixed.ui.collectAsState()
+    // 폰 위치(지도 단위). 기본값은 대강의실-1(221) 가운데
+    var phonePos by remember { mutableStateOf(Offset(1670f, 190f)) }
+
+    val stellaPos = ui.distance?.let { d ->
+        val az = Math.toRadians((ui.azimuth ?: 0f).toDouble())
+        val u = d / map.metersPerUnit                      // m → 지도 단위
+        Offset(phonePos.x + (u * sin(az)).toFloat(), phonePos.y - (u * cos(az)).toFloat())
+    }
+    val markers = buildList {
+        add(MapMarker(phonePos.x, phonePos.y, "내 폰", Color(0xFF1E88E5)))
+        stellaPos?.let {
+            add(MapMarker(it.x, it.y, "스텔라 %.2fm".format(ui.distance), Color(0xFFE53935), link = phonePos))
+        }
+    }
+
+    Text(map.name, style = MaterialTheme.typography.titleSmall)
+    Text(
+        "핀치 확대·축소, 드래그 이동, 두 번 탭 전체 보기, 길게 누르면 내 폰 위치 이동. " +
+            "스텔라 탭에서 측거를 시작하면 거리·방위각으로 위치를 찍는다(폰 뒷면 = 지도 위쪽 가정).",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Text(
+        "측거: ${ui.status}  거리 ${ui.distance?.let { "%.2f m".format(it) } ?: "-"}  " +
+            "방위각 ${ui.azimuth?.let { "%.0f°".format(it) } ?: "-"}  (${ui.count}회)",
+        style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold,
+    )
+    Spacer(Modifier.height(6.dp))
+    FloorMapView(
+        map = map,
+        markers = markers,
+        modifier = Modifier.fillMaxWidth().height(520.dp),
+        onLongPress = { phonePos = it },
+    )
+}
+
 // ---------------- 하단 로그 ----------------
+/**
+ * 화면 아래 로그 창. AppLog.lines를 구독해서 새 줄이 생기면 자동으로 맨 아래로 스크롤한다.
+ * LazyColumn = 화면에 보이는 줄만 그리는 목록 (줄이 300개여도 가볍다). RecyclerView의 Compose 버전.
+ */
 @Composable
 private fun LogPanel(modifier: Modifier) {
     val lines by AppLog.lines.collectAsState()
-    val state = rememberLazyListState()
+    val state = rememberLazyListState()   // 스크롤 위치를 들고 있는 상태
+    // key가 lines.size → 줄 수가 바뀔 때마다 이 블록이 다시 실행되어 마지막 줄로 이동한다.
     LaunchedEffect(lines.size) {
         if (lines.isNotEmpty()) state.scrollToItem(lines.size - 1)
     }
@@ -366,6 +593,9 @@ private fun LogPanel(modifier: Modifier) {
 
 // ---------------- 미리보기 (Android Studio Split/Design 탭) ----------------
 // 실제 화면은 StateFlow 값이 바뀔 때마다 다시 그려지고, 여기서는 기본값(빈 상태)과 값이 들어온 상태만 보여 준다.
+// @Preview가 붙은 함수는 폰에 설치하지 않아도 Android Studio 오른쪽 Design/Split 탭에서 바로 그려진다.
+// 그래서 RangingPanel처럼 "상태를 인자로 받는" Composable로 나눠 두면 가짜 값을 넣어 모양을 빠르게 확인할 수 있다.
+// (AppController를 직접 받는 BoardTab·PhoneTab은 실제 블루투스가 필요해서 미리보기를 만들지 않았다)
 
 @Preview(showBackground = true, name = "측거 카드 - 빈 상태")
 @Composable
