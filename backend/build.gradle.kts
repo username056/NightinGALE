@@ -79,6 +79,16 @@ dependencyManagement {
     }
 }
 
+// Android·Frontend 와 공유하는 API 요청 예제를 테스트에서도 같은 원본으로 읽는다.
+sourceSets {
+    test {
+        resources {
+            srcDir("../docs/api")
+            exclude("README.md")
+        }
+    }
+}
+
 // 코드 포맷. ./gradlew spotlessApply 로 맞추고, spotlessCheck 는 build 에 포함된다.
 spotless {
     java {

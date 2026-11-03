@@ -37,4 +37,14 @@ public interface AlertService {
    *     ALERT_NOT_FOUND}, 열린 경보가 아니면 {@code ALERT_NOT_OPEN}
    */
   void updatePayload(UUID alertId, Map<String, Object> payload);
+
+  /**
+   * 경보가 있는지
+   *
+   * <ul>
+   *   <li>차팅 낙상 후처리 접수(CHT-01)가 대상 경보를 확인할 때 씀
+   *   <li>상태(열림·종료)는 보지 않음
+   * </ul>
+   */
+  boolean exists(UUID alertId);
 }

@@ -18,6 +18,7 @@ public enum ErrorCode {
   COMMON_INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 작업 중 예상치 못한 오류가 발생했습니다."),
   COMMON_INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 값이 비었거나 형식이 틀렸습니다."),
   COMMON_UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다. 토큰이 없거나 만료되었습니다."),
+  COMMON_FORBIDDEN(HttpStatus.FORBIDDEN, "이 역할로는 쓸 수 없는 API 입니다."),
 
   // SERVICE: 내부 서비스 인증(/api/internal/**)
   SERVICE_KEY_INVALID(HttpStatus.UNAUTHORIZED, "유효한 서비스 키가 필요합니다."),
@@ -41,6 +42,13 @@ public enum ErrorCode {
   // ALERT: 경보
   ALERT_NOT_FOUND(HttpStatus.NOT_FOUND, "경보를 찾을 수 없습니다."),
   ALERT_NOT_OPEN(HttpStatus.CONFLICT, "열린 경보가 아니라 바꿀 수 없습니다."),
+
+  // CHARTING: 구술 접수·초안
+  CHARTING_AUDIO_NOT_FOUND(HttpStatus.NOT_FOUND, "음성 자산을 찾을 수 없습니다."),
+  CHARTING_AUDIO_NOT_OWNED(HttpStatus.FORBIDDEN, "본인이 올린 음성만 접수할 수 있습니다."),
+  CHARTING_AUDIO_NOT_READY(HttpStatus.CONFLICT, "업로드 확인이 끝나지 않은 음성이라 접수할 수 없습니다."),
+  CHARTING_AUDIO_ALREADY_USED(HttpStatus.CONFLICT, "이미 다른 접수에 연결된 음성입니다."),
+  CHARTING_UTTERANCE_OUT_OF_AUDIO(HttpStatus.BAD_REQUEST, "발화 종료 시각이 음성 길이를 넘습니다."),
 
   // EMR
   EMR_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "EMR 이 응답하지 않아 처리할 수 없습니다.");

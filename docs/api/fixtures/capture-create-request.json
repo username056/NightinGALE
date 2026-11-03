@@ -1,0 +1,28 @@
+{
+  "clientCaptureId": "7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e",
+  "capturedAt": "2026-11-03T05:12:30Z",
+  "templateType": "ROUNDING",
+  "candidateTagIds": ["patient-tag-01", "patient-tag-02"],
+  "alertId": null,
+  "audio": { "audioAssetId": "6a8af62a-2bd2-49f8-a880-10be2190ba1c" },
+  "utterances": [
+    {
+      "sequence": 1,
+      "speakerLabel": "SPEAKER_1",
+      "speaker": "NURSE",
+      "text": "어르신, 밤사이 불편한 데 있으셨어요?",
+      "startMs": 0,
+      "endMs": 3200,
+      "confidence": 0.97
+    },
+    {
+      "sequence": 2,
+      "speakerLabel": "SPEAKER_2",
+      "speaker": "PATIENT",
+      "text": "오늘 아침부터 머리가 아파요.",
+      "startMs": 3400,
+      "endMs": 7100,
+      "confidence": 0.94
+    }
+  ]
+}
