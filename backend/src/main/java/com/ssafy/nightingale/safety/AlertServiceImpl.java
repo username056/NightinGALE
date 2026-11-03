@@ -77,6 +77,11 @@ public class AlertServiceImpl implements AlertService {
     alert.replacePayload(payload);
   }
 
+  @Override
+  public boolean exists(UUID alertId) {
+    return alertRepository.existsById(alertId);
+  }
+
   private Saved saveIfAbsent(AlertCreateCommand command) {
     return alertRepository
         .findByEventId(command.eventId())

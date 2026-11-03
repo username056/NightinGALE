@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,12 +23,14 @@ public record CaptureCreateRequest(
     @ArraySchema(
             arraySchema =
                 @Schema(
-                    description = "1.5m 안의 환자 태그 ID를 가까운 순서로 보낸다. 후보가 없으면 빈 배열",
+                    description =
+                        "1.5m 안의 환자 태그 ID를 가까운 순서로 보낸다. 배열 순서가 곧 후보 순서다. 후보가 없으면 빈 배열."
+                            + " 등록되지 않은 태그도 그대로 저장하며, 같은 ID를 두 번 보내면 400",
                     example = "[\"patient-tag-01\"]"))
         @NotNull
         List<@NotBlank String> candidateTagIds,
     @Schema(
-            description = "낙상 후처리 구술이면 대상 경보 ID. 그 외 null",
+            description = "FALL_FOLLOWUP이면 대상 경보 ID(필수). ROUNDING이면 null",
             example = "0f8e2c4a-6a7b-4c1d-9e2f-3b4a5c6d7e8f",
             nullable = true)
         UUID alertId,
@@ -70,5 +73,28 @@ public record CaptureCreateRequest(
       previousStartMs = utterance.startMs();
     }
     return true;
+  }
+
+  /** 후보 순서를 그대로 저장하므로 같은 태그가 두 자리에 들어갈 수 없다(uk_capture_candidate_tag). 등록 여부는 보지 않는다. */
+  @JsonIgnore
+  @Schema(hidden = true)
+  @AssertTrue(message = "candidateTagIds에 같은 태그 ID가 두 번 들어 있습니다.")
+  public boolean isCandidateTagIdsUnique() {
+    return candidateTagIds == null
+        || new HashSet<>(candidateTagIds).size() == candidateTagIds.size();
+  }
+
+  /** 낙상 후처리는 대상 경보가 있어야 하고, 라운딩은 경보와 묶지 않는다. 경보 존재 여부는 서비스에서 확인한다. */
+  @JsonIgnore
+  @Schema(hidden = true)
+  @AssertTrue(message = "FALL_FOLLOWUP은 alertId가 필요하고, ROUNDING은 alertId를 보내지 않습니다.")
+  public boolean isAlertIdMatchingTemplate() {
+    if (templateType == null) {
+      return true;
+    }
+    return switch (templateType) {
+      case ROUNDING -> alertId == null;
+      case FALL_FOLLOWUP -> alertId != null;
+    };
   }
 }

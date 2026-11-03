@@ -1,0 +1,141 @@
+package com.ssafy.nightingale.charting.service;
+
+import com.ssafy.nightingale.charting.AudioAssetStatus;
+import com.ssafy.nightingale.charting.domain.AudioAsset;
+import com.ssafy.nightingale.charting.domain.Capture;
+import com.ssafy.nightingale.charting.domain.CaptureCandidateTag;
+import com.ssafy.nightingale.charting.domain.Utterance;
+import com.ssafy.nightingale.charting.dto.CaptureCreateRequest;
+import com.ssafy.nightingale.charting.dto.UtteranceDto;
+import com.ssafy.nightingale.charting.repository.AudioAssetRepository;
+import com.ssafy.nightingale.charting.repository.CaptureCandidateTagRepository;
+import com.ssafy.nightingale.charting.repository.CaptureRepository;
+import com.ssafy.nightingale.charting.repository.UtteranceRepository;
+import com.ssafy.nightingale.global.exception.BusinessException;
+import com.ssafy.nightingale.global.exception.ErrorCode;
+import com.ssafy.nightingale.safety.AlertService;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Capture 한 건을 검증하고 저장한다. {@link CaptureService} 만 부른다.
+ *
+ * <ul>
+ *   <li>항상 새 트랜잭션({@code REQUIRES_NEW})으로 따로 커밋한다. 유일성 충돌로 롤백돼도 바깥 {@link CaptureService} 가 트랜잭션
+ *       밖에서 기존 접수를 다시 조회할 수 있어야 한다(같은 트랜잭션에 합류하면 rollback-only 가 되고, PostgreSQL 은 실패한 트랜잭션에서 조회도
+ *       막는다)
+ *   <li>Capture·후보 태그·발화는 함께 커밋되거나 함께 롤백된다
+ *   <li>동시 요청의 최종 보장은 DB 유일성(uk_capture_staff_client, uk_capture_audio_asset)이다. 여기의 사전 조회는 빠른 409
+ *       용이다
+ *   <li>접수 이벤트는 트랜잭션 안에서 발행해 커밋된 경우에만 AFTER_COMMIT 리스너가 받는다
+ * </ul>
+ */
+@Service
+@RequiredArgsConstructor
+public class CaptureWriteService {
+
+  private final AudioAssetRepository audioAssetRepository;
+  private final CaptureRepository captureRepository;
+  private final CaptureCandidateTagRepository candidateTagRepository;
+  private final UtteranceRepository utteranceRepository;
+  private final AlertService alertService;
+  private final ApplicationEventPublisher eventPublisher;
+
+  /**
+   * 새 Capture 를 만든다.
+   *
+   * @return 새 접수 ID
+   * @throws BusinessException 음성이 없으면 404, 다른 직원 음성이면 403, READY 가 아니거나 이미 다른 접수에 쓰였으면 409, 발화가 음성
+   *     길이를 넘으면 400, 경보가 없으면 404
+   * @throws org.springframework.dao.DataIntegrityViolationException 동시 요청이 먼저 같은 키나 음성으로 커밋한 경우
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public UUID create(String staffId, CaptureCreateRequest request) {
+    AudioAsset audio = usableAudio(staffId, request.audio().audioAssetId());
+    requireWithinAudio(request.utterances(), audio.getDurationMs());
+    if (request.alertId() != null && !alertService.exists(request.alertId())) {
+      throw new BusinessException(ErrorCode.ALERT_NOT_FOUND);
+    }
+
+    // 먼저 flush 해서 유일성 충돌을 후보·발화 insert 전에 드러낸다
+    Capture capture =
+        captureRepository.saveAndFlush(
+            Capture.record(
+                staffId,
+                request.clientCaptureId(),
+                audio.getId(),
+                request.templateType(),
+                request.capturedAt(),
+                request.alertId()));
+    candidateTagRepository.saveAll(candidatesOf(capture.getId(), request.candidateTagIds()));
+    utteranceRepository.saveAll(utterancesOf(capture.getId(), request.utterances()));
+    utteranceRepository.flush();
+
+    eventPublisher.publishEvent(new CaptureAcceptedEvent(capture.getId()));
+    return capture.getId();
+  }
+
+  /** 404 → 403 → 409(READY 아님) → 409(이미 사용) 순서로 판정한다. */
+  private AudioAsset usableAudio(String staffId, UUID audioAssetId) {
+    AudioAsset audio =
+        audioAssetRepository
+            .findById(audioAssetId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.CHARTING_AUDIO_NOT_FOUND));
+    if (!audio.getOwnerStaffId().equals(staffId)) {
+      throw new BusinessException(ErrorCode.CHARTING_AUDIO_NOT_OWNED);
+    }
+    // READY 면 길이가 있다(ck_audio_asset_ready_duration). null 은 방어용으로 READY 아님과 같이 본다
+    if (audio.getStatus() != AudioAssetStatus.READY || audio.getDurationMs() == null) {
+      throw new BusinessException(ErrorCode.CHARTING_AUDIO_NOT_READY);
+    }
+    if (captureRepository.existsByAudioAssetId(audio.getId())) {
+      throw new BusinessException(ErrorCode.CHARTING_AUDIO_ALREADY_USED);
+    }
+    return audio;
+  }
+
+  private static void requireWithinAudio(List<UtteranceDto> utterances, long durationMs) {
+    for (UtteranceDto utterance : utterances) {
+      if (utterance.endMs() > durationMs) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("sequence", utterance.sequence());
+        detail.put("endMs", utterance.endMs());
+        detail.put("durationMs", durationMs);
+        throw new BusinessException(ErrorCode.CHARTING_UTTERANCE_OUT_OF_AUDIO, detail);
+      }
+    }
+  }
+
+  /** 요청 배열 순서가 가까운 순서다. 1 부터 매기고, 등록되지 않은 태그도 그대로 둔다(#322 가 판단). */
+  private static List<CaptureCandidateTag> candidatesOf(UUID captureId, List<String> tagIds) {
+    List<CaptureCandidateTag> candidates = new ArrayList<>(tagIds.size());
+    for (int index = 0; index < tagIds.size(); index++) {
+      candidates.add(CaptureCandidateTag.candidate(captureId, index + 1, tagIds.get(index)));
+    }
+    return candidates;
+  }
+
+  private static List<Utterance> utterancesOf(UUID captureId, List<UtteranceDto> utterances) {
+    return utterances.stream()
+        .map(
+            u ->
+                Utterance.transcribed(
+                    captureId,
+                    u.sequence(),
+                    u.speakerLabel(),
+                    u.speaker(),
+                    u.text(),
+                    u.startMs(),
+                    u.endMs(),
+                    u.confidence()))
+        .toList();
+  }
+}

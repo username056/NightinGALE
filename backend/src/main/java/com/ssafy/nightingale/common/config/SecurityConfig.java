@@ -8,6 +8,9 @@ import com.ssafy.nightingale.common.security.servicekey.ServiceKeyAuthentication
 import com.ssafy.nightingale.common.security.servicekey.ServiceKeyAuthenticationToken;
 import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.nurse.config.NurseAuthenticationConverter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,6 +33,7 @@ import org.springframework.security.oauth2.server.resource.web.DefaultBearerToke
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -50,6 +54,9 @@ import tools.jackson.databind.ObjectMapper;
  *       검증해서 주체를 채운다. 그 외에는 헬스체크·API 문서·로그인만 열고 인증을 요구한다. 실시간 연결({@code /ws/**})은 여기서 열고 {@code
  *       realtime.WardHandshakeInterceptor} 가 토큰을 확인한다.
  * </ol>
+ *
+ * <p>역할이 정해진 API({@code POST /api/captures} 는 NURSE)는 사용자 체인 두 개 모두에서 검사한다. {@code permit-all} 이어도
+ * 토큰 없이는 401, 다른 역할은 403 이고, 본문 검증(400)보다 먼저 판정한다.
  */
 @Configuration
 @EnableWebSecurity
@@ -58,6 +65,11 @@ public class SecurityConfig {
   private static final String INTERNAL_API_PATTERN = InternalApiRule.PREFIX + "/**";
 
   private static final String LOGIN_PATH = "/api/auth/login";
+
+  /** CHT-01 구술 접수. 간호사(NURSE)만 부른다. */
+  private static final String CAPTURES_PATH = "/api/captures";
+
+  private static final String NURSE_ROLE = "NURSE";
 
   /** 사용자 체인에서 인증 없이 열어 두는 경로. */
   private static final String[] PUBLIC_PATHS = {
@@ -114,7 +126,12 @@ public class SecurityConfig {
       throws Exception {
     return withBearerToken(stateless(http), converter, objectMapper)
         .cors(Customizer.withDefaults())
-        .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+        .authorizeHttpRequests(
+            auth ->
+                auth.requestMatchers(HttpMethod.POST, CAPTURES_PATH)
+                    .hasRole(NURSE_ROLE)
+                    .anyRequest()
+                    .permitAll())
         .build();
   }
 
@@ -139,6 +156,8 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
+                    .requestMatchers(HttpMethod.POST, CAPTURES_PATH)
+                    .hasRole(NURSE_ROLE)
                     .anyRequest()
                     .authenticated())
         .build();
@@ -157,13 +176,16 @@ public class SecurityConfig {
       HttpSecurity http, NurseAuthenticationConverter converter, ObjectMapper objectMapper)
       throws Exception {
     AuthenticationEntryPoint entryPoint = unauthorizedEntryPoint(objectMapper);
+    AccessDeniedHandler deniedHandler = forbiddenHandler(objectMapper);
     return http.oauth2ResourceServer(
             oauth ->
                 oauth
                     .bearerTokenResolver(ignoringLogin())
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(converter))
-                    .authenticationEntryPoint(entryPoint))
-        .exceptionHandling(ex -> ex.authenticationEntryPoint(entryPoint));
+                    .authenticationEntryPoint(entryPoint)
+                    .accessDeniedHandler(deniedHandler))
+        .exceptionHandling(
+            ex -> ex.authenticationEntryPoint(entryPoint).accessDeniedHandler(deniedHandler));
   }
 
   /**
@@ -179,20 +201,33 @@ public class SecurityConfig {
 
   /** 토큰이 없거나 틀리면 다른 오류와 같은 ProblemDetail + code 형식으로 401 을 준다. */
   private static AuthenticationEntryPoint unauthorizedEntryPoint(ObjectMapper objectMapper) {
-    return (request, response, exception) -> {
-      ErrorCode error = ErrorCode.COMMON_UNAUTHORIZED;
-      Map<String, Object> body = new LinkedHashMap<>();
-      body.put("type", "about:blank");
-      body.put("title", "Unauthorized");
-      body.put("status", error.getStatus().value());
-      body.put("detail", error.getMessage());
-      body.put("instance", request.getRequestURI());
-      body.put("code", error.getCode());
-      response.setStatus(error.getStatus().value());
-      response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-      response.setCharacterEncoding("UTF-8");
-      response.getWriter().write(objectMapper.writeValueAsString(body));
-    };
+    return (request, response, exception) ->
+        writeProblem(request, response, ErrorCode.COMMON_UNAUTHORIZED, objectMapper);
+  }
+
+  /** 로그인은 했지만 역할이 맞지 않으면 같은 형식으로 403 을 준다. 리소스 서버 기본 처리기는 본문 없이 403 만 준다. */
+  private static AccessDeniedHandler forbiddenHandler(ObjectMapper objectMapper) {
+    return (request, response, exception) ->
+        writeProblem(request, response, ErrorCode.COMMON_FORBIDDEN, objectMapper);
+  }
+
+  private static void writeProblem(
+      HttpServletRequest request,
+      HttpServletResponse response,
+      ErrorCode error,
+      ObjectMapper objectMapper)
+      throws IOException {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("type", "about:blank");
+    body.put("title", error.getStatus().getReasonPhrase());
+    body.put("status", error.getStatus().value());
+    body.put("detail", error.getMessage());
+    body.put("instance", request.getRequestURI());
+    body.put("code", error.getCode());
+    response.setStatus(error.getStatus().value());
+    response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+    response.setCharacterEncoding("UTF-8");
+    response.getWriter().write(objectMapper.writeValueAsString(body));
   }
 
   /** 같은 경로를 두 모듈이 선언했거나, 키가 설정되지 않은 서비스를 허용하면 기동을 막는다. */

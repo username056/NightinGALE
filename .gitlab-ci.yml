@@ -24,7 +24,7 @@ backend-check:
   interruptible: true
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes: [backend/**/*, .gitlab-ci.yml]
+      changes: [backend/**/*, docs/api/**/*, .gitlab-ci.yml]
   script:
     - cd backend
     - ./gradlew --no-daemon build
