@@ -1,0 +1,93 @@
+{
+  "description": "STT 구간에 화자 분리 클러스터를 붙이는 규칙(merge.py) 공용 테스트 벡터. ai/stt-eval(tests/test_merge.py)과 android speech-core 가 같은 결과를 내야 한다. tokens 는 [시작 초, 조각]. MIN_RUN_SEC 0.4. expected 는 start, end, text, cluster 만 비교",
+  "cases": [
+    {
+      "name": "no_tokens_max_overlap",
+      "stt": [
+        {"start": 0.0, "end": 3.0, "text": "어디가 불편하세요?"},
+        {"start": 3.5, "end": 6.0, "text": "머리가 아파요."}
+      ],
+      "diar": [
+        {"start": 0.0, "end": 2.8, "cluster": 0},
+        {"start": 3.2, "end": 6.2, "cluster": 1}
+      ],
+      "expected": [
+        {"start": 0.0, "end": 3.0, "text": "어디가 불편하세요?", "cluster": 0},
+        {"start": 3.5, "end": 6.0, "text": "머리가 아파요.", "cluster": 1}
+      ]
+    },
+    {
+      "name": "no_tokens_no_overlap_nearest",
+      "stt": [{"start": 7.0, "end": 8.0, "text": "네."}],
+      "diar": [
+        {"start": 0.0, "end": 2.0, "cluster": 0},
+        {"start": 8.5, "end": 9.0, "cluster": 1}
+      ],
+      "expected": [{"start": 7.0, "end": 8.0, "text": "네.", "cluster": 1}]
+    },
+    {
+      "name": "tokens_split_at_speaker_change",
+      "stt": [
+        {"start": 0.0, "end": 4.0, "text": "어디가 불편하세요 머리가 아파요",
+         "tokens": [[0.1, "어디가"], [0.6, " 불편하세요"], [1.9, " 머리가"], [2.6, " 아파요"]]}
+      ],
+      "diar": [
+        {"start": 0.0, "end": 1.7, "cluster": 0},
+        {"start": 1.8, "end": 4.0, "cluster": 1}
+      ],
+      "expected": [
+        {"start": 0.0, "end": 1.9, "text": "어디가 불편하세요", "cluster": 0},
+        {"start": 1.9, "end": 4.0, "text": "머리가 아파요", "cluster": 1}
+      ]
+    },
+    {
+      "name": "tokens_short_middle_run_absorbed",
+      "stt": [
+        {"start": 0.0, "end": 3.0, "text": "오늘 아침부터 머리가",
+         "tokens": [[0.1, "오늘"], [0.5, " 아침"], [1.0, "부터"], [1.2, " 머리가"]]}
+      ],
+      "diar": [
+        {"start": 0.0, "end": 0.95, "cluster": 0},
+        {"start": 0.95, "end": 1.1, "cluster": 1},
+        {"start": 1.1, "end": 3.0, "cluster": 0}
+      ],
+      "expected": [{"start": 0.0, "end": 3.0, "text": "오늘 아침부터 머리가", "cluster": 0}]
+    },
+    {
+      "name": "tokens_short_first_run_absorbed_forward",
+      "stt": [
+        {"start": 0.0, "end": 3.0, "text": "네 어디가 아프세요",
+         "tokens": [[0.0, "네"], [0.2, " 어디가"], [0.8, " 아프세요"]]}
+      ],
+      "diar": [
+        {"start": 0.0, "end": 0.15, "cluster": 1},
+        {"start": 0.15, "end": 3.0, "cluster": 0}
+      ],
+      "expected": [{"start": 0.0, "end": 3.0, "text": "네 어디가 아프세요", "cluster": 0}]
+    },
+    {
+      "name": "overlapping_speech_earlier_speaker_wins",
+      "stt": [
+        {"start": 0.0, "end": 2.0, "text": "네 네",
+         "tokens": [[0.2, "네"], [1.0, " 네"]]}
+      ],
+      "diar": [
+        {"start": 0.5, "end": 2.0, "cluster": 1},
+        {"start": 0.0, "end": 2.0, "cluster": 0}
+      ],
+      "expected": [{"start": 0.0, "end": 2.0, "text": "네 네", "cluster": 0}]
+    },
+    {
+      "name": "no_diarization_segments",
+      "stt": [
+        {"start": 0.0, "end": 1.0, "text": "약 드릴게요."},
+        {"start": 1.5, "end": 2.0, "text": "네."}
+      ],
+      "diar": [],
+      "expected": [
+        {"start": 0.0, "end": 1.0, "text": "약 드릴게요.", "cluster": 0},
+        {"start": 1.5, "end": 2.0, "text": "네.", "cluster": 0}
+      ]
+    }
+  ]
+}

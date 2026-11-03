@@ -1,0 +1,164 @@
+{
+  "description": "역할 배정·/captures 변환 규칙 공용 테스트 벡터. ai/stt-eval(tests/test_parity.py)과 android speech-core 가 같은 입력에 같은 결과를 내야 한다. 기본값: threshold 0.5, mergeGapSec 1.0",
+  "cases": [
+    {
+      "name": "dictation_sort_blank_merge",
+      "mode": "DICTATION",
+      "capturedAt": "2026-11-03T14:12:30+09:00",
+      "segments": [
+        {"start": 4.5, "end": 6.0, "text": "혈압 120에 80.", "cluster": null},
+        {"start": 0.4, "end": 3.5, "text": " 302호 김영희 님  라운딩. ", "cluster": null},
+        {"start": 3.9, "end": 4.0, "text": "   ", "cluster": null},
+        {"start": 7.5, "end": 9.0, "text": "체온 37.8도.", "cluster": null}
+      ],
+      "expected": {
+        "method": "dictation",
+        "capture": {
+          "capturedAt": "2026-11-03T05:12:30Z",
+          "utterances": [
+            {"speaker": "NURSE", "text": "302호 김영희 님 라운딩. 혈압 120에 80.", "startSec": 0},
+            {"speaker": "NURSE", "text": "체온 37.8도.", "startSec": 7}
+          ]
+        },
+        "lowConfidenceSpeakerIndexes": []
+      }
+    },
+    {
+      "name": "dialogue_enrolled_nurse_speaks_second",
+      "mode": "DIALOGUE",
+      "capturedAt": "2026-11-03T05:20:00Z",
+      "nurseEmbedding": [1, 0, 0],
+      "clusterEmbeddings": {"0": [0, 1, 0], "1": [0.9, 0.1, 0]},
+      "segments": [
+        {"start": 0.0, "end": 1.8, "text": "네 들어오세요.", "cluster": 0},
+        {"start": 2.0, "end": 4.1, "text": "어디가 불편하세요?", "cluster": 1},
+        {"start": 4.5, "end": 8.0, "text": "오늘 아침부터 머리가 아파요.", "cluster": 0},
+        {"start": 8.3, "end": 9.0, "text": "언제부터요?", "cluster": 1},
+        {"start": 9.2, "end": 10.0, "text": "아침부터요.", "cluster": 0}
+      ],
+      "expected": {
+        "method": "enrolled",
+        "capture": {
+          "capturedAt": "2026-11-03T05:20:00Z",
+          "utterances": [
+            {"speaker": "PATIENT", "text": "네 들어오세요.", "startSec": 0},
+            {"speaker": "NURSE", "text": "어디가 불편하세요?", "startSec": 2},
+            {"speaker": "PATIENT", "text": "오늘 아침부터 머리가 아파요.", "startSec": 4},
+            {"speaker": "NURSE", "text": "언제부터요?", "startSec": 8},
+            {"speaker": "PATIENT", "text": "아침부터요.", "startSec": 9}
+          ]
+        },
+        "lowConfidenceSpeakerIndexes": []
+      }
+    },
+    {
+      "name": "dialogue_no_enrollment_question_ratio",
+      "mode": "DIALOGUE",
+      "capturedAt": "2026-11-03T05:20:00Z",
+      "segments": [
+        {"start": 0.0, "end": 1.8, "text": "네 들어오세요.", "cluster": 0},
+        {"start": 2.0, "end": 4.1, "text": "어디가 불편하세요?", "cluster": 1},
+        {"start": 4.5, "end": 8.0, "text": "오늘 아침부터 머리가 아파요.", "cluster": 0},
+        {"start": 8.3, "end": 9.0, "text": "언제부터요?", "cluster": 1},
+        {"start": 9.2, "end": 10.0, "text": "아침부터요.", "cluster": 0}
+      ],
+      "expected": {
+        "method": "heuristic",
+        "capture": {
+          "capturedAt": "2026-11-03T05:20:00Z",
+          "utterances": [
+            {"speaker": "PATIENT", "text": "네 들어오세요.", "startSec": 0},
+            {"speaker": "NURSE", "text": "어디가 불편하세요?", "startSec": 2},
+            {"speaker": "PATIENT", "text": "오늘 아침부터 머리가 아파요.", "startSec": 4},
+            {"speaker": "NURSE", "text": "언제부터요?", "startSec": 8},
+            {"speaker": "PATIENT", "text": "아침부터요.", "startSec": 9}
+          ]
+        },
+        "lowConfidenceSpeakerIndexes": [0, 1, 2, 3, 4]
+      }
+    },
+    {
+      "name": "dialogue_three_speakers_other_and_merge",
+      "mode": "DIALOGUE",
+      "capturedAt": "2026-11-03T06:00:00.250Z",
+      "nurseEmbedding": [1, 0, 0],
+      "clusterEmbeddings": {"0": [0.8, 0.2, 0.1], "1": [0, 1, 0], "2": [0.1, 0, 1]},
+      "segments": [
+        {"start": 0.0, "end": 2.0, "text": "김영희 님 오늘 어떠세요?", "cluster": 0},
+        {"start": 2.3, "end": 6.3, "text": "허리가 계속 아프고 잠을 못 잤어요.", "cluster": 1},
+        {"start": 6.5, "end": 8.0, "text": "진통제 용량 올려볼게요.", "cluster": 2},
+        {"start": 8.2, "end": 9.4, "text": "네 그렇게 해주세요.", "cluster": 1},
+        {"start": 9.4, "end": 9.9, "text": "고마워요.", "cluster": 1}
+      ],
+      "expected": {
+        "method": "enrolled",
+        "capture": {
+          "capturedAt": "2026-11-03T06:00:00.250Z",
+          "utterances": [
+            {"speaker": "NURSE", "text": "김영희 님 오늘 어떠세요?", "startSec": 0},
+            {"speaker": "PATIENT", "text": "허리가 계속 아프고 잠을 못 잤어요.", "startSec": 2},
+            {"speaker": "OTHER", "text": "진통제 용량 올려볼게요.", "startSec": 6},
+            {"speaker": "PATIENT", "text": "네 그렇게 해주세요. 고마워요.", "startSec": 8}
+          ]
+        },
+        "lowConfidenceSpeakerIndexes": []
+      }
+    },
+    {
+      "name": "dialogue_below_threshold_first_speaker",
+      "mode": "DIALOGUE",
+      "capturedAt": "2026-11-03T05:00:00Z",
+      "nurseEmbedding": [1, 0, 0],
+      "clusterEmbeddings": {"0": [0, 1, 0], "1": [0, 0, 1]},
+      "segments": [
+        {"start": 0.0, "end": 1.0, "text": "약 드릴게요.", "cluster": 0},
+        {"start": 1.5, "end": 3.0, "text": "네.", "cluster": 1},
+        {"start": 3.2, "end": 5.0, "text": "물이랑 같이 드실게요.", "cluster": 0}
+      ],
+      "expected": {
+        "method": "heuristic",
+        "capture": {
+          "capturedAt": "2026-11-03T05:00:00Z",
+          "utterances": [
+            {"speaker": "NURSE", "text": "약 드릴게요.", "startSec": 0},
+            {"speaker": "PATIENT", "text": "네.", "startSec": 1},
+            {"speaker": "NURSE", "text": "물이랑 같이 드실게요.", "startSec": 3}
+          ]
+        },
+        "lowConfidenceSpeakerIndexes": [0, 1, 2]
+      }
+    },
+    {
+      "name": "dialogue_same_second_keeps_order",
+      "mode": "DIALOGUE",
+      "capturedAt": "2026-11-03T05:00:00Z",
+      "nurseEmbedding": [1, 0, 0],
+      "clusterEmbeddings": {"0": [1, 0, 0], "1": [0, 1, 0]},
+      "segments": [
+        {"start": 12.7, "end": 13.5, "text": "성함이 어떻게 되세요?", "cluster": 0},
+        {"start": 12.1, "end": 12.6, "text": "네?", "cluster": 1}
+      ],
+      "expected": {
+        "method": "enrolled",
+        "capture": {
+          "capturedAt": "2026-11-03T05:00:00Z",
+          "utterances": [
+            {"speaker": "PATIENT", "text": "네?", "startSec": 12},
+            {"speaker": "NURSE", "text": "성함이 어떻게 되세요?", "startSec": 12}
+          ]
+        },
+        "lowConfidenceSpeakerIndexes": []
+      }
+    },
+    {
+      "name": "no_speech_after_blank_removal",
+      "mode": "DIALOGUE",
+      "capturedAt": "2026-11-03T05:00:00Z",
+      "segments": [
+        {"start": 0.0, "end": 1.0, "text": " ", "cluster": 0},
+        {"start": 1.2, "end": 2.0, "text": "", "cluster": 1}
+      ],
+      "expected": {"error": "NoSpeechDetected"}
+    }
+  ]
+}

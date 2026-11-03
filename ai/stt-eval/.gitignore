@@ -1,0 +1,6 @@
+# 모델·오디오·캐시는 커밋하지 않는다 (README 1절)
+models/
+cache/
+runs/
+eval_data/audio/
+eval_data/speakers/
