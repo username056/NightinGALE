@@ -1,16 +1,17 @@
 // C33 → 서버 HTTPS 전송 시험(S15P31C101-484). C33 이 Wi-Fi 로 우리 서버에 데이터를 보낼 수 있는지 본다(낙상 가속도·위치 등).
 // 보내는 곳은 낙상 수신 API(FD-01)지만, 확인하는 것은 Wi-Fi·HTTPS·인증서·서비스 키 경로라 다른 데이터에도 같다.
 //   1) Wi-Fi(2.4GHz) 연결 → 1초마다 가짜 묶음을 HTTPS 로 POST → 응답 코드·걸린 시간 출력
-//   2) TEST_UWB 1 이면 Wi-Fi 를 먼저 연결하고 첫 POST 가 끝난 뒤 UWB 측거를 시작한다.
-//      계획서 C15 의 C 순서(미검증)다. UWB 를 먼저 켜고 Wi-Fi 를 붙이면 측거가 멈춘다(B 순서, ../README.md)
+//   2) UWB 측거를 같이 돌려 Wi-Fi 와 함께 되는지 본다(계획서 C15). 켜는 순서를 TEST_UWB 로 고른다.
+//      1: Wi-Fi 먼저 연결하고 첫 POST 가 끝난 뒤 UWB 시작(C 순서, 미검증)
+//      2: UWB 먼저 시작하고 측거가 도는 것을 본 뒤 Wi-Fi 연결(B 순서. 핫스팟 시험에서 측거가 멈췄다, ../README.md)
 // 태그 ID 는 서버에 없는 c33-smoke-test 라서 서버는 저장하지 않고 200 + UNKNOWN_DEVICE 로 답한다.
-// 짝(TEST_UWB 1): Stella 에 ../uwb_twr/stella_controlee. UWB 세션은 ../uwb_wifi_coexist 와 같다.
+// 짝(TEST_UWB 1·2): Stella 에 ../uwb_twr/stella_controlee. UWB 세션은 ../uwb_wifi_coexist 와 같다.
 #include <WiFiC3.h>
 #include <WiFiSSLClient.h>
 #include "arduino_secrets.h"
 #include "isrg_roots.h"
 
-// 0: HTTPS 만 / 1: Wi-Fi 먼저 → UWB 측거 같이
+// 0: HTTPS 만 / 1: Wi-Fi 먼저 → UWB / 2: UWB 먼저 → Wi-Fi
 #define TEST_UWB 0
 
 #if TEST_UWB
@@ -25,6 +26,8 @@
 #define HANDSHAKE_TIMEOUT_S 15
 // 50Hz 0.5초 묶음
 #define SAMPLES 25
+// TEST_UWB 2 에서 Wi-Fi 를 붙이기 전에 측거만 도는 시간
+#define UWB_ONLY_MS 10000
 
 WiFiSSLClient client;
 bool wifiUp = false;
@@ -236,11 +239,21 @@ int readResponse(bool &keepAlive) {
   return status;
 }
 
+// 처음 3번의 POST 는 단계마다 한 줄 찍는다. 멈추면 마지막 줄이 멈춘 단계다
+#define TRACE(step)                    \
+  if (postCount <= 3) {                \
+    Serial.print("[TRACE] #");         \
+    Serial.print(postCount);           \
+    Serial.println(" " step);          \
+  }
+
 void postOnce() {
   size_t len = buildBody();
   uint32_t t0 = millis();
-  bool reused = client.connected();
   postCount++;
+  TRACE("connected?");
+  bool reused = client.connected();
+  TRACE("ensureConnected");
   if (!ensureConnected()) {
     postFail++;
     return;
@@ -250,8 +263,10 @@ void postOnce() {
                            "POST " PATH " HTTP/1.1\r\nHost: " HOST "\r\nContent-Type: application/json\r\n"
                            "X-Service-Key: %s\r\nConnection: keep-alive\r\nContent-Length: %u\r\n\r\n",
                            SECRET_GATEWAY_KEY, (unsigned int)len);
+  TRACE("write");
   client.write((const uint8_t *)header, headerLen);
   client.write((const uint8_t *)body, len);
+  TRACE("readResponse");
   bool keepAlive;
   int status = readResponse(keepAlive);
   lastPostMs = millis() - t0;
@@ -284,10 +299,25 @@ void setup() {
   Serial.println(" ===");
   client.setCACert(ISRG_ROOTS);
   client.setHandshakeTimeout(HANDSHAKE_TIMEOUT_S);
+#if TEST_UWB == 2
+  startUwb();
+  // Wi-Fi 없이 측거가 도는지 먼저 본다
+  uint32_t uwbOnlyStart = millis();
+  uint32_t prevCb = 0;
+  while (millis() - uwbOnlyStart < UWB_ONLY_MS) {
+    delay(1000);
+    uint32_t cb = cbCount;
+    Serial.print("[STAT] uwb-only cb=");
+    Serial.print(cb - prevCb);
+    Serial.print(" d=");
+    Serial.println(lastDistance);
+    prevCb = cb;
+  }
+#endif
   startWifi();
   if (wifiUp)
     postOnce();
-#if TEST_UWB
+#if TEST_UWB == 1
   startUwb();
 #endif
 }
@@ -300,6 +330,8 @@ void loop() {
   static uint32_t prevCb = 0, prevUwbOk = 0;
 #endif
   uint32_t now = millis();
+  if (lastStat == 0)
+    Serial.println("[TRACE] loop start");
 
   if (wifiUp && now - lastPost >= POST_INTERVAL_MS) {
     lastPost = now;
