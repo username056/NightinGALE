@@ -60,8 +60,14 @@ public record NightingaleProperties(
    *
    * @param mockApiKey Mock EMR 간호기록 저장(MEMR-05)에 보내는 {@code X-API-KEY}. Mock EMR 의 {@code
    *     mock-emr.api-key} 와 같은 값이어야 한다. 아직 운영 설정에는 없다(보내는 기능을 올릴 때 추가)
+   * @param refreshInterval 메모리에 둔 병동 명단을 EMR 에서 다시 읽는 간격(EMR-03). 기본 30초. 시연에서 더 빨리 보고 싶으면 {@code
+   *     EMR_REFRESH_INTERVAL=10s}
    */
-  public record Emr(String baseUrl, @DefaultValue("3s") Duration timeout, String mockApiKey) {}
+  public record Emr(
+      String baseUrl,
+      @DefaultValue("3s") Duration timeout,
+      String mockApiKey,
+      @DefaultValue("30s") Duration refreshInterval) {}
 
   /** 개발·시연 전용 기능. enabled 가 true 일 때만 {@code dev} 패키지의 빈을 만든다. local·test 에서만 켠다. */
   public record Dev(@DefaultValue("false") boolean enabled) {}

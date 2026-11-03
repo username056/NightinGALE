@@ -79,6 +79,7 @@ nightingale:
   emr:
     base-url: ${EMR_BASE_URL:http://localhost:8091} # Mock EMR (compose 의 mock-emr)
     timeout: 3s
+    refresh-interval: ${EMR_REFRESH_INTERVAL:30s} # 메모리에 둔 병동 명단을 다시 읽는 간격(EMR-03). 바뀐 환자는 patient.changed 로 알린다
   nurse:
     # EMR staffId → 간호사 폰 장비 ID. device 테이블(TOOL-01)이 생기면 그쪽으로 옮긴다. 키에 '-' 가 있어 [] 로 감싼다
     phone-devices:

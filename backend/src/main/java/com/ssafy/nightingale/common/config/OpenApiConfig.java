@@ -21,7 +21,7 @@ public class OpenApiConfig {
                     "스마트 요양병원 시스템 관제·기록 서버. 앵커·앱 수집(ingest), 위치, 안전 이벤트, 차팅, 인계 API. "
                         + "실시간 위치·경보는 WebSocket /ws/wards/{wardId} 로 받는다.")
                 .version("0.0.1"))
-        // Swagger 의 Authorize 버튼에 로그인 토큰(accessToken)을 넣어 인증이 필요한 API 를 시험한다
+        // Swagger 의 Authorize 버튼에 로그인 토큰(accessToken)이나 서비스 키를 넣어 인증이 필요한 API 를 시험한다
         .components(
             new Components()
                 .addSecuritySchemes(
@@ -29,6 +29,14 @@ public class OpenApiConfig {
                     new SecurityScheme()
                         .type(SecurityScheme.Type.HTTP)
                         .scheme("bearer")
-                        .bearerFormat("JWT")));
+                        .bearerFormat("JWT"))
+                .addSecuritySchemes(
+                    "serviceKey",
+                    new SecurityScheme()
+                        .type(SecurityScheme.Type.APIKEY)
+                        .in(SecurityScheme.In.HEADER)
+                        .name("X-Service-Key")
+                        .description(
+                            "/api/internal/** 용 서비스 키. local 재생 도구 키는 application-local.yaml 의 [REPLAY]")));
   }
 }
