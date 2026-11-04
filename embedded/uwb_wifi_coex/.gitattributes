@@ -1,0 +1,2 @@
+# 패치와 쉘 스크립트는 LF여야 적용된다. autocrlf=true인 Windows에서도 변환하지 않는다.
+* -text

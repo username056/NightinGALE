@@ -1,0 +1,180 @@
+listening on 0.0.0.0:9000 for 1800s after the first packet (first-packet wait 90s)
+t=   10.0s rx=42 produced=42 delivery=100.00% max_gap= 0.64s stalls=0 restarts=0 bad=0 | board seq=115 t=43237 cb=125 acq=178 defer=0 tmo=0 drop=0 heap=20328
+t=   20.1s rx=85 produced=85 delivery=100.00% max_gap= 0.64s stalls=0 restarts=0 bad=0 | board seq=158 t=53239 cb=175 acq=268 defer=0 tmo=0 drop=0 heap=20328
+t=   30.3s rx=135 produced=135 delivery=100.00% max_gap= 0.64s stalls=0 restarts=0 bad=0 | board seq=207 t=63242 cb=225 acq=345 defer=0 tmo=0 drop=0 heap=20328
+t=   40.5s rx=180 produced=180 delivery=100.00% max_gap= 0.64s stalls=0 restarts=0 bad=0 | board seq=252 t=73245 cb=275 acq=421 defer=0 tmo=0 drop=0 heap=20328
+t=   50.6s rx=224 produced=224 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=294 t=83247 cb=325 acq=488 defer=0 tmo=0 drop=0 heap=20328
+t=   60.8s rx=267 produced=267 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=338 t=93251 cb=375 acq=549 defer=0 tmo=0 drop=0 heap=20328
+t=   71.1s rx=312 produced=312 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=382 t=103254 cb=425 acq=612 defer=0 tmo=0 drop=0 heap=20328
+t=   81.2s rx=359 produced=359 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=426 t=113256 cb=475 acq=675 defer=0 tmo=0 drop=0 heap=20328
+t=   91.2s rx=408 produced=408 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=476 t=123259 cb=525 acq=756 defer=0 tmo=0 drop=0 heap=20328
+t=  101.5s rx=459 produced=459 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=525 t=133261 cb=575 acq=834 defer=0 tmo=0 drop=0 heap=20328
+t=  111.6s rx=510 produced=510 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=575 t=143263 cb=625 acq=907 defer=0 tmo=0 drop=0 heap=20328
+t=  121.9s rx=561 produced=561 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=625 t=153265 cb=675 acq=974 defer=0 tmo=0 drop=0 heap=20328
+t=  132.0s rx=612 produced=612 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=675 t=163267 cb=725 acq=1040 defer=0 tmo=0 drop=0 heap=20328
+t=  142.0s rx=662 produced=662 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=725 t=173269 cb=775 acq=1123 defer=0 tmo=0 drop=0 heap=20328
+t=  152.1s rx=712 produced=712 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=775 t=183271 cb=825 acq=1197 defer=0 tmo=0 drop=0 heap=20328
+t=  162.3s rx=763 produced=763 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=825 t=193275 cb=875 acq=1284 defer=0 tmo=0 drop=0 heap=20328
+t=  172.4s rx=814 produced=814 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=875 t=203278 cb=925 acq=1343 defer=0 tmo=0 drop=0 heap=20328
+t=  182.5s rx=864 produced=864 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=925 t=213283 cb=975 acq=1432 defer=0 tmo=0 drop=0 heap=20328
+t=  192.6s rx=915 produced=915 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=975 t=223287 cb=1025 acq=1500 defer=0 tmo=0 drop=0 heap=20328
+t=  202.7s rx=965 produced=965 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1025 t=233292 cb=1075 acq=1579 defer=0 tmo=0 drop=0 heap=20328
+t=  212.9s rx=1016 produced=1016 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1075 t=243296 cb=1125 acq=1649 defer=0 tmo=0 drop=0 heap=20328
+t=  223.0s rx=1067 produced=1067 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1125 t=253300 cb=1175 acq=1734 defer=0 tmo=0 drop=0 heap=20328
+t=  233.3s rx=1118 produced=1118 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1175 t=263305 cb=1225 acq=1801 defer=0 tmo=0 drop=0 heap=20328
+t=  243.4s rx=1169 produced=1169 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1225 t=273309 cb=1275 acq=1906 defer=0 tmo=0 drop=0 heap=20328
+t=  253.4s rx=1219 produced=1219 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1275 t=283314 cb=1325 acq=1976 defer=0 tmo=0 drop=0 heap=20328
+t=  263.5s rx=1269 produced=1269 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1325 t=293318 cb=1375 acq=2084 defer=0 tmo=0 drop=0 heap=20328
+t=  273.6s rx=1320 produced=1320 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1375 t=303323 cb=1425 acq=2155 defer=0 tmo=0 drop=0 heap=20328
+t=  283.7s rx=1370 produced=1370 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1425 t=313327 cb=1475 acq=2264 defer=0 tmo=0 drop=0 heap=20328
+t=  293.7s rx=1420 produced=1420 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1475 t=323331 cb=1525 acq=2343 defer=0 tmo=0 drop=0 heap=20328
+t=  303.8s rx=1471 produced=1471 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1525 t=333336 cb=1575 acq=2418 defer=0 tmo=0 drop=0 heap=20328
+t=  314.1s rx=1522 produced=1522 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1575 t=343340 cb=1625 acq=2486 defer=0 tmo=0 drop=0 heap=20328
+t=  324.2s rx=1573 produced=1573 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1625 t=353345 cb=1675 acq=2565 defer=0 tmo=0 drop=0 heap=20328
+t=  334.2s rx=1623 produced=1623 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1675 t=363349 cb=1725 acq=2627 defer=0 tmo=0 drop=0 heap=20328
+t=  344.3s rx=1673 produced=1673 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1725 t=373354 cb=1775 acq=2699 defer=0 tmo=0 drop=0 heap=20328
+t=  354.4s rx=1723 produced=1723 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1800 t=388360 cb=1850 acq=2808 defer=0 tmo=0 drop=0 heap=20328
+t=  364.4s rx=1773 produced=1773 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1850 t=398364 cb=1900 acq=2880 defer=0 tmo=0 drop=0 heap=20328
+t=  374.6s rx=1825 produced=1825 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1900 t=408369 cb=1950 acq=2962 defer=0 tmo=0 drop=0 heap=20328
+t=  384.6s rx=1875 produced=1875 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=1950 t=418373 cb=2000 acq=3042 defer=0 tmo=0 drop=0 heap=20328
+t=  394.7s rx=1925 produced=1925 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2000 t=428378 cb=2050 acq=3117 defer=0 tmo=0 drop=0 heap=20328
+t=  404.9s rx=1976 produced=1976 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2050 t=438383 cb=2100 acq=3185 defer=0 tmo=0 drop=0 heap=20328
+t=  415.0s rx=2027 produced=2027 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2100 t=448386 cb=2150 acq=3270 defer=0 tmo=0 drop=0 heap=20328
+t=  425.3s rx=2078 produced=2078 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2150 t=458391 cb=2200 acq=3346 defer=0 tmo=0 drop=0 heap=20328
+t=  435.4s rx=2129 produced=2129 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2200 t=468395 cb=2250 acq=3428 defer=0 tmo=0 drop=0 heap=20328
+t=  445.6s rx=2180 produced=2180 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2250 t=478400 cb=2300 acq=3512 defer=0 tmo=0 drop=0 heap=20328
+t=  455.6s rx=2230 produced=2230 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2300 t=488405 cb=2350 acq=3597 defer=0 tmo=0 drop=0 heap=20328
+t=  465.8s rx=2281 produced=2281 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2350 t=498409 cb=2400 acq=3670 defer=0 tmo=0 drop=0 heap=20328
+t=  475.9s rx=2331 produced=2331 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2400 t=508413 cb=2450 acq=3774 defer=0 tmo=0 drop=0 heap=20328
+t=  486.0s rx=2382 produced=2382 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2450 t=518417 cb=2500 acq=3847 defer=0 tmo=0 drop=0 heap=20328
+t=  496.0s rx=2432 produced=2432 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2500 t=528423 cb=2550 acq=3937 defer=0 tmo=0 drop=0 heap=20328
+t=  506.2s rx=2483 produced=2483 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2550 t=538426 cb=2600 acq=4032 defer=0 tmo=0 drop=0 heap=20328
+t=  516.2s rx=2533 produced=2533 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2600 t=548431 cb=2650 acq=4113 defer=0 tmo=0 drop=0 heap=20328
+t=  526.2s rx=2583 produced=2583 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2650 t=558435 cb=2700 acq=4204 defer=0 tmo=0 drop=0 heap=20328
+t=  536.5s rx=2634 produced=2634 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2700 t=568439 cb=2750 acq=4294 defer=0 tmo=0 drop=0 heap=20328
+t=  546.6s rx=2685 produced=2685 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2750 t=578445 cb=2800 acq=4392 defer=0 tmo=0 drop=0 heap=20328
+t=  556.9s rx=2736 produced=2736 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2800 t=588448 cb=2850 acq=4483 defer=0 tmo=0 drop=0 heap=20328
+t=  566.9s rx=2786 produced=2786 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2850 t=598454 cb=2900 acq=4578 defer=0 tmo=0 drop=0 heap=20328
+t=  577.0s rx=2837 produced=2837 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2900 t=608458 cb=2950 acq=4670 defer=0 tmo=0 drop=0 heap=20328
+t=  587.1s rx=2887 produced=2887 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=2950 t=618462 cb=3000 acq=4763 defer=0 tmo=0 drop=0 heap=20328
+t=  597.2s rx=2938 produced=2938 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3000 t=628466 cb=3050 acq=4843 defer=0 tmo=0 drop=0 heap=20328
+t=  607.2s rx=2988 produced=2988 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3050 t=638470 cb=3100 acq=4941 defer=0 tmo=0 drop=0 heap=20328
+t=  617.3s rx=3038 produced=3038 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3100 t=648475 cb=3150 acq=5016 defer=0 tmo=0 drop=0 heap=20328
+t=  627.4s rx=3089 produced=3089 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3150 t=658479 cb=3200 acq=5106 defer=0 tmo=0 drop=0 heap=20328
+t=  637.4s rx=3139 produced=3139 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3200 t=668486 cb=3250 acq=5209 defer=0 tmo=0 drop=0 heap=20328
+t=  647.7s rx=3190 produced=3190 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3250 t=678490 cb=3300 acq=5299 defer=0 tmo=0 drop=0 heap=20328
+t=  657.8s rx=3241 produced=3241 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3300 t=688496 cb=3350 acq=5375 defer=0 tmo=0 drop=0 heap=20328
+t=  668.0s rx=3292 produced=3292 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3350 t=698498 cb=3400 acq=5453 defer=0 tmo=0 drop=0 heap=20328
+t=  678.0s rx=3342 produced=3342 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3400 t=708501 cb=3450 acq=5545 defer=0 tmo=0 drop=0 heap=20328
+t=  688.0s rx=3392 produced=3392 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3450 t=718506 cb=3500 acq=5623 defer=0 tmo=0 drop=0 heap=20328
+t=  698.0s rx=3442 produced=3442 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3500 t=728510 cb=3550 acq=5702 defer=0 tmo=0 drop=0 heap=20328
+t=  708.0s rx=3492 produced=3492 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3550 t=738515 cb=3600 acq=5799 defer=0 tmo=0 drop=0 heap=20328
+t=  718.2s rx=3543 produced=3543 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3600 t=748519 cb=3650 acq=5884 defer=0 tmo=0 drop=0 heap=20328
+t=  728.2s rx=3593 produced=3593 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3650 t=758523 cb=3700 acq=5967 defer=0 tmo=0 drop=0 heap=20328
+t=  738.4s rx=3644 produced=3644 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3700 t=768528 cb=3750 acq=6049 defer=0 tmo=0 drop=0 heap=20328
+t=  748.4s rx=3694 produced=3694 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3750 t=778533 cb=3800 acq=6144 defer=0 tmo=0 drop=0 heap=20328
+t=  758.6s rx=3745 produced=3745 delivery=100.00% max_gap= 0.73s stalls=0 restarts=0 bad=0 | board seq=3800 t=788537 cb=3850 acq=6236 defer=0 tmo=0 drop=0 heap=20328
+t=  768.6s rx=3795 produced=3795 delivery=100.00% max_gap= 1.20s stalls=0 restarts=0 bad=0 | board seq=3850 t=798541 cb=3900 acq=6327 defer=0 tmo=0 drop=0 heap=20328
+t=  778.7s rx=3845 produced=3845 delivery=100.00% max_gap= 1.20s stalls=0 restarts=0 bad=0 | board seq=3900 t=808546 cb=3950 acq=6405 defer=0 tmo=0 drop=0 heap=20328
+t=  788.8s rx=3896 produced=3896 delivery=100.00% max_gap= 1.20s stalls=0 restarts=0 bad=0 | board seq=3950 t=818550 cb=4000 acq=6483 defer=0 tmo=0 drop=0 heap=20328
+t=  798.8s rx=3944 produced=3944 delivery=100.00% max_gap= 1.20s stalls=0 restarts=0 bad=0 | board seq=3999 t=828554 cb=4050 acq=6568 defer=0 tmo=0 drop=0 heap=20328
+t=  809.1s rx=3995 produced=3995 delivery=100.00% max_gap= 1.20s stalls=0 restarts=0 bad=0 | board seq=4048 t=838559 cb=4100 acq=6655 defer=0 tmo=0 drop=0 heap=20328
+t=  819.2s rx=4044 produced=4044 delivery=100.00% max_gap= 1.20s stalls=0 restarts=0 bad=0 | board seq=4096 t=848563 cb=4150 acq=6739 defer=0 tmo=0 drop=0 heap=20328
+t=  829.3s rx=4090 produced=4090 delivery=100.00% max_gap= 1.20s stalls=0 restarts=0 bad=0 | board seq=4167 t=863570 cb=4225 acq=6855 defer=0 tmo=0 drop=0 heap=20328
+t=  839.4s rx=4132 produced=4132 delivery=100.00% max_gap= 1.20s stalls=0 restarts=0 bad=0 | board seq=4209 t=873576 cb=4275 acq=6926 defer=0 tmo=0 drop=0 heap=20328
+t=  849.4s rx=4182 produced=4182 delivery=100.00% max_gap= 1.20s stalls=0 restarts=0 bad=0 | board seq=4258 t=883579 cb=4325 acq=7002 defer=0 tmo=0 drop=0 heap=20328
+t=  859.5s rx=4231 produced=4231 delivery=100.00% max_gap= 1.20s stalls=0 restarts=0 bad=0 | board seq=4308 t=893583 cb=4375 acq=7094 defer=0 tmo=0 drop=0 heap=20328
+t=  869.7s rx=4265 produced=4265 delivery=100.00% max_gap= 1.95s stalls=0 restarts=0 bad=0 | board seq=4340 t=903587 cb=4425 acq=7171 defer=0 tmo=0 drop=0 heap=20328
+t=  879.8s rx=4316 produced=4316 delivery=100.00% max_gap= 1.95s stalls=0 restarts=0 bad=0 | board seq=4390 t=913594 cb=4475 acq=7267 defer=0 tmo=0 drop=0 heap=20328
+t=  889.9s rx=4364 produced=4364 delivery=100.00% max_gap= 1.95s stalls=0 restarts=0 bad=0 | board seq=4438 t=923597 cb=4525 acq=7350 defer=0 tmo=0 drop=0 heap=20328
+t=  900.0s rx=4415 produced=4415 delivery=100.00% max_gap= 1.95s stalls=0 restarts=0 bad=0 | board seq=4488 t=933601 cb=4575 acq=7460 defer=0 tmo=0 drop=0 heap=20328
+t=  910.3s rx=4460 produced=4460 delivery=100.00% max_gap= 1.95s stalls=0 restarts=0 bad=0 | board seq=4534 t=943605 cb=4625 acq=7551 defer=0 tmo=0 drop=0 heap=20328
+t=  920.5s rx=4484 produced=4484 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=4555 t=953609 cb=4675 acq=7628 defer=0 tmo=0 drop=0 heap=20328
+t=  930.6s rx=4532 produced=4532 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=4603 t=963614 cb=4725 acq=7743 defer=0 tmo=0 drop=0 heap=20328
+t=  940.6s rx=4582 produced=4582 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=4652 t=973618 cb=4775 acq=7842 defer=0 tmo=0 drop=0 heap=20328
+t=  950.7s rx=4630 produced=4630 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=4701 t=983623 cb=4825 acq=7950 defer=0 tmo=0 drop=0 heap=20328
+t=  960.8s rx=4681 produced=4681 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=4750 t=993627 cb=4875 acq=8053 defer=0 tmo=0 drop=0 heap=20328
+t=  971.1s rx=4728 produced=4728 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=4797 t=1003632 cb=4925 acq=8121 defer=0 tmo=0 drop=0 heap=20328
+t=  981.2s rx=4768 produced=4768 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=4837 t=1013636 cb=4975 acq=8201 defer=0 tmo=0 drop=0 heap=20328
+t=  991.4s rx=4815 produced=4815 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=4882 t=1023640 cb=5025 acq=8278 defer=0 tmo=0 drop=0 heap=20328
+t= 1001.4s rx=4861 produced=4861 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=4927 t=1033645 cb=5075 acq=8369 defer=0 tmo=0 drop=0 heap=20328
+t= 1011.6s rx=4910 produced=4910 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=4975 t=1043649 cb=5125 acq=8444 defer=0 tmo=0 drop=0 heap=20328
+t= 1021.6s rx=4957 produced=4957 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5022 t=1053654 cb=5175 acq=8532 defer=0 tmo=0 drop=0 heap=20328
+t= 1031.9s rx=5007 produced=5007 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5071 t=1063658 cb=5225 acq=8597 defer=0 tmo=0 drop=0 heap=20328
+t= 1042.0s rx=5058 produced=5058 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5121 t=1073663 cb=5275 acq=8697 defer=0 tmo=0 drop=0 heap=20328
+t= 1052.3s rx=5109 produced=5109 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5171 t=1083667 cb=5325 acq=8784 defer=0 tmo=0 drop=0 heap=20328
+t= 1062.4s rx=5160 produced=5160 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5221 t=1093671 cb=5375 acq=8889 defer=0 tmo=0 drop=0 heap=20328
+t= 1072.6s rx=5210 produced=5210 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5270 t=1103676 cb=5425 acq=8987 defer=0 tmo=0 drop=0 heap=20328
+t= 1082.7s rx=5260 produced=5260 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5320 t=1113680 cb=5475 acq=9087 defer=0 tmo=0 drop=0 heap=20328
+t= 1092.7s rx=5310 produced=5310 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5370 t=1123685 cb=5525 acq=9184 defer=0 tmo=0 drop=0 heap=20328
+t= 1102.8s rx=5361 produced=5361 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5420 t=1133689 cb=5575 acq=9271 defer=0 tmo=0 drop=0 heap=20328
+t= 1112.9s rx=5411 produced=5411 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5470 t=1143693 cb=5625 acq=9353 defer=0 tmo=0 drop=0 heap=20328
+t= 1123.0s rx=5461 produced=5461 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5519 t=1153698 cb=5675 acq=9453 defer=0 tmo=0 drop=0 heap=20328
+t= 1133.3s rx=5512 produced=5512 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5569 t=1163705 cb=5725 acq=9541 defer=0 tmo=0 drop=0 heap=20328
+t= 1143.5s rx=5561 produced=5561 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5619 t=1173707 cb=5775 acq=9651 defer=0 tmo=0 drop=0 heap=20328
+t= 1153.6s rx=5611 produced=5611 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5666 t=1183711 cb=5825 acq=9742 defer=0 tmo=0 drop=0 heap=20328
+t= 1163.7s rx=5658 produced=5658 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5714 t=1193715 cb=5875 acq=9847 defer=0 tmo=0 drop=0 heap=20328
+t= 1174.0s rx=5709 produced=5709 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5763 t=1203720 cb=5925 acq=9928 defer=0 tmo=0 drop=0 heap=20328
+t= 1184.0s rx=5759 produced=5759 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5812 t=1213724 cb=5975 acq=10027 defer=0 tmo=0 drop=0 heap=20328
+t= 1194.3s rx=5802 produced=5802 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5879 t=1228731 cb=6050 acq=10149 defer=0 tmo=0 drop=0 heap=20328
+t= 1204.4s rx=5849 produced=5849 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5926 t=1238735 cb=6100 acq=10241 defer=0 tmo=0 drop=0 heap=20328
+t= 1214.7s rx=5896 produced=5896 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=5971 t=1248740 cb=6150 acq=10344 defer=0 tmo=0 drop=0 heap=20328
+t= 1224.8s rx=5947 produced=5947 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6021 t=1258744 cb=6200 acq=10444 defer=0 tmo=0 drop=0 heap=20328
+t= 1235.0s rx=5997 produced=5997 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6070 t=1268749 cb=6250 acq=10535 defer=0 tmo=0 drop=0 heap=20328
+t= 1245.3s rx=6048 produced=6048 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6120 t=1278754 cb=6300 acq=10633 defer=0 tmo=0 drop=0 heap=20328
+t= 1255.4s rx=6094 produced=6094 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6165 t=1288757 cb=6350 acq=10724 defer=0 tmo=0 drop=0 heap=20328
+t= 1265.7s rx=6143 produced=6143 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6213 t=1298763 cb=6400 acq=10820 defer=0 tmo=0 drop=0 heap=20328
+t= 1275.8s rx=6193 produced=6193 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6262 t=1308766 cb=6450 acq=10900 defer=0 tmo=0 drop=0 heap=20328
+t= 1285.9s rx=6239 produced=6239 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6308 t=1318771 cb=6500 acq=10996 defer=0 tmo=0 drop=0 heap=20328
+t= 1295.9s rx=6287 produced=6287 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6356 t=1328777 cb=6550 acq=11091 defer=0 tmo=0 drop=0 heap=20328
+t= 1306.0s rx=6336 produced=6336 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6404 t=1338779 cb=6600 acq=11190 defer=0 tmo=0 drop=0 heap=20328
+t= 1316.1s rx=6386 produced=6386 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6454 t=1348784 cb=6650 acq=11291 defer=0 tmo=0 drop=0 heap=20328
+t= 1326.1s rx=6435 produced=6435 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6503 t=1358788 cb=6700 acq=11382 defer=0 tmo=0 drop=0 heap=20328
+t= 1336.2s rx=6485 produced=6485 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6552 t=1368793 cb=6750 acq=11458 defer=0 tmo=0 drop=0 heap=20328
+t= 1346.2s rx=6533 produced=6533 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6600 t=1378797 cb=6800 acq=11542 defer=0 tmo=0 drop=0 heap=20328
+t= 1356.2s rx=6581 produced=6581 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6649 t=1388801 cb=6850 acq=11613 defer=0 tmo=0 drop=0 heap=20328
+t= 1366.4s rx=6624 produced=6624 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6691 t=1398806 cb=6900 acq=11680 defer=0 tmo=0 drop=0 heap=20328
+t= 1376.4s rx=6673 produced=6673 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6739 t=1408810 cb=6950 acq=11772 defer=0 tmo=0 drop=0 heap=20328
+t= 1386.4s rx=6723 produced=6723 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6789 t=1418815 cb=7000 acq=11858 defer=0 tmo=0 drop=0 heap=20328
+t= 1396.4s rx=6767 produced=6767 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6834 t=1428819 cb=7050 acq=11931 defer=0 tmo=0 drop=0 heap=20328
+t= 1406.7s rx=6817 produced=6817 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6882 t=1438824 cb=7100 acq=12018 defer=0 tmo=0 drop=0 heap=20328
+t= 1417.0s rx=6866 produced=6866 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6932 t=1448828 cb=7150 acq=12095 defer=0 tmo=0 drop=0 heap=20328
+t= 1427.0s rx=6910 produced=6910 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=6974 t=1458835 cb=7200 acq=12167 defer=0 tmo=0 drop=0 heap=20328
+t= 1437.2s rx=6960 produced=6960 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7023 t=1468837 cb=7250 acq=12249 defer=0 tmo=0 drop=0 heap=20328
+t= 1447.2s rx=7006 produced=7006 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7069 t=1478841 cb=7300 acq=12316 defer=0 tmo=0 drop=0 heap=20328
+t= 1457.4s rx=7052 produced=7052 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7116 t=1488846 cb=7350 acq=12396 defer=0 tmo=0 drop=0 heap=20328
+t= 1467.6s rx=7101 produced=7101 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7162 t=1498850 cb=7400 acq=12477 defer=0 tmo=0 drop=0 heap=20328
+t= 1477.6s rx=7149 produced=7149 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7209 t=1508854 cb=7450 acq=12547 defer=0 tmo=0 drop=0 heap=20328
+t= 1487.8s rx=7197 produced=7197 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7257 t=1518859 cb=7500 acq=12635 defer=0 tmo=0 drop=0 heap=20328
+t= 1497.8s rx=7245 produced=7245 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7304 t=1528863 cb=7550 acq=12696 defer=0 tmo=0 drop=0 heap=20328
+t= 1508.0s rx=7292 produced=7292 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7351 t=1538868 cb=7600 acq=12780 defer=0 tmo=0 drop=0 heap=20328
+t= 1518.2s rx=7340 produced=7340 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7397 t=1548873 cb=7650 acq=12846 defer=0 tmo=0 drop=0 heap=20328
+t= 1528.2s rx=7388 produced=7388 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7445 t=1558877 cb=7700 acq=12925 defer=0 tmo=0 drop=0 heap=20328
+t= 1538.2s rx=7435 produced=7435 delivery=100.00% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7492 t=1568881 cb=7750 acq=13010 defer=0 tmo=0 drop=0 heap=20328
+t= 1548.6s rx=7482 produced=7483 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7542 t=1578885 cb=7800 acq=13084 defer=0 tmo=0 drop=0 heap=20328
+t= 1558.6s rx=7531 produced=7532 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7587 t=1588890 cb=7850 acq=13149 defer=0 tmo=0 drop=0 heap=20328
+t= 1568.8s rx=7578 produced=7579 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7635 t=1598896 cb=7900 acq=13220 defer=0 tmo=0 drop=0 heap=20328
+t= 1578.8s rx=7624 produced=7625 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7682 t=1608899 cb=7950 acq=13298 defer=0 tmo=0 drop=0 heap=20328
+t= 1588.8s rx=7674 produced=7675 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7729 t=1618903 cb=8000 acq=13370 defer=0 tmo=0 drop=0 heap=20328
+t= 1598.8s rx=7724 produced=7725 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7779 t=1628907 cb=8050 acq=13434 defer=0 tmo=0 drop=0 heap=20328
+t= 1608.8s rx=7774 produced=7775 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7829 t=1638913 cb=8100 acq=13512 defer=0 tmo=0 drop=0 heap=20328
+t= 1618.8s rx=7824 produced=7825 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7879 t=1648917 cb=8150 acq=13578 defer=0 tmo=0 drop=0 heap=20328
+t= 1628.8s rx=7874 produced=7875 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7929 t=1658921 cb=8200 acq=13652 defer=0 tmo=0 drop=0 heap=20328
+t= 1639.0s rx=7922 produced=7923 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=7976 t=1668925 cb=8250 acq=13707 defer=0 tmo=0 drop=0 heap=20328
+t= 1649.0s rx=7967 produced=7968 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=8024 t=1678929 cb=8300 acq=13794 defer=0 tmo=0 drop=0 heap=20328
+t= 1659.2s rx=8018 produced=8019 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=8071 t=1688935 cb=8350 acq=13860 defer=0 tmo=0 drop=0 heap=20328
+t= 1669.2s rx=8068 produced=8069 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=8121 t=1698938 cb=8400 acq=13940 defer=0 tmo=0 drop=0 heap=20328
+t= 1679.3s rx=8117 produced=8118 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=8170 t=1708943 cb=8450 acq=13998 defer=0 tmo=0 drop=0 heap=20328
+t= 1689.3s rx=8166 produced=8167 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=8244 t=1723950 cb=8525 acq=14095 defer=0 tmo=0 drop=0 heap=20328
+t= 1699.4s rx=8215 produced=8216 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=8293 t=1733954 cb=8575 acq=14167 defer=0 tmo=0 drop=0 heap=20328
+t= 1709.7s rx=8265 produced=8266 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=8341 t=1743960 cb=8625 acq=14234 defer=0 tmo=0 drop=0 heap=20328
+t= 1719.8s rx=8303 produced=8304 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=8378 t=1753964 cb=8675 acq=14294 defer=0 tmo=0 drop=0 heap=20328
+t= 1730.0s rx=8351 produced=8352 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=8425 t=1763969 cb=8725 acq=14356 defer=0 tmo=0 drop=0 heap=20328
+t= 1740.1s rx=8397 produced=8398 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=8471 t=1773973 cb=8775 acq=14429 defer=0 tmo=0 drop=0 heap=20328
+t= 1750.5s rx=8444 produced=8445 delivery= 99.99% max_gap= 2.56s stalls=1 restarts=0 bad=0 | board seq=8519 t=1783976 cb=8825 acq=14496 defer=0 tmo=0 drop=0 heap=20328
+t= 1760.7s rx=8477 produced=8478 delivery= 99.99% max_gap= 2.58s stalls=2 restarts=0 bad=0 | board seq=8548 t=1793980 cb=8875 acq=14550 defer=0 tmo=0 drop=0 heap=20328
+t= 1770.8s rx=8521 produced=8522 delivery= 99.99% max_gap= 2.58s stalls=2 restarts=0 bad=0 | board seq=8595 t=1803985 cb=8925 acq=14611 defer=0 tmo=0 drop=0 heap=20328
+t= 1781.0s rx=8563 produced=8564 delivery= 99.99% max_gap= 2.58s stalls=2 restarts=0 bad=0 | board seq=8633 t=1813989 cb=8975 acq=14666 defer=0 tmo=0 drop=0 heap=20328
+t= 1791.1s rx=8612 produced=8613 delivery= 99.99% max_gap= 2.58s stalls=2 restarts=0 bad=0 | board seq=8681 t=1823993 cb=9025 acq=14728 defer=0 tmo=0 drop=0 heap=20328
+t= 1800.2s rx=8652 produced=8653 delivery= 99.99% max_gap= 2.58s stalls=2 restarts=0 bad=0 | board seq=8726 t=1833998 cb=9075 acq=14803 defer=0 tmo=0 drop=0 heap=20328
+RESULT: stall FAIL (max gap 2.58s, limit 2.0s, 2 stalls) | delivery PASS (99.99% >= 99%)
