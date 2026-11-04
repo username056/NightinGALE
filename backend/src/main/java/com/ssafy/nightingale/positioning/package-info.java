@@ -5,7 +5,8 @@
  * position.updated}, 태그당 초당 2회), 측정이 끊기면 수신 시각 기준 3초 stale·30초 unknown 으로 바꿔 보낸다({@link
  * com.ssafy.nightingale.positioning.PositionStateMonitor}). 위치 이력은 이상 탐지 설계가 정해지면 저장한다.
  *
- * <p>개발·시연용 가짜 위치는 같은 형식으로 API-09({@code dev.DevPositionController})에 넣는다. 하드웨어 없는 검증은 {@code
+ * <p>개발·시연용 가짜 위치는 같은 형식으로 API-09({@code dev.DevPositionController}, {@code POST
+ * /api/internal/dev/positions})에 넣으면 같은 처리를 거쳐 {@code replay=true} 로 나간다. 하드웨어 없는 검증은 {@code
  * tools/uwb_sim} 으로 한다.
  */
 package com.ssafy.nightingale.positioning;

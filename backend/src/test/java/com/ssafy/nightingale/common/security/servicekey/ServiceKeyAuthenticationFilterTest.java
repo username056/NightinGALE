@@ -90,7 +90,7 @@ class ServiceKeyAuthenticationFilterTest {
 
   private static MockHttpServletRequest request(String serviceKey) {
     MockHttpServletRequest request =
-        new MockHttpServletRequest("POST", "/api/internal/dev/wards/ward-1/positions");
+        new MockHttpServletRequest("POST", "/api/internal/dev/positions");
     if (serviceKey != null) {
       request.addHeader(ConfiguredServiceKeyAuthenticator.SERVICE_KEY_HEADER, serviceKey);
     }
