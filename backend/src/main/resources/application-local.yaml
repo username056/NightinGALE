@@ -16,6 +16,9 @@ nightingale:
   emr:
     # Mock EMR 간호기록 저장(MEMR-05) 키. mock-emr 의 로컬 기본값과 같다. 운영 키로 사용하지 않는다
     mock-api-key: ${MOCK_EMR_API_KEY:local-mock-emr-api-key-change-me}
+  positioning:
+    mqtt:
+      enabled: ${POSITION_MQTT_ENABLED:true} # compose 의 mosquitto 를 구독한다
 
 spring:
   ai:

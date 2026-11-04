@@ -16,7 +16,8 @@ public record NightingaleProperties(
     @DefaultValue Emr emr,
     @DefaultValue Dev dev,
     @DefaultValue Nurse nurse,
-    @DefaultValue Fall fall) {
+    @DefaultValue Fall fall,
+    @DefaultValue Positioning positioning) {
 
   /**
    * 보안. permitAll 이 true 면 사용자 체인의 요청을 인증 없이 허용한다(개발용). 토큰이 오면 검증은 한다. 서비스 키 체인({@code
@@ -131,6 +132,42 @@ public record NightingaleProperties(
       return sampleRateHz * maxLag.toMillis() / 1000;
     }
   }
+
+  /**
+   * 위치 수신(POS-02). 위치 팀 프로그램이 MQTT 로 보내는 계산된 위치를 받아 메모리에 태그별 마지막 위치만 두고 {@code position.updated} 로
+   * 보낸다. 판단은 모두 서버 수신 시각 기준이다.
+   *
+   * @param mqtt 브로커 연결과 토픽
+   * @param staleAfter 마지막 수신 뒤 이만큼 새 위치가 없으면 stale(마지막 좌표는 유지)
+   * @param unknownAfter 마지막 수신 뒤 이만큼 새 위치가 없으면 unknown(좌표·구역 없음)
+   * @param minBroadcastInterval 같은 태그를 다시 보내기까지의 최소 간격(환자당 초당 2회). 상태·구역이 바뀌면 간격과 상관없이 바로 보낸다
+   * @param lookupCacheTtl 태그 → 장치·병동·환자 조회 결과를 메모리에 두는 시간. 위치마다 DB 를 묻지 않기 위한 것. 환자 연결이 바뀌면 시간과
+   *     상관없이 바로 고치고, 장치의 병동이 바뀌는 것(등록 API 는 아직 수정이 없다)은 이 시간 안에 반영된다
+   */
+  public record Positioning(
+      @DefaultValue Mqtt mqtt,
+      @DefaultValue("3s") Duration staleAfter,
+      @DefaultValue("30s") Duration unknownAfter,
+      @DefaultValue("500ms") Duration minBroadcastInterval,
+      @DefaultValue("60s") Duration lookupCacheTtl) {}
+
+  /**
+   * MQTT 브로커 연결. enabled 가 false 면 구독하지 않는다(테스트, 브로커 없는 서버).
+   *
+   * @param url {@code tcp://호스트:포트} 또는 {@code ssl://호스트:포트}
+   * @param topic 위치 팀이 보내는 토픽. 한 건({@code {...}})이든 여러 건({@code [...]})이든 받는다
+   * @param clientId 브로커에 알리는 클라이언트 ID 의 앞부분. 같은 ID 로 둘이 붙으면 브로커가 먼저 것을 끊으므로 기동할 때마다 뒤에 무작위 접미어를
+   *     붙인다(브로커 로그에서는 이 앞부분으로 우리 서버를 알아본다)
+   * @param username 브로커 아이디. 비어 있으면 인증 없이 붙는다(로컬 Mosquitto)
+   * @param password 브로커 비밀번호
+   */
+  public record Mqtt(
+      @DefaultValue("false") boolean enabled,
+      @DefaultValue("tcp://localhost:1883") String url,
+      @DefaultValue("nightingale/positions") String topic,
+      @DefaultValue("nightingale-backend") String clientId,
+      String username,
+      String password) {}
 
   /** 2교대 경계. dayStart 부터 nightStart 전까지 DAY, 나머지 NIGHT. 시각은 zone 기준 "HH:mm". */
   public record Shift(

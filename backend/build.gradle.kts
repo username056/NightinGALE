@@ -22,6 +22,7 @@ repositories {
 extra["springAiVersion"] = "2.0.1"
 extra["springdocVersion"] = "3.2.0"
 extra["awsSdkVersion"] = "2.57.3"
+extra["hivemqMqttClientVersion"] = "1.3.6"
 extra["googleJavaFormatVersion"] = "1.36.1" // 1.37.0 은 Spotless 8.10.4 와 호환되지 않음 (InvocationTargetException)
 
 dependencies {
@@ -50,6 +51,9 @@ dependencies {
 
     // LLM (SSAFY GMS, OpenAI 호환 프록시)
     implementation("org.springframework.ai:spring-ai-starter-model-openai")
+
+    // MQTT 구독 (위치 팀 → 계산된 위치, POS-02). 브로커는 compose 의 mosquitto. 끊기면 스스로 다시 붙는다
+    implementation("com.hivemq:hivemq-mqtt-client:${property("hivemqMqttClientVersion")}")
 
     // 개발 편의
     compileOnly("org.projectlombok:lombok")

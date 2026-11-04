@@ -86,7 +86,7 @@ class FallDetectorTest {
         };
     NightingaleProperties props =
         new NightingaleProperties(
-            null, null, null, null, null, null, FallTestData.settings(maxLag));
+            null, null, null, null, null, null, FallTestData.settings(maxLag), null);
     return new FallDetector(props, scorer, mock(FallAlertWriter.class));
   }
 

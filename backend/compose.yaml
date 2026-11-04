@@ -86,6 +86,25 @@ services:
     labels:
       org.springframework.boot.ignore: "true"
 
+  # MQTT 브로커 (POS-02). 위치 팀 프로그램이 계산한 위치를 토픽 nightingale/positions 로 보내고 백엔드가 구독한다.
+  # 로컬은 인증 없음(mosquitto/mosquitto.conf 의 allow_anonymous). 서버는 infra/compose.yaml 에서 아이디·비밀번호를 둔다.
+  # 포트를 바꿨으면(MQTT_PORT) 백엔드가 붙는 주소 POSITION_MQTT_URL 도 같이 바꾼다
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: nightingale-mosquitto
+    ports:
+      - "${MQTT_PORT:-1883}:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    healthcheck:
+      test: ["CMD", "mosquitto_pub", "-h", "127.0.0.1", "-p", "1883", "-t", "nightingale/health", "-m", "ok"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+    labels:
+      org.springframework.boot.ignore: "true"
+
 volumes:
   postgres-data:
   rustfs-data:

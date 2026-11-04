@@ -15,6 +15,11 @@ nightingale:
   emr:
     mock-api-key: test-mock-emr-api-key
     refresh-interval: 1h # 테스트 중에 스케줄러가 가짜 EMR 명단을 바꿔치기하지 않게. 다시 읽기는 테스트가 직접 부른다
+  positioning:
+    mqtt:
+      enabled: false # 브로커를 띄우지 않는다. 구독 테스트는 Testcontainers Mosquitto 로 직접 만든다
+    stale-after: 1h # 테스트 중에 공용 스케줄러가 메모리의 위치를 stale·unknown 으로 바꾸지 않게. 판단은 테스트가 직접 부른다
+    unknown-after: 2h
 
 spring:
   docker:

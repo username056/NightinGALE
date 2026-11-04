@@ -76,6 +76,7 @@ class EmrRosterRefresherTest {
         new NightingaleProperties.Emr(null, Duration.ofSeconds(3), null, refreshInterval),
         null,
         null,
+        null,
         null);
   }
 
