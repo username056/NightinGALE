@@ -46,7 +46,8 @@ public class AudioAsset {
   @Column(name = "duration_ms")
   private Long durationMs;
 
-  @Column(length = 44, updatable = false)
+  /** SHA-256 base64. 필수(V7 ck_audio_asset_checksum_required, V7 이전 행은 예외) */
+  @Column(length = 44, nullable = false, updatable = false)
   private String checksum;
 
   @Enumerated(EnumType.STRING)

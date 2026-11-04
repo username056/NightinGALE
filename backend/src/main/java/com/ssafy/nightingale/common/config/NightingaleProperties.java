@@ -44,16 +44,28 @@ public record NightingaleProperties(
   /**
    * 객체 저장소. 로컬은 MinIO, 운영은 S3 호환 저장소. endpoint 가 비어 있으면 AWS 기본 엔드포인트, accessKey 가 비어 있으면 AWS 기본 자격
    * 증명 체인을 쓴다.
+   *
+   * @param publicEndpoint 폰·브라우저가 직접 접근할 주소. 업로드·재생 URL 서명 전용
+   *     <ul>
+   *       <li>서명에 host 가 들어가 내부 주소({@code endpoint})로 대신 서명 불가
+   *       <li>비어 있으면 업로드 URL 발급만 503(CHARTING_STORAGE_UNAVAILABLE)
+   *     </ul>
+   *
+   * @param uploadUrlTtl 업로드 URL 유효 시간. 발급 시점부터
+   * @param playbackUrlTtl 재생 URL 유효 시간. 발급 시점부터(S15P31C101-547)
    */
   public record Storage(
       @DefaultValue("true") boolean enabled,
       String endpoint,
+      String publicEndpoint,
       @DefaultValue("ap-northeast-2") String region,
       String accessKey,
       String secretKey,
       @DefaultValue("recordings") String bucket,
       @DefaultValue("true") boolean pathStyle,
-      @DefaultValue("false") boolean createBucket) {}
+      @DefaultValue("false") boolean createBucket,
+      @DefaultValue("30m") Duration uploadUrlTtl,
+      @DefaultValue("5m") Duration playbackUrlTtl) {}
 
   /**
    * EMR 연동. baseUrl 은 Mock EMR(backend/mock-emr) 주소, timeout 은 연결·응답 대기 한도다.

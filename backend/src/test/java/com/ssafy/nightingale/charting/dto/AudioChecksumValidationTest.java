@@ -10,7 +10,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-/** 음성 업로드 checksum 은 SHA-256 base64(44자)만 받는다. 업로드 DTO 는 아직 컨트롤러가 없어 Validator 로 확인한다. */
+/** 음성 업로드 checksum 은 SHA-256 base64(44자)만 받는다. DTO 검증만 Validator 로 따로 확인한다. */
 class AudioChecksumValidationTest {
 
   /** 빈 파일의 SHA-256 을 base64 로 쓴 값. */
@@ -39,9 +39,12 @@ class AudioChecksumValidationTest {
     assertThat(validator.validate(createRequest(SHA256_BASE64))).isEmpty();
   }
 
+  /** 체크섬이 업로드 URL 서명에 들어가 저장소가 내용을 검사하므로 발급 때는 필수(S15P31C101-541) */
   @Test
-  void uploadCreateAcceptsMissingChecksum() {
-    assertThat(validator.validate(createRequest(null))).isEmpty();
+  void uploadCreateRejectsMissingChecksum() {
+    assertThat(validator.validate(createRequest(null)))
+        .extracting(violation -> violation.getPropertyPath().toString())
+        .containsExactly("checksum");
   }
 
   @Test
@@ -55,6 +58,12 @@ class AudioChecksumValidationTest {
   void uploadCompleteAcceptsBase64Checksum() {
     assertThat(validator.validate(new AudioUploadCompleteRequest(SHA256_BASE64, 154000L)))
         .isEmpty();
+  }
+
+  /** complete 의 체크섬은 선택. 대조는 서버가 발급 때 저장한 값으로 함 */
+  @Test
+  void uploadCompleteAcceptsMissingChecksum() {
+    assertThat(validator.validate(new AudioUploadCompleteRequest(null, 154000L))).isEmpty();
   }
 
   @Test

@@ -68,7 +68,7 @@ final class CaptureApiExamples {
   static final String FORBIDDEN_ROLE =
       """
       {"type": "about:blank", "title": "Forbidden", "status": 403,
-       "detail": "이 역할로는 쓸 수 없는 API 입니다.", "instance": "/api/captures",
+       "detail": "권한이 없습니다.", "instance": "/api/captures",
        "code": "COMMON_FORBIDDEN"}
       """;
 
