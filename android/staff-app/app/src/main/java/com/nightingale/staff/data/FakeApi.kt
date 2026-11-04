@@ -31,27 +31,28 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
         Patient("P-0003", "이말순", "room-222", "222호", "1번 침상", true, "patient-tag-03"),
         Patient("P-0004", "최용갑", "room-223", "223호", "1번 침상", false, null),
     )
+    // 좌표계: 221호 왼쪽 아래 꼭짓점이 원점(0, 0), x 오른쪽, y 위로, 단위 m. 지도 map_ward.json의 originUnit·yUp과 같다
     private val layout = WardLayout(
-        configVersion = "ssafy-2f-01", unit = "m", bounds = listOf(0.0, 0.0, 27.6, 26.6),
+        configVersion = "ssafy-2f-01", unit = "m", bounds = listOf(-7.6, -16.0, 20.0, 10.6),
         zones = listOf(
-            Zone("room-221", "room", "221호", listOf(listOf(7.6, 0.0), listOf(27.6, 0.0), listOf(27.6, 10.6), listOf(7.6, 10.6))),
-            Zone("room-222", "room", "222호", listOf(listOf(10.8, 13.8), listOf(18.0, 13.8), listOf(18.0, 19.4), listOf(10.8, 19.4))),
-            Zone("room-223", "room", "223호", listOf(listOf(10.8, 19.4), listOf(18.0, 19.4), listOf(18.0, 26.6), listOf(10.8, 26.6))),
-            Zone("corridor", "corridor", "복도", listOf(listOf(0.0, 10.6), listOf(27.6, 10.6), listOf(27.6, 13.8), listOf(0.0, 13.8))),
+            Zone("room-221", "room", "221호", listOf(listOf(0.0, 0.0), listOf(20.0, 0.0), listOf(20.0, 10.6), listOf(0.0, 10.6))),
+            Zone("room-222", "room", "222호", listOf(listOf(3.2, -8.8), listOf(10.4, -8.8), listOf(10.4, -3.2), listOf(3.2, -3.2))),
+            Zone("room-223", "room", "223호", listOf(listOf(3.2, -16.0), listOf(10.4, -16.0), listOf(10.4, -8.8), listOf(3.2, -8.8))),
+            Zone("corridor", "corridor", "복도", listOf(listOf(-7.6, -3.2), listOf(20.0, -3.2), listOf(20.0, 0.0), listOf(-7.6, 0.0))),
         ),
-        anchors = listOf(Anchor("anchor-A", 0.4, 11.6), Anchor("anchor-B", 27.2, 11.6), Anchor("anchor-C", 14.0, 26.0)),
+        anchors = listOf(Anchor("anchor-A", 0.4, 10.2), Anchor("anchor-B", 19.6, 10.2), Anchor("anchor-C", 10.0, 0.4)),
         beds = listOf(
-            Bed("bed-221-1", "room-221", "1번 침상", 12.0, 4.0, 1.0),
-            Bed("bed-221-2", "room-221", "2번 침상", 22.0, 4.0, 1.0),
-            Bed("bed-222-1", "room-222", "1번 침상", 14.0, 16.5, 1.0),
-            Bed("bed-223-1", "room-223", "1번 침상", 14.0, 23.0, 1.0),
+            Bed("bed-221-1", "room-221", "1번 침상", 4.4, 6.6, 1.0),
+            Bed("bed-221-2", "room-221", "2번 침상", 14.4, 6.6, 1.0),
+            Bed("bed-222-1", "room-222", "1번 침상", 6.4, -5.9, 1.0),
+            Bed("bed-223-1", "room-223", "1번 침상", 6.4, -12.4, 1.0),
         ),
     )
     private val positions = mutableMapOf(
-        "patient-tag-01" to doubleArrayOf(12.0, 4.5),
-        "patient-tag-02" to doubleArrayOf(22.0, 5.0),
-        "patient-tag-03" to doubleArrayOf(14.0, 17.0),
-        "nurse1" to doubleArrayOf(3.0, 12.0),
+        "patient-tag-01" to doubleArrayOf(4.4, 6.1),
+        "patient-tag-02" to doubleArrayOf(14.4, 5.6),
+        "patient-tag-03" to doubleArrayOf(6.4, -6.4),
+        "nurse1" to doubleArrayOf(-4.6, -1.4),
     )
     private val events = mutableListOf<SafetyEvent>()
     private val visits = mutableListOf<Visit>()
@@ -72,8 +73,8 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
             while (true) {
                 delay(1000)
                 for ((id, xy) in positions) {
-                    xy[0] = (xy[0] + Random.nextDouble(-0.3, 0.3)).coerceIn(0.5, 27.0)
-                    xy[1] = (xy[1] + Random.nextDouble(-0.3, 0.3)).coerceIn(0.5, 26.0)
+                    xy[0] = (xy[0] + Random.nextDouble(-0.3, 0.3)).coerceIn(-7.1, 19.5)
+                    xy[1] = (xy[1] + Random.nextDouble(-0.3, 0.3)).coerceIn(-15.5, 10.1)
                     val isNurse = id == "nurse1"
                     emit(
                         "position.updated",
