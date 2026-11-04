@@ -273,6 +273,34 @@ C33이 멈추거나 `cb=0`인 동안에도 Stella에는 거리가 계속 찍혔�
 
 결론: **패치 코어에서는 C33이 UWB 측거 중 Wi-Fi로 UDP와 평문 HTTP를 보낼 수 있다.** 다만 태그가 C33이고 세션 설정이 예제 그대로였으며, HTTPS, Stella 태그, BLE 동시 사용은 시험하지 않았다. 그래서 앵커 A·B의 기본 경로는 아직 BLE 브리지다.
 
+#### 공존 패치 위에서 다시
+
+위 결론은 패치 전 코어 기준이다. 유현석의 UWB·Wi-Fi 공존 패치(S15P31C101-572, `mongwan/ArduinoCore-renesas`의 `uwb-wifi-coexist` 브랜치)는 UDP와 평문 HTTP로만 검증됐다. 앵커 C33이 서버에 HTTPS로 직접 보내려면 이 경로를 따로 확인해야 한다. 스케치는 [`c33_https_coex_test`](c33_https_coex_test/c33_https_coex_test.ino)다.
+
+- 준비: 위 브랜치의 코어 패치 0001~0004와 `PortentaUWBWiFiCoex` 라이브러리, `Arduino_SE05X` 0.0.2. 비밀값은 `c33_https_test`와 같다(`arduino_secrets.example.h` → `arduino_secrets.h`).
+- 순서는 Wi-Fi 연결 → `UWBWiFiCoex.begin()` → UWB 시작 → HTTPS 태스크(우선순위 1) → 워치독(2초)이다. 보내는 곳과 본문은 `c33_https_test`와 같다. 짝은 Stella의 `uwb_twr/stella_controlee`이고, 50cm 이상 떨어뜨린다.
+- 5초마다 `[STAT]`(측거 `cb`·`ok`, HTTPS `post_ok`·`post_fail`·`status`·`last_ms`·`max_ms`·`tls_connects`·`tls_fail`, 진행 단계 `step`)과 공존 통계 한 줄을 찍는다. 멈추면 `step`이 멈춘 단계다. 리셋되면 다음 부팅의 `[coex-boot]` 줄이 위치를 알려 준다.
+- HTTPS 태스크 스택은 `HTTPS_TASK_STACK_WORDS`(기본 2048워드 = 8KB, FreeRTOS 힙에서 나감)다. 태스크 생성이 실패하면 줄이고, HardFault로 리셋되면 늘린다.
+- 합격선: 30분 이상 `cb`가 5초마다 약 25, `post_fail` 0, 리셋 0, 공존 통계의 `timeout` 0, `heap_min`이 줄지 않음. 서버(Nginx 기본값)가 요청 1000개마다 연결을 끊으므로 1초 주기면 약 17분마다 TLS 재연결이 한 번씩 일어나고, 그때도 위 조건을 지켜야 한다.
+
+2026-11-04, Portenta C33 + UWB Shield(패치 코어 1.6.0, 기본 스택 2048워드) ↔ Stella(`stella_controlee`)로 약 34.5분(`t_ms` 2,071,278) 돌렸다. 확인한 것은 시리얼 화면의 세 구간(약 2.7~3분, 16.5~17.8분, 33.2~34.5분)과 누적값(`tls_connects`, `tls_fail`, `max_ms`, `heap_min`, `timeout`)이다.
+
+| 항목 | 결과 |
+|---|---|
+| 측거 | 5초마다 `cb` 25~26, `ok` 23~26 |
+| HTTPS | 5초마다 `post_ok` 5, `post_fail` 0, `status=200`, 요청당 52~130ms |
+| TLS 연결 | `tls_connects` 3(처음 + 약 17.1분·33.8분 재연결), `tls_fail` 0, `max_ms` 3821(첫 연결) |
+| 재연결 구간 | 그 5초에 `post_ok`가 2~3으로 줄고(약 3초 밀림) 실패는 0. 측거는 `cb=26 ok=26`으로 그대로 |
+| 버스·메모리 | `timeout` 0, `defer` 0, `heap_min` 12184로 끝까지 같음(재연결 뒤에도) |
+| 리셋 | 없음(`t_ms`가 부팅부터 이어짐) |
+
+결론: **공존 패치를 쓰면 C33은 UWB 측거를 유지하면서 서버에 HTTPS로 직접 보낼 수 있다.** 재연결도 측거를 멈추지 않는다.
+
+- TLS 연결 중에는 공존 계층의 네트워크 처리가 최대 약 200ms 멈춘다(`loop_max_us` 200171 → 재연결 때 201174). HTTPS만 쓰면 문제없고, 같은 보드에서 UDP를 같이 쓰면 그만큼 늦어질 수 있다.
+- 재연결하는 약 3초 동안은 보내지 못한다. 실제 앵커 펌웨어는 그동안의 거리를 큐에 담았다가 다음 요청에 같이 보내야 한다.
+- 남은 FreeRTOS 힙은 약 12KB로, 공존 문서의 시험값(UDP만 약 20KB, HTTP 태스크 추가 시 약 16KB)보다 적다. HTTPS 태스크 스택 8KB가 이 힙에서 나가기 때문이다. BLE 수신까지 하는 중계 C33은 이보다 빠듯하다.
+- 안 본 것: 위 세 구간 밖의 5초 단위 `post_fail`(누적값은 출력하지 않는다), Wi-Fi 끊김·재연결, 여러 태그·1:N, BLE를 같이 쓰는 경우.
+
 ### Shield ↔ Stella 거리 실측 (계획서 U2·C1)
 
 2026-11-02, Portenta C33 + UWB Shield(Controller) ↔ Stella(`uwb_twr/stella_controlee`)로 줄자로 잰 거리와 원시 `distance`를 비교했다(S15P31C101-307). C33에는 [`uwb_distance_log`](uwb_distance_log/uwb_distance_log.ino)를 올린다. 세션은 `uwb_twr/c33_controller`와 같고, 측정마다 `M,board_ms,seq,status,distance_raw` 한 줄을 찍는다. PC에서는 [`dist_logger.py`](uwb_distance_log/dist_logger.py)(`pip install pyserial`)로 거리마다 60초(약 300건)씩 기록한다.
