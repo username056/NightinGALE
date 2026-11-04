@@ -63,9 +63,9 @@ fun AppRoot(c: AppContainer) {
     var banner by remember { mutableStateOf<SafetyEvent?>(null) }
     var openAlertId by remember { mutableStateOf<String?>(null) }
 
-    val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
+    val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { c.autoStart() }
     LaunchedEffect(Unit) {
-        val list = mutableListOf(Manifest.permission.UWB_RANGING)
+        val list = mutableListOf(Manifest.permission.UWB_RANGING, Manifest.permission.RECORD_AUDIO, Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
         if (Build.VERSION.SDK_INT >= 36) list += "android.permission.RANGING"
         perms.launch(list.toTypedArray())
         c.reconnect()

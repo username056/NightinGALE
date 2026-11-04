@@ -147,5 +147,5 @@ data class LoginResponse(val accessToken: String, val tokenType: String, val exp
 // ---- 앱 전용 (임시 — 백엔드와 확정 필요) ----
 /** 방문 시작. 앱이 UWB 근접으로 판단했을 때 보낸다. 서버는 tagId → 환자 매핑, 열린 경보의 도착 기록을 한다 */
 data class VisitStartRequest(val tagId: String, val method: String = "uwb", val startedAt: String)
-/** 방문 종료. endType: out_of_range(1.5m 밖 30초) / other_patient(다른 환자 방문 시작) / timeout(30분) / manual */
+/** 방문 종료. endType: out_of_range(30 cm 밖 30초) / other_patient(다른 환자 방문 시작) / timeout(30분) / manual */
 data class VisitEndRequest(val endType: String, val endedAt: String)

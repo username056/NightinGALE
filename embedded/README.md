@@ -8,6 +8,7 @@
 |---|---|
 | uwb/stella_tag_phone | 스텔라를 간호사 폰(Android 16, android.ranging)과 측거시키는 최소 스케치. 채널 9, 240 ms, 슬롯 6, 정적 STS, 호핑, IDLE 시 재시작 |
 | uwb/stella_two_phones | 스텔라 한 대가 폰 두 대와 동시에 측거되는지 확인하는 스케치(세션 2개, 프리앰블 10·11) |
+| uwb/stella_tag_ble | **환자 태그 기본 스케치.** BLE(NUS, 이름 NG-TAG-3333)로 대기하다가 간호사 폰이 연결해 주소·세션을 보내면 그때 UWB 대답 세션을 연다. 폰 주소를 코드에 적지 않아도 되고, 폰이 없을 땐 UWB를 안 켜 전력을 아낀다 |
 | uwb/positioning | 앵커 3개 2차원 위치 추정식 검증 스크립트(Python) |
 
 ## UWB 개발 환경
