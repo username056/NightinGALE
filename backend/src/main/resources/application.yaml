@@ -99,3 +99,16 @@ nightingale:
     sample-rate-hz: 50 # 태그 샘플링. 창 2초 = 100샘플, 판정 간격 0.2초 = 10샘플
     max-lag: 60s # AI 가 느려 판정이 이만큼 밀리면 오래된 묶음부터 버린다. 그 전까지는 늦어도 전부 판정
     lag-warn: 5s # 판정이 이만큼 밀리면 경고 로그
+  positioning:
+    # 위치 팀 프로그램이 MQTT 로 보내는 계산된 위치(POS-02). 메모리에 태그별 마지막 위치만 두고 position.updated 로 보낸다
+    mqtt:
+      enabled: ${POSITION_MQTT_ENABLED:false} # local 은 true. 서버는 infra compose 에 Mosquitto 를 넣은 뒤 켠다
+      url: ${POSITION_MQTT_URL:tcp://localhost:1883} # compose 의 mosquitto. 서버는 tcp://mosquitto:1883
+      topic: ${POSITION_MQTT_TOPIC:nightingale/positions}
+      client-id: ${POSITION_MQTT_CLIENT_ID:nightingale-backend} # 앞부분. 기동할 때마다 뒤에 무작위 접미어가 붙는다
+      username: ${POSITION_MQTT_USERNAME:} # 비어 있으면 인증 없이 붙는다(로컬)
+      password: ${POSITION_MQTT_PASSWORD:}
+    stale-after: 3s # 새 위치가 이만큼 없으면 stale(마지막 좌표 유지)
+    unknown-after: 30s # 새 위치가 이만큼 없으면 unknown(좌표·구역 없음)
+    min-broadcast-interval: 500ms # 같은 태그를 다시 보내기까지의 최소 간격(초당 2회). 상태·구역이 바뀌면 바로 보낸다
+    lookup-cache-ttl: 60s # 태그 → 장치·병동·환자 조회 결과를 메모리에 두는 시간. 환자 연결이 바뀌면 바로 고친다
