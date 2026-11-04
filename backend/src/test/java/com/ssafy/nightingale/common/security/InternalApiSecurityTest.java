@@ -28,7 +28,7 @@ import org.springframework.web.context.WebApplicationContext;
 @ActiveProfiles("test")
 class InternalApiSecurityTest {
 
-  private static final String DEV_POSITIONS = "/api/internal/dev/wards/ward-1/positions";
+  private static final String DEV_POSITIONS = "/api/internal/dev/positions";
   private static final String REPLAY_KEY = "test-replay-service-key";
   private static final String FALL_AI_KEY = "test-fall-ai-service-key";
 
@@ -49,9 +49,7 @@ class InternalApiSecurityTest {
 
   @Test
   void replayServiceCanPublishPositions() throws Exception {
-    mockMvc
-        .perform(postJson(DEV_POSITIONS, REPLAY_KEY, VALID_POSITION))
-        .andExpect(status().isNoContent());
+    mockMvc.perform(postJson(DEV_POSITIONS, REPLAY_KEY, VALID_POSITION)).andExpect(status().isOk());
   }
 
   @Test
