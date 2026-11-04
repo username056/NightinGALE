@@ -87,6 +87,27 @@ class CaptureProductionSecurityTest {
     verify(captureService).accept(eq(STAFF_ID), any());
   }
 
+  /** 음성 업로드(S15P31C101-541)도 같은 규칙. 이 컨텍스트는 저장소를 꺼 컨트롤러가 없어도 보안 필터가 먼저 판정 */
+  @Test
+  void productionChainRejectsAudioUploadWithoutToken() throws Exception {
+    mockMvc
+        .perform(post("/api/audio-assets").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+  }
+
+  @Test
+  void productionChainRejectsAudioUploadFromHeadNurse() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/audio-assets/" + UUID.randomUUID() + "/complete")
+                .header("Authorization", "Bearer " + token("HEAD_NURSE"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+  }
+
   private String token(String role) {
     return tokenService
         .issue(new NurseRef(STAFF_ID, "테스트 간호사", role, "ward-3", Shift.DAY), Instant.now())

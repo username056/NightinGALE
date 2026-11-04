@@ -564,8 +564,9 @@ class CaptureApiTest {
     jdbcTemplate.update(
         """
         INSERT INTO audio_asset
-            (id, owner_staff_id, client_upload_id, object_key, mime_type, size_bytes, duration_ms, status)
-        VALUES (?, ?, ?, ?, 'audio/mp4', 1024, ?, ?)
+            (id, owner_staff_id, client_upload_id, object_key, mime_type, size_bytes, duration_ms,
+             checksum, status)
+        VALUES (?, ?, ?, ?, 'audio/mp4', 1024, ?, '47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=', ?)
         """,
         id,
         owner,

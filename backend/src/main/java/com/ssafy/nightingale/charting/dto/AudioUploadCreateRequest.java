@@ -22,10 +22,10 @@ public record AudioUploadCreateRequest(
         Long sizeBytes,
     @Schema(
             description =
-                "파일 SHA-256 다이제스트의 base64(44자). S3 x-amz-checksum-sha256 헤더와 같은 형식으로, 업로드"
-                    + " URL 서명에 넣어 저장소가 업로드 때 검사한다. 계산하지 않으면 null",
-            example = "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
-            nullable = true)
+                "파일 SHA-256 다이제스트의 base64(44자). 필수. S3 x-amz-checksum-sha256 헤더와 같은 형식이고 업로드"
+                    + " URL 서명에 들어가 저장소가 업로드 때 내용을 검사한다(다른 파일이면 거절)",
+            example = "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=")
+        @NotBlank
         @Pattern(regexp = SHA256_BASE64_PATTERN)
         String checksum) {
 

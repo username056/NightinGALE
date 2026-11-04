@@ -9,8 +9,8 @@ import jakarta.validation.constraints.Positive;
 public record AudioUploadCompleteRequest(
     @Schema(
             description =
-                "업로드 URL 발급 때 보낸 것과 같은 SHA-256 base64(44자). complete 단계에서 저장소 객체의 체크섬과"
-                    + " 대조한다. 발급 때 보내지 않았으면 null",
+                "선택. 보내면 발급 때 보낸 SHA-256 base64(44자)와 같아야 한다(다르면 409)."
+                    + " 저장소 객체와의 대조는 서버가 발급 때 저장한 값으로 한다",
             example = "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
             nullable = true)
         @Pattern(regexp = AudioUploadCreateRequest.SHA256_BASE64_PATTERN)

@@ -18,7 +18,7 @@ public enum ErrorCode {
   COMMON_INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 작업 중 예상치 못한 오류가 발생했습니다."),
   COMMON_INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 값이 비었거나 형식이 틀렸습니다."),
   COMMON_UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다. 토큰이 없거나 만료되었습니다."),
-  COMMON_FORBIDDEN(HttpStatus.FORBIDDEN, "이 역할로는 쓸 수 없는 API 입니다."),
+  COMMON_FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
 
   // SERVICE: 내부 서비스 인증(/api/internal/**)
   SERVICE_KEY_INVALID(HttpStatus.UNAUTHORIZED, "유효한 서비스 키가 필요합니다."),
@@ -49,6 +49,13 @@ public enum ErrorCode {
   CHARTING_AUDIO_NOT_READY(HttpStatus.CONFLICT, "업로드 확인이 끝나지 않은 음성이라 접수할 수 없습니다."),
   CHARTING_AUDIO_ALREADY_USED(HttpStatus.CONFLICT, "이미 다른 접수에 연결된 음성입니다."),
   CHARTING_UTTERANCE_OUT_OF_AUDIO(HttpStatus.BAD_REQUEST, "발화 종료 시각이 음성 길이를 넘습니다."),
+  CHARTING_AUDIO_UPLOAD_ID_REUSED(
+      HttpStatus.CONFLICT, "같은 업로드 ID 로 다른 파일 정보(형식·크기·체크섬)가 왔습니다. 새 업로드 ID 로 요청하세요."),
+  CHARTING_AUDIO_NOT_UPLOADED(HttpStatus.CONFLICT, "저장소에 음성 파일이 아직 없습니다. 업로드를 마친 뒤 다시 요청하세요."),
+  CHARTING_AUDIO_UPLOAD_MISMATCH(HttpStatus.CONFLICT, "업로드한 파일이 발급 때 알린 형식·크기·체크섬과 다릅니다."),
+  CHARTING_AUDIO_FAILED(HttpStatus.CONFLICT, "검증에 실패한 음성 자산입니다. 새 업로드 ID 로 처음부터 다시 올리세요."),
+  CHARTING_STORAGE_UNAVAILABLE(
+      HttpStatus.SERVICE_UNAVAILABLE, "음성 저장소를 쓸 수 없어 처리하지 못했습니다. 잠시 후 다시 시도하세요."),
 
   // EMR
   EMR_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "EMR 이 응답하지 않아 처리할 수 없습니다.");

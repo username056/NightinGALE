@@ -59,7 +59,7 @@ class ChartingSchemaIntegrationTest {
                 "recordings/" + clientUploadId + ".m4a",
                 "audio/mp4",
                 1024,
-                null));
+                "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="));
     Capture capture =
         captureRepository.saveAndFlush(
             Capture.record(
@@ -164,6 +164,22 @@ class ChartingSchemaIntegrationTest {
     insertReadyAudio("N-001", clientUploadId);
 
     assertThatThrownBy(() -> insertReadyAudio("N-001", clientUploadId))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  /** 업로드 URL 서명에 체크섬이 들어가 필수(V7, S15P31C101-541) */
+  @Test
+  void audioWithoutChecksumIsRejected() {
+    assertThatThrownBy(
+            () ->
+                jdbcTemplate.update(
+                    """
+                    INSERT INTO audio_asset
+                        (id, owner_staff_id, client_upload_id, object_key, mime_type, size_bytes, status)
+                    VALUES (gen_random_uuid(), 'N-001', gen_random_uuid(), ?, 'audio/mp4', 1024,
+                            'UPLOAD_PENDING')
+                    """,
+                    "recordings/" + UUID.randomUUID()))
         .isInstanceOf(DataIntegrityViolationException.class);
   }
 

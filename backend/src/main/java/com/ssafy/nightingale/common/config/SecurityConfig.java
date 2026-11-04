@@ -55,8 +55,8 @@ import tools.jackson.databind.ObjectMapper;
  *       realtime.WardHandshakeInterceptor} 가 토큰을 확인한다.
  * </ol>
  *
- * <p>역할이 정해진 API({@code POST /api/captures} 는 NURSE)는 사용자 체인 두 개 모두에서 검사한다. {@code permit-all} 이어도
- * 토큰 없이는 401, 다른 역할은 403 이고, 본문 검증(400)보다 먼저 판정한다.
+ * <p>역할이 정해진 API({@code POST /api/captures}, 음성 업로드 발급·완료는 NURSE)는 사용자 체인 두 개 모두에서 검사한다. {@code
+ * permit-all} 이어도 토큰 없이는 401, 다른 역할은 403 이고, 본문 검증(400)보다 먼저 판정한다.
  */
 @Configuration
 @EnableWebSecurity
@@ -68,6 +68,17 @@ public class SecurityConfig {
 
   /** CHT-01 구술 접수. 간호사(NURSE)만 부른다. */
   private static final String CAPTURES_PATH = "/api/captures";
+
+  /**
+   * CHT-01 원본 음성 업로드 발급·완료. 간호사(NURSE)만
+   *
+   * <ul>
+   *   <li>발급·완료 두 경로만. 재생(S15P31C101-547)은 대시보드에서 수간호사도 들을 수 있어 역할을 따로 정함
+   * </ul>
+   */
+  private static final String[] AUDIO_UPLOAD_PATHS = {
+    "/api/audio-assets", "/api/audio-assets/*/complete"
+  };
 
   private static final String NURSE_ROLE = "NURSE";
 
@@ -130,6 +141,8 @@ public class SecurityConfig {
             auth ->
                 auth.requestMatchers(HttpMethod.POST, CAPTURES_PATH)
                     .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)
+                    .hasRole(NURSE_ROLE)
                     .anyRequest()
                     .permitAll())
         .build();
@@ -157,6 +170,8 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, CAPTURES_PATH)
+                    .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)
                     .hasRole(NURSE_ROLE)
                     .anyRequest()
                     .authenticated())

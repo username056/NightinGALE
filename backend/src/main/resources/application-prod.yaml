@@ -21,6 +21,8 @@ nightingale:
       "[GATEWAY]": ${GATEWAY_SERVICE_KEY}
   storage:
     endpoint: ${S3_ENDPOINT}
+    # 외부 공개 저장소 주소. 인프라와 합의 전이라 기본값을 비워 둠 → 비어 있으면 업로드 URL 발급만 503, 기동은 정상
+    public-endpoint: ${S3_PUBLIC_ENDPOINT:}
     access-key: ${S3_ACCESS_KEY}
     secret-key: ${S3_SECRET_KEY}
     create-bucket: true # 서버 RustFS 에 처음 올렸을 때 버킷이 없으면 만든다
