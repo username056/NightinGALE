@@ -72,6 +72,7 @@ data class FloorMap(
     val rooms: List<MapRoom>,
     val anchors: List<MapPoint>,
     val originUnit: Offset = Offset.Zero,   // 서버 좌표(m)의 원점이 지도 단위로 어디인지
+    val yUp: Boolean = false,               // true면 서버 y+가 지도에서 위쪽(지도 단위 y가 줄어드는 쪽)
 )
 
 /** 지도 위에 올릴 움직이는 점(폰·태그 위치). 좌표는 지도 단위. link가 있으면 그 점까지 선을 긋는다(폰→태그 방향) */
@@ -107,6 +108,7 @@ object FloorMapLoader {
                 MapPoint(a.getString("id"), a.getString("name"), a.getDouble("x").toFloat(), a.getDouble("y").toFloat())
             },
             originUnit = o.optJSONArray("originUnit")?.let { Offset(it.getDouble(0).toFloat(), it.getDouble(1).toFloat()) } ?: Offset.Zero,
+            yUp = o.optBoolean("yUp", false),
         )
     }
 }
@@ -247,9 +249,22 @@ private fun DrawScope.drawElevatorX(r: Rect) {
     drawLine(WallColor, r.topRight, r.bottomLeft, st)
 }
 
-/** 서버가 보낸 미터 좌표를 지도 단위로 바꾼다. originUnit이 서버 (0, 0)이고 y는 아래로 는다고 가정한다 */
-fun FloorMap.fromMeters(xM: Double, yM: Double): Offset =
-    Offset(originUnit.x + (xM / metersPerUnit).toFloat(), originUnit.y + (yM / metersPerUnit).toFloat())
+/**
+ * 서버가 보낸 미터 좌표를 지도 단위로 바꾼다. originUnit이 서버 (0, 0).
+ * 실제 좌표계는 221호 왼쪽 아래 꼭짓점이 원점이고 y가 위로 늘어나므로(yUp) 지도 단위 y는 빼야 한다.
+ * 왕복 검증(지도 픽셀 → m → 앵커 3개 거리 → 계산 → m → 픽셀)은 embedded/uwb/positioning/roundtrip.py
+ */
+fun FloorMap.fromMeters(xM: Double, yM: Double): Offset {
+    val dy = (yM / metersPerUnit).toFloat()
+    return Offset(originUnit.x + (xM / metersPerUnit).toFloat(), if (yUp) originUnit.y - dy else originUnit.y + dy)
+}
+
+/** 지도 단위 → 서버 미터 좌표(fromMeters의 역변환). 지도에서 찍은 점을 검증하거나 폰 위치를 보낼 때 쓴다 */
+fun FloorMap.toMeters(u: Offset): Pair<Double, Double> {
+    val x = (u.x - originUnit.x) * metersPerUnit.toDouble()
+    val y = (if (yUp) originUnit.y - u.y else u.y - originUnit.y) * metersPerUnit.toDouble()
+    return x to y
+}
 
 // ---------------- 미리보기 ----------------
 @Preview(showBackground = true, name = "지도 - 작은 예시")
