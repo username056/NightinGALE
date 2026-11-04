@@ -17,6 +17,7 @@
                   ├─ /api/, /ws/               → 127.0.0.1:8080 (backend)
                   ├─ /swagger-ui, /v3/api-docs → 127.0.0.1:8080
                   ├─ /actuator/health          → 127.0.0.1:8080
+                  ├─ /recordings/              → 127.0.0.1:9000 (RustFS, 녹음 업로드·재생. 백엔드가 서명한 URL, GET·PUT 만)
                   ├─ /api/internal/sensor-batches → 127.0.0.1:8080 (병동 게이트웨이 C33, 서비스 키)
                   └─ /api/internal/            → 404 (내부 서비스 전용)
 
@@ -31,7 +32,7 @@ docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
 | `nginx/nightingale.conf` | Nginx 사이트 설정 (HTTPS) |
 | `nginx/nightingale-bootstrap.conf` | 인증서 받기 전에 쓰는 HTTP 설정 |
 | `nginx/snippets/nightingale-proxy.conf` | 백엔드로 넘길 때 붙이는 헤더 |
-| `compose.yaml` | 2단계 운영 compose: backend·postgres·rustfs·mock-emr. 백엔드는 `127.0.0.1:8080` 에만 연다 |
+| `compose.yaml` | 2단계 운영 compose: backend·postgres·rustfs·mock-emr. 백엔드는 `127.0.0.1:8080`, RustFS S3 API 는 `127.0.0.1:9000` 에만 연다 |
 | `.env.example` | 서버 `.env` 에 들어갈 이름. 값은 `server/init-env.sh` 가 채운다 |
 | `server/init-env.sh` | 서버 `.env` 를 만든다. 이미 있으면 `.env.example` 에 새로 생긴 항목만 덧붙인다. 비밀번호·서비스 키·JWT 키는 무작위 |
 | `server/deploy-backend.sh` | 백엔드 배포: 빌드 → 기동 → 헬스체크. 실패하면 백엔드 로그를 출력하고 배포 전 이미지로 되돌린다. 3단계 CI 도 쓴다 |
@@ -131,6 +132,7 @@ docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
 | 헬스체크 | `curl https://server.example.com/actuator/health` | `{"status":"UP",...}` |
 | Swagger | 브라우저에서 `https://server.example.com/swagger-ui.html` | API 문서. Servers 주소가 `https://` |
 | WebSocket | 아래 명령 | `HTTP/1.1 101` |
+| 녹음 저장소 | `curl -s https://server.example.com/recordings/` | RustFS 의 `<Error><Code>AccessDenied</Code>...` (서명이 없어서). 대시보드 HTML 이 나오면 Nginx 설정이 적용되지 않은 것 |
 | 내부 포트 | PC PowerShell 에서 `Test-NetConnection server.example.com -Port 5432` (8080, 8091, 9000, 9001 도) | `TcpTestSucceeded : False` |
 | 로그 파일 | 서버에서 `tail /srv/nightingale/logs/backend.log` | 기동 로그. 다시 배포해도 앞 내용이 남는다 |
 
