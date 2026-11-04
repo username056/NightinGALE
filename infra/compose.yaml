@@ -25,7 +25,8 @@ services:
       DB_USERNAME: ${POSTGRES_USER:-nightingale}
       DB_PASSWORD: ${POSTGRES_PASSWORD:?.env 에 POSTGRES_PASSWORD 가 없다}
       S3_ENDPOINT: http://rustfs:9000
-      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-} # 폰이 직접 업로드하는 외부 저장소 주소. 비어 있으면 업로드 URL 발급만 503
+      # 폰·대시보드가 직접 업로드·재생하는 저장소 주소(업로드·재생 URL 서명용). Nginx 가 /recordings/ 를 RustFS 로 넘긴다
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-https://server.example.com}
       S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?.env 에 RUSTFS_ACCESS_KEY 가 없다}
       S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:?.env 에 RUSTFS_SECRET_KEY 가 없다}
       OPENAI_API_KEY: ${OPENAI_API_KEY:?.env 에 OPENAI_API_KEY(GMS 키)가 없다}
@@ -94,7 +95,8 @@ services:
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?.env 에 RUSTFS_ACCESS_KEY 가 없다}
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?.env 에 RUSTFS_SECRET_KEY 가 없다}
     ports:
-      - "127.0.0.1:9001:9001" # 웹 콘솔. SSH 터널로 붙는다. S3 API(9000)는 docker 내부망에서만
+      - "127.0.0.1:9000:9000" # S3 API. 호스트 Nginx 가 /recordings/ 만 넘긴다 (녹음 업로드·재생)
+      - "127.0.0.1:9001:9001" # 웹 콘솔. SSH 터널로 붙는다
     volumes:
       - rustfs-data:/data
       - rustfs-logs:/logs
