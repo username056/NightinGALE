@@ -5,12 +5,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.nightingale.TestcontainersConfiguration;
 import com.ssafy.nightingale.charting.service.CaptureService;
+import com.ssafy.nightingale.charting.service.DraftService;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.nurse.domain.Shift;
 import com.ssafy.nightingale.nurse.service.TokenService;
@@ -42,6 +44,7 @@ class CaptureProductionSecurityTest {
   @Autowired private WebApplicationContext context;
   @Autowired private TokenService tokenService;
   @MockitoBean private CaptureService captureService;
+  @MockitoBean private DraftService draftService;
 
   private MockMvc mockMvc;
 
@@ -85,6 +88,35 @@ class CaptureProductionSecurityTest {
         .andExpect(jsonPath("$.captureId").value(captureId.toString()));
 
     verify(captureService).accept(eq(STAFF_ID), any());
+  }
+
+  @Test
+  void productionChainRejectsDraftWithoutToken() throws Exception {
+    mockMvc
+        .perform(get("/api/drafts/" + UUID.randomUUID()))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+  }
+
+  @Test
+  void productionChainRejectsDraftFromHeadNurse() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/drafts/" + UUID.randomUUID())
+                .header("Authorization", "Bearer " + token("HEAD_NURSE")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+  }
+
+  @Test
+  void productionChainLetsANurseReachTheDraftController() throws Exception {
+    UUID draftId = UUID.randomUUID();
+
+    mockMvc
+        .perform(get("/api/drafts/" + draftId).header("Authorization", "Bearer " + token("NURSE")))
+        .andExpect(status().isOk());
+
+    verify(draftService).review(draftId);
   }
 
   /** 음성 업로드(S15P31C101-541)도 같은 규칙. 이 컨텍스트는 저장소를 꺼 컨트롤러가 없어도 보안 필터가 먼저 판정 */

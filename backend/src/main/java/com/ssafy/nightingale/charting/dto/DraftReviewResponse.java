@@ -27,7 +27,13 @@ public record DraftReviewResponse(
     List<UtteranceView> utterances,
     List<FieldView> fields) {
 
-  public record AudioView(UUID audioAssetId, boolean available, long durationMs) {}
+  /**
+   * 원본 음성 메타데이터
+   *
+   * @param durationMs 길이(ms). 접수된 음성은 READY 라 항상 있음, 모르는 경우 0 대신 null
+   */
+  public record AudioView(
+      UUID audioAssetId, boolean available, @Schema(nullable = true) Long durationMs) {}
 
   public record PatientMatchView(
       PatientMatchStatus status,
@@ -37,10 +43,10 @@ public record DraftReviewResponse(
       List<PatientCandidateView> candidates) {}
 
   public record PatientCandidateView(
-      String patientId,
       String tagId,
-      String displayName,
-      String roomName,
+      @Schema(nullable = true) String patientId,
+      @Schema(nullable = true) String displayName,
+      @Schema(nullable = true) String roomName,
       @Schema(nullable = true) Integer bedNo) {}
 
   public record UtteranceView(

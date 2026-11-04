@@ -69,6 +69,9 @@ public class SecurityConfig {
   /** CHT-01 구술 접수. 간호사(NURSE)만 부른다. */
   private static final String CAPTURES_PATH = "/api/captures";
 
+  /** 초안 조회·수정·확정·복사. 간호사(NURSE)만 부른다. */
+  private static final String DRAFTS_PATH = "/api/drafts/**";
+
   /**
    * CHT-01 원본 음성 업로드 발급·완료. 간호사(NURSE)만
    *
@@ -143,6 +146,8 @@ public class SecurityConfig {
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)
                     .hasRole(NURSE_ROLE)
+                    .requestMatchers(DRAFTS_PATH)
+                    .hasRole(NURSE_ROLE)
                     .anyRequest()
                     .permitAll())
         .build();
@@ -172,6 +177,8 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, CAPTURES_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)
+                    .hasRole(NURSE_ROLE)
+                    .requestMatchers(DRAFTS_PATH)
                     .hasRole(NURSE_ROLE)
                     .anyRequest()
                     .authenticated())

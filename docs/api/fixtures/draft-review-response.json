@@ -1,0 +1,97 @@
+{
+  "draftId": "11111111-1111-1111-1111-111111111111",
+  "captureId": "22222222-2222-2222-2222-222222222222",
+  "version": 3,
+  "status": "DRAFT",
+  "templateType": "ROUNDING",
+  "confirmedAt": null,
+  "confirmedBy": null,
+  "copiedAt": null,
+  "copiedBy": null,
+  "patientMatch": {
+    "status": "MATCHED",
+    "method": "TAG_PROXIMITY",
+    "patientId": "P-0001",
+    "reason": "가장 가까운 환자 태그와 일치",
+    "candidates": [
+      {
+        "tagId": "patient-tag-01",
+        "patientId": "P-0001",
+        "displayName": "김환자",
+        "roomName": "305호",
+        "bedNo": 2
+      },
+      {
+        "tagId": "patient-tag-99",
+        "patientId": null,
+        "displayName": null,
+        "roomName": null,
+        "bedNo": null
+      }
+    ]
+  },
+  "audio": {
+    "audioAssetId": "33333333-3333-3333-3333-333333333333",
+    "available": true,
+    "durationMs": 15000
+  },
+  "utterances": [
+    {
+      "utteranceId": "44444444-4444-4444-4444-444444444444",
+      "sequence": 1,
+      "speakerLabel": "SPEAKER_1",
+      "speaker": "PATIENT",
+      "startMs": 0,
+      "endMs": 3200,
+      "text": "오늘 아침부터 머리가 아파요.",
+      "confidence": 0.94,
+      "annotations": []
+    }
+  ],
+  "fields": [
+    {
+      "fieldKey": "focus",
+      "label": "Focus",
+      "value": "두통",
+      "required": true,
+      "source": "LLM",
+      "evidence": [
+        {
+          "utteranceId": "44444444-4444-4444-4444-444444444444",
+          "startMs": 0,
+          "endMs": 3200
+        }
+      ]
+    },
+    {
+      "fieldKey": "data",
+      "label": "D (Data)",
+      "value": "오늘 아침부터 두통을 호소함.",
+      "required": false,
+      "source": "LLM",
+      "evidence": [
+        {
+          "utteranceId": "44444444-4444-4444-4444-444444444444",
+          "startMs": 0,
+          "endMs": 3200
+        }
+      ]
+    },
+    {
+      "fieldKey": "action",
+      "label": "A (Action)",
+      "value": null,
+      "required": false,
+      "source": null,
+      "evidence": []
+    },
+    {
+      "fieldKey": "response",
+      "label": "R (Response)",
+      "value": null,
+      "required": false,
+      "source": null,
+      "evidence": []
+    }
+  ]
+}

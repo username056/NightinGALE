@@ -84,6 +84,21 @@ public class DraftField {
     return field;
   }
 
+  /** 간호사가 실제 내용이 있는 값으로 수정한다. 생성 시 값과 근거 연결은 그대로 둔다. */
+  public void editByNurse(String value) {
+    if (value == null || value.isBlank()) {
+      throw new IllegalArgumentException("간호사 수정 값은 비어 있을 수 없다");
+    }
+    this.value = value;
+    this.source = FieldSource.NURSE_EDIT;
+  }
+
+  /** 간호사가 필드를 비운다. 초기값과 근거 연결은 감사·비교를 위해 그대로 둔다. */
+  public void clear() {
+    this.value = null;
+    this.source = null;
+  }
+
   private void attachTo(Draft draft) {
     this.draftId = Objects.requireNonNull(draft.getId(), "저장된 초안에만 필드를 만들 수 있다");
     this.captureId = draft.getCaptureId();
