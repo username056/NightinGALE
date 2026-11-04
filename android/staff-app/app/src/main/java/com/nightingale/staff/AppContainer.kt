@@ -10,6 +10,9 @@ import com.nightingale.staff.data.RemoteApi
 import com.nightingale.staff.data.SafetyEvent
 import com.nightingale.staff.data.Settings
 import com.nightingale.staff.data.WardStore
+import com.nightingale.staff.ble.LinkParams
+import com.nightingale.staff.ble.TagLink
+import com.nightingale.staff.record.VisitRecorder
 import com.nightingale.staff.ui.FloorMap
 import com.nightingale.staff.ui.FloorMapLoader
 import com.nightingale.staff.uwb.ProximityMonitor
@@ -39,16 +42,46 @@ class AppContainer private constructor(context: Context) {
     val store = WardStore(scope) { api() }
     val ranger = TagRanger(appContext)
     val proximity = ProximityMonitor(scope, ranger, settings, store)
+    val recorder = VisitRecorder(appContext)
+    val link = TagLink(appContext)
     val map: FloorMap = FloorMapLoader.load(appContext, "map_ward.json")
 
     init {
         // 새 경보 → 소리·진동 (앱이 켜져 있을 때만. 푸시는 2차)
         scope.launch { store.newEvents.collect { notify(it) } }
-        // 방문 시작 훅: 구술(STT) 코드가 들어오면 여기서 녹음을 시작한다
-        proximity.onVisitStart = { }
+        // 근접 방문 시작 → 녹음 시작, 방문 종료(멀어짐·시간 초과·수동) → 녹음 종료
+        proximity.onVisitStart = { v -> if (settings.autoRecord) recorder.start(v) }
+        proximity.onVisitEnd = { _, endType -> recorder.stop(endType) }
+        // BLE 짝 맺기: 태그가 세션을 열었다고 하면 폰 측거 시작, 끊기면 측거만 멈춤
+        link.onReady = { proximity.start() }
+        link.onLost = { proximity.pauseRanging("BLE 끊김 · 태그 다시 찾는 중") }
+        // 녹음이 끝나면 여기서 STT·서버 업로드로 넘긴다. 구술 코드가 들어오면 연결한다
+        recorder.onRecordingFinished = { r -> android.util.Log.i("Recording", "finished ${r.file.name} ${r.durationSec}s") }
     }
 
     fun reconnect() = store.connect(settings.wardId)
+
+    /** 앱을 켜면(권한을 받은 뒤) 설정의 태그 주소·내 주소로 근접 감시를 자동으로 시작한다 */
+    fun autoStart() { if (settings.autoStart) startProximity() }
+    fun autoStop() = stopProximity()
+
+    /**
+     * 근접 감시 시작. BLE 방식이면 먼저 태그(NG-TAG-<주소>)에 BLE로 붙어 내 주소·세션·채널·프리앰블을 보내고,
+     * 태그가 세션을 열었다고 답하면 그때 폰 측거를 연다. 아니면 바로 연다.
+     */
+    fun startProximity() {
+        if (proximity.state.value.running) return
+        if (settings.useBleLink) {
+            val p = try {
+                LinkParams(TagRanger.parseAddr(settings.myUwbAddress), TagRanger.parseSessionId(settings.uwbSessionId), settings.uwbChannel, settings.uwbPreamble)
+            } catch (e: Exception) { proximity.start(); return }   // 설정이 이상하면 ProximityMonitor가 같은 오류를 보여 준다
+            link.start(settings.proximityTagAddress, p)
+        } else {
+            proximity.start()
+        }
+    }
+
+    fun stopProximity() { link.stop(); proximity.stop() }
 
     private fun notify(e: SafetyEvent) {
         try {

@@ -42,14 +42,18 @@ fun SettingsScreen(c: AppContainer) {
     val st by c.store.state.collectAsState()
     val prox by c.proximity.state.collectAsState()
     val rangerStatus by c.ranger.status.collectAsState()
+    val rec by c.recorder.state.collectAsState()
+    var autoStart by remember { mutableStateOf(s.autoStart) }
+    var useBleLink by remember { mutableStateOf(s.useBleLink) }
+    val link by c.link.state.collectAsState()
+    var autoRecord by remember { mutableStateOf(s.autoRecord) }
     var useFake by remember { mutableStateOf(s.useFake) }
     var url by remember { mutableStateOf(s.serverUrl) }
     var token by remember { mutableStateOf(s.token) }
     var wardId by remember { mutableStateOf(s.wardId) }
     var staffId by remember { mutableStateOf(s.staffId) }
     var staffName by remember { mutableStateOf(s.staffName) }
-    var tagId by remember { mutableStateOf(s.proximityTagId) }
-    var tagAddr by remember { mutableStateOf(s.tagAddress(s.proximityTagId)) }
+    var tagAddr by remember { mutableStateOf(s.proximityTagAddress) }
     var myAddr by remember { mutableStateOf(s.myUwbAddress) }
     var sessionId by remember { mutableStateOf(s.uwbSessionId) }
     var channel by remember { mutableStateOf(s.uwbChannel.toString()) }
@@ -90,11 +94,30 @@ fun SettingsScreen(c: AppContainer) {
 
         SectionTitle("UWB 근접 방문")
         AppCard {
-            Text("환자 태그와 1.5 m 안에 10초 있으면 방문 시작, 밖으로 30초 나가면 종료, 30분이면 자동 종료됩니다. 태그 스케치의 주소·세션과 같아야 합니다.", style = MaterialTheme.typography.bodySmall, color = Gray700)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("앱 켜면 자동 시작", style = MaterialTheme.typography.titleSmall, color = Gray900)
+                    Text("아래 태그 주소·내 주소로 근접 감시를 바로 시작합니다", style = MaterialTheme.typography.bodySmall, color = Gray500)
+                }
+                Switch(checked = autoStart, onCheckedChange = { autoStart = it; s.autoStart = it; if (it) c.autoStart() else c.autoStop() }, colors = SwitchDefaults.colors(checkedTrackColor = Blue))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("BLE로 연결 후 측거", style = MaterialTheme.typography.titleSmall, color = Gray900)
+                    Text(
+                        if (useBleLink) "태그(NG-TAG-주소)에 BLE로 붙어 내 주소를 보내고 태그가 세션을 열면 측거 · ${link.phase}" + (link.message.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+                        else "끄면 태그 코드에 적힌 폰 주소로 바로 UWB 세션을 엽니다",
+                        style = MaterialTheme.typography.bodySmall, color = Gray500,
+                    )
+                }
+                Switch(checked = useBleLink, onCheckedChange = { useBleLink = it; s.useBleLink = it }, colors = SwitchDefaults.colors(checkedTrackColor = Blue))
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("환자 태그와 30 cm 안에 10초 있으면 방문 시작, 밖으로 15초 나가면 종료, 30분이면 자동 종료됩니다.", style = MaterialTheme.typography.bodySmall, color = Gray700)
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppTextField(tagId, { tagId = it; tagAddr = s.tagAddress(it.trim()) }, "태그 코드", Modifier.weight(1.3f))
                     AppTextField(tagAddr, { tagAddr = it }, "태그 주소", Modifier.weight(1f))
                     AppTextField(myAddr, { myAddr = it }, "내 주소", Modifier.weight(1f))
                 }
@@ -106,15 +129,30 @@ fun SettingsScreen(c: AppContainer) {
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryButton("근접 감시 시작", Modifier.weight(1.4f), enabled = !prox.running) {
-                    s.proximityTagId = tagId; s.setTagAddress(tagId.trim(), tagAddr); s.myUwbAddress = myAddr; s.uwbSessionId = sessionId
+                PrimaryButton("근접 감시 시작", Modifier.weight(1.4f), enabled = !prox.running && link.phase in listOf("꺼짐", "끊김")) {
+                    s.proximityTagAddress = tagAddr; s.myUwbAddress = myAddr; s.uwbSessionId = sessionId
                     channel.toIntOrNull()?.let { s.uwbChannel = it }; preamble.toIntOrNull()?.let { s.uwbPreamble = it }
-                    c.proximity.start()
+                    c.startProximity()
                 }
-                SecondaryButton("중지", Modifier.weight(1f), enabled = prox.running) { c.proximity.stop() }
+                SecondaryButton("중지", Modifier.weight(1f), enabled = prox.running || link.phase !in listOf("꺼짐", "끊김")) { c.stopProximity() }
             }
             Spacer(Modifier.height(8.dp))
             Text("${prox.message} · 측거 $rangerStatus" + (prox.distanceM?.let { " · %.2f m".format(it) } ?: ""), style = MaterialTheme.typography.bodySmall, color = Gray500)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("근접하면 자동 녹음", style = MaterialTheme.typography.titleSmall, color = Gray900)
+                    Text(
+                        if (rec.recording) "녹음 중 · ${rec.file}" else rec.message.ifBlank { "방문 시작에 녹음을 켜고 종료에 끕니다. STT·저장은 2차" },
+                        style = MaterialTheme.typography.bodySmall, color = if (rec.recording) Red else Gray500,
+                    )
+                }
+                Switch(checked = autoRecord, onCheckedChange = { autoRecord = it; s.autoRecord = it }, colors = SwitchDefaults.colors(checkedTrackColor = Blue))
+            }
+            if (rec.recording) {
+                Spacer(Modifier.height(6.dp))
+                SecondaryButton("녹음만 중지", Modifier.fillMaxWidth()) { c.recorder.stop("manual") }
+            }
             if (!c.ranger.supported) Text("이 폰은 Android 16 미만이라 주소 고정 측거를 쓸 수 없습니다", color = Red, style = MaterialTheme.typography.bodySmall)
         }
 

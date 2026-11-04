@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.RANGING" />
     <!-- 경보 수신 시 진동 -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 환자 태그와 BLE로 짝 맺기(주소 전달). 위치 추정 용도가 아니라고 선언해 위치 권한을 피한다 -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.uwb" android:required="false" />
 
     <application

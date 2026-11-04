@@ -100,7 +100,7 @@ private fun AlertDetail(c: AppContainer, e: SafetyEvent, onBack: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(if (e.arrivedAt == null) "아직 도착 전" else "도착 ${e.arrivedAt.toTime()}", style = MaterialTheme.typography.titleMedium, color = if (e.arrivedAt == null) Red else Green)
-                    Text(if (e.arrivedAt == null) "환자 태그에 1.5 m 안으로 가면 자동으로 기록됩니다" else "${e.arrivedBy} 간호사", style = MaterialTheme.typography.bodySmall, color = Gray700)
+                    Text(if (e.arrivedAt == null) "환자 태그에 30 cm 안으로 가면 자동으로 기록됩니다" else "${e.arrivedBy} 간호사", style = MaterialTheme.typography.bodySmall, color = Gray700)
                 }
             }
         }

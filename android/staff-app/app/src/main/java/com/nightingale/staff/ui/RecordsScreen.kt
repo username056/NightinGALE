@@ -37,6 +37,8 @@ import com.nightingale.staff.ui.theme.Green
 import com.nightingale.staff.ui.theme.GreenLight
 import com.nightingale.staff.ui.theme.Orange
 import com.nightingale.staff.ui.theme.OrangeLight
+import com.nightingale.staff.ui.theme.Red
+import com.nightingale.staff.ui.theme.RedLight
 import com.nightingale.staff.ui.theme.White
 import kotlinx.coroutines.launch
 
@@ -45,6 +47,7 @@ import kotlinx.coroutines.launch
 fun RecordsScreen(c: AppContainer) {
     val st by c.store.state.collectAsState()
     val prox by c.proximity.state.collectAsState()
+    val rec by c.recorder.state.collectAsState()
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<String?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
@@ -71,11 +74,19 @@ fun RecordsScreen(c: AppContainer) {
                         when {
                             curVisit != null -> "시작 ${curVisit.startedAt.toTime()} · ${prox.message}"
                             prox.running -> prox.message + (prox.distanceM?.let { " · %.2f m".format(it) } ?: "")
-                            else -> "설정 탭에서 시작하면 1.5 m 안 10초에 방문이 자동 기록됩니다"
+                            else -> "설정 탭에서 시작하면 30 cm 안 10초에 방문이 자동 기록되고 녹음이 켜집니다"
                         },
                         style = MaterialTheme.typography.bodySmall, color = Gray700,
                     )
                 }
+                if (rec.recording) {
+                    val sec = rec.startedAtMs?.let { (System.currentTimeMillis() - it) / 1000 } ?: 0
+                    Pill("● 녹음 %d:%02d".format(sec / 60, sec % 60), RedLight, Red)
+                }
+            }
+            if (!rec.recording && rec.message.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(rec.message + (rec.last?.let { " · ${it.file.name}" } ?: ""), style = MaterialTheme.typography.bodySmall, color = Gray500)
             }
         }
         SectionTitle("환자")

@@ -25,10 +25,11 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
     private val flow = MutableSharedFlow<Envelope>(extraBufferCapacity = 64)
 
     // ---- 시드 ----
+    // 태그 ID = 태그의 UWB 짧은 주소("33:33"). 실서버도 환자 ↔ 태그 매핑 키로 UWB 주소를 쓰기로 함(백엔드 확인 필요)
     private val patients = listOf(
-        Patient("P-0001", "김영희", "room-221", "221호", "1번 침상", true, "patient-tag-01"),
-        Patient("P-0002", "박철수", "room-221", "221호", "2번 침상", false, "patient-tag-02"),
-        Patient("P-0003", "이말순", "room-222", "222호", "1번 침상", true, "patient-tag-03"),
+        Patient("P-0001", "김영희", "room-221", "221호", "1번 침상", true, "33:33"),
+        Patient("P-0002", "박철수", "room-221", "221호", "2번 침상", false, "33:34"),
+        Patient("P-0003", "이말순", "room-222", "222호", "1번 침상", true, "33:35"),
         Patient("P-0004", "최용갑", "room-223", "223호", "1번 침상", false, null),
     )
     // 좌표계: 221호 왼쪽 아래 꼭짓점이 원점(0, 0), x 오른쪽, y 위로, 단위 m. 지도 map_ward.json의 originUnit·yUp과 같다
@@ -49,9 +50,9 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
         ),
     )
     private val positions = mutableMapOf(
-        "patient-tag-01" to doubleArrayOf(4.4, 6.1),
-        "patient-tag-02" to doubleArrayOf(14.4, 5.6),
-        "patient-tag-03" to doubleArrayOf(6.4, -6.4),
+        "33:33" to doubleArrayOf(4.4, 6.1),
+        "33:34" to doubleArrayOf(14.4, 5.6),
+        "33:35" to doubleArrayOf(6.4, -6.4),
         "nurse1" to doubleArrayOf(-4.6, -1.4),
     )
     private val events = mutableListOf<SafetyEvent>()
