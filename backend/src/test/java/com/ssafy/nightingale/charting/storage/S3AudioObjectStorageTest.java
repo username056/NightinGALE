@@ -72,7 +72,7 @@ class S3AudioObjectStorageTest {
 
   private static S3AudioObjectStorage storage(NightingaleProperties.Storage storage) {
     NightingaleProperties props =
-        new NightingaleProperties(null, null, storage, null, null, null, null);
+        new NightingaleProperties(null, null, storage, null, null, null, null, null);
     return new S3AudioObjectStorage(mock(S3Client.class), props);
   }
 
