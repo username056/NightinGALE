@@ -422,6 +422,37 @@ python embedded\uwb_twr_fields\fields_logger.py summary data\uwb\u4_onetomany.cs
 - **Shield가 Stella 개시자의 멀티캐스트 응답자로 참가하는지는 확인하지 않았다.** 기본안에서 C33 앵커는 늘 개시자이고, 응답자가 되는 것은 태그가 앵커 3개에 동시에 응답하지 못할 때(C2 실패) 쓰는 4.2 대안뿐이다. C2는 U5에서 확인한다. 그때 필요하면 [`uwb_onetomany/c33_multicast_responder`](uwb_onetomany/c33_multicast_responder/c33_multicast_responder.ino)(MAC `0x3333`, `UWBRangingControlee`를 `MULTICAST`로 바꿈, 미검증)를 쓴다.
 - 응답자 2개가 한 라운드에 함께 오는지도, 위 이유로 응답자가 하나뿐이라 확인하지 못했다. 다만 응답하지 않는 `0x3333`도 같은 `seq`로 매 라운드 보고됐다.
 
+### Stella 앵커 C: 측거하면서 BLE로 보내기
+
+앵커 계획에서 Stella 앵커 C는 Wi-Fi가 없어 측정을 BLE로 C33 한 대에 보내고, 그 C33이 서버로 올린다. 그러려면 Stella가 개시자로 측거를 유지하면서 BLE로 계속 보낼 수 있어야 한다. 스케치는 [`stella_uwb_ble_test`](stella_uwb_ble_test/)다.
+
+| 보드 | 스케치 | 역할 |
+|---|---|---|
+| Stella #1 (앵커 C) | [`stella_anchor_ble`](stella_uwb_ble_test/stella_anchor_ble/stella_anchor_ble.ino) | 개시자 `0x1111`(위 `stella_onetomany`와 같은 세션, 응답자 `0x2222`만) + BLE 중앙 |
+| Stella #2 (태그) | 공식 `StellaUWB/UWB_MulticastResponder` (수정 없음) | `0x2222` |
+| C33 | [`c33_ble_receiver`](stella_uwb_ble_test/c33_ble_receiver/c33_ble_receiver.ino) | BLE 주변기기만(UWB·Wi-Fi 끔) |
+
+- 받는 쪽 C33은 앞에서 확인된 BLE 주변기기 역할만 한다. 그래서 문제가 나면 원인을 Stella 쪽으로 좁힐 수 있다. 서비스(`7c1a0101-…`)와 기록 형식은 중계 C33 시험 스케치 `c33_relay`(S15P31C101-588)와 같아서, 받는 쪽을 중계 C33으로 바꾸면 그대로 이어진다.
+- 기록은 태그 측정 하나마다 10바이트(`seq`, Stella 시각, `distance`. 실패한 측정은 `0xFFFF`)이고, 응답 없는 쓰기로 보낸다. 측거 콜백은 링 버퍼(32개)에 넣기만 하고, `loop()`가 꺼내 보낸다.
+- Stella는 처음 10초 동안 측거만 한다(`ble=-1`). 이 구간의 `[STAT]`이 같은 실행 안의 기준값이다. 그 뒤 BLE를 켜고 C33을 찾아 붙는다.
+- Stella는 5초마다 `[STAT]`(직전 5초 `cb`·`ok`·`sent`, 누적 `ring_drop`·`write_fail`·`connects`)을 찍는다. C33은 5초마다 `[RX]`(직전 5초 `rx`·`failed`·`lost`·`max_gap_ms`, 누적 `lost_total`·`seq_back`·`connects`·`disconnects`)를 찍는다. `max_gap_ms`는 C33에 기록이 도착한 간격이다. 200ms 근처면 바로바로 온 것이고, 크게 벌어지면 몰아서 온 것이다.
+- 합격선: 30분 이상 BLE를 켠 뒤에도 `cb`·`ok`가 기준 구간과 같음(5초마다 약 25), `write_fail` 0, 연결된 뒤 `ring_drop`이 늘지 않음, C33의 `rx` 5초마다 약 25, `lost_total` 0, `disconnects` 0. 연결 전에 버린 기록은 C33의 `lost`에도 같은 수로 잡힌다. 링 버퍼가 가장 오래된 32개를 남기고 새 기록을 버리므로, 연결되면 그 32개가 먼저 가고 바로 다음에 `seq`가 버린 만큼 건너뛰기 때문이다. 그래서 `lost_total`이 Stella의 `ring_drop`과 같고 연결 뒤에 늘지 않으면 연결 중 유실은 0이다.
+2026-11-05, 위 구성으로 Stella 기준 약 17분(`t_ms` 1,021,025) 돌렸다. BLE 연결은 약 55초에 붙어 약 16분 유지됐다. 확인한 것은 시리얼 화면의 두 구간(Stella 0~110초, 876~1021초. C33은 0~105초, 850~995초)과 누적값(`ring_drop`, `write_fail`, `connects`, `lost_total`)이다.
+
+| 항목 | 결과 |
+|---|---|
+| 측거 | BLE 켜기 전·찾는 중·연결 뒤 모두 5초마다 `cb`=`ok` 25(가끔 26) |
+| BLE 송신(Stella) | 5초마다 `sent` 25, `write_fail` 0, `ring` 0~1, `connects` 1(재연결 없음) |
+| BLE 수신(C33) | 5초마다 `rx` 25, `lost` 0, `failed` 0, `max_gap_ms` 210~220 |
+| 유실 | `lost_total` 157 = 연결 전 `ring_drop` 157. 연결 뒤 둘 다 늘지 않음 |
+
+결론: **Stella 앵커는 개시자 측거를 유지하면서 측정을 BLE로 바로바로(약 200ms 간격) C33에 보낼 수 있다.** 연결 중 유실은 없었다.
+
+- 첫 시도에서는 BLE 연결 약 20초 뒤부터 측거가 모두 실패했다(`cb` 25인데 `ok` 0, `ring_drop`·`write_fail` 0이라 BLE는 정상). 태그 Stella 전원만 보조배터리에서 노트북 USB로 바꿔 다시 돌리자 끝까지 정상이었다. 태그가 쓰는 전류가 작아 보조배터리가 저전류 자동 꺼짐으로 출력을 끊었을 가능성이 크지만 확인하지 않았다. 그때 실패 status도 보지 못했다(지금 스케치는 `fail_st`로 찍는다).
+- 연결을 찾는 동안에는 스캔 때문에 `[STAT]` 간격이 약 8초로 늘었다. 측거 주기는 그대로였다(8초에 `cb` 약 40).
+- 링 버퍼가 가장 오래된 기록을 남겨서, 연결되면 6초 넘게 지난 거리 32개가 먼저 갔다. 실제 앵커 펌웨어는 반대로 오래된 기록을 버려야 한다.
+- 안 본 것: 두 구간 밖의 5초 단위 값, 끊긴 뒤 다시 연결, 태그 여러 개, 받는 쪽을 중계 C33(Wi-Fi·HTTPS 같이)으로 바꾼 경우.
+
 ### 주의
 
 - **두 UWB 라이브러리 모두 ArduinoBLE이 있어야 컴파일된다.** BLE를 쓰지 않는 예제도 `UWBSessionManager.hpp`가 `ArduinoBLE.h`를 include한다. PortentaUWBShield의 `library.properties`에는 이 의존성이 적혀 있지 않다.
