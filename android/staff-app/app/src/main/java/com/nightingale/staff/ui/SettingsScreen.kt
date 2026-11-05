@@ -20,11 +20,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nightingale.staff.AppContainer
+import com.nightingale.staff.data.VisitEndRequest
+import com.nightingale.staff.data.VisitStartRequest
 import com.nightingale.staff.ui.theme.Blue
 import com.nightingale.staff.ui.theme.BlueLight
 import com.nightingale.staff.ui.theme.Gray500
@@ -34,6 +37,8 @@ import com.nightingale.staff.ui.theme.Green
 import com.nightingale.staff.ui.theme.GreenLight
 import com.nightingale.staff.ui.theme.Red
 import com.nightingale.staff.ui.theme.RedLight
+import kotlinx.coroutines.launch
+import java.time.Instant
 
 /** 서버·근무자·UWB 설정. 로그인 화면이 생기기 전까지 토큰을 직접 넣는다 */
 @Composable
@@ -47,6 +52,7 @@ fun SettingsScreen(c: AppContainer) {
     var useBleLink by remember { mutableStateOf(s.useBleLink) }
     val link by c.link.state.collectAsState()
     var autoRecord by remember { mutableStateOf(s.autoRecord) }
+    var keepRecordings by remember { mutableStateOf(s.keepRecordings) }
     var useFake by remember { mutableStateOf(s.useFake) }
     var url by remember { mutableStateOf(s.serverUrl) }
     var token by remember { mutableStateOf(s.token) }
@@ -59,6 +65,12 @@ fun SettingsScreen(c: AppContainer) {
     var channel by remember { mutableStateOf(s.uwbChannel.toString()) }
     var preamble by remember { mutableStateOf(s.uwbPreamble.toString()) }
     val connected = st.connection.contains("연결됨")
+    val scope = rememberCoroutineScope()
+    var enrolling by remember { mutableStateOf(false) }
+    var enrollBusy by remember { mutableStateOf(false) }
+    var enrolled by remember { mutableStateOf(c.captures.isEnrolled()) }
+    var enrollMsg by remember { mutableStateOf("") }
+    var demoMsg by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader("설정", subtitle = "${s.staffName} · ${st.wardName.ifBlank { s.wardId }}") {
@@ -143,7 +155,7 @@ fun SettingsScreen(c: AppContainer) {
                 Column(Modifier.weight(1f)) {
                     Text("근접하면 자동 녹음", style = MaterialTheme.typography.titleSmall, color = Gray900)
                     Text(
-                        if (rec.recording) "녹음 중 · ${rec.file}" else rec.message.ifBlank { "방문 시작에 녹음을 켜고 종료에 끕니다. STT·저장은 2차" },
+                        if (rec.recording) "녹음 중 · ${rec.file}" else rec.message.ifBlank { "방문 시작에 녹음을 켜고 종료에 끕니다. 끝나면 폰에서 음성을 처리합니다" },
                         style = MaterialTheme.typography.bodySmall, color = if (rec.recording) Red else Gray500,
                     )
                 }
@@ -156,6 +168,51 @@ fun SettingsScreen(c: AppContainer) {
             if (!c.ranger.supported) Text("이 폰은 Android 16 미만이라 주소 고정 측거를 쓸 수 없습니다", color = Red, style = MaterialTheme.typography.bodySmall)
         }
 
+        if (s.isDebugBuild) {
+            SectionTitle("개발용")
+            AppCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("방문 녹음 원본 보관 (개발용)", style = MaterialTheme.typography.titleSmall, color = Gray900)
+                        Text("처리 후 지우지 않고 앱 files/recordings 에 남깁니다. 환자 음성이 남으니 실제 환자에게 쓰지 마세요. release 빌드에는 없습니다", style = MaterialTheme.typography.bodySmall, color = Gray500)
+                    }
+                    Switch(checked = keepRecordings, onCheckedChange = { keepRecordings = it; s.keepRecordings = it }, colors = SwitchDefaults.colors(checkedTrackColor = Blue))
+                }
+            }
+        }
+
+        SectionTitle("간호사 음성 등록")
+        AppCard {
+            Text(if (enrolled) "${s.staffId} 등록됨" else "등록 안 됨. 화자를 추정하고 낮은 신뢰로 표시합니다", style = MaterialTheme.typography.titleSmall, color = Gray900)
+            Text("조용한 곳에서 10~20초 문장을 읽어 주세요. 음성은 지우고 특징값만 이 폰에 저장합니다", style = MaterialTheme.typography.bodySmall, color = Gray500)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton(if (enrolling) "정지하고 등록" else "녹음 시작", Modifier.weight(1.4f), enabled = !enrollBusy && !rec.recording) {
+                    if (enrolling) {
+                        enrolling = false
+                        enrollBusy = true
+                        enrollMsg = "등록 중"
+                        scope.launch {
+                            enrollMsg = c.captures.finishEnrollment()
+                            enrolled = c.captures.isEnrolled()
+                            enrollBusy = false
+                        }
+                    } else if (c.captures.startEnrollment()) {
+                        enrolling = true
+                        enrollMsg = "녹음 중"
+                    } else {
+                        enrollMsg = "녹음을 시작하지 못했습니다. 마이크 권한을 확인해 주세요"
+                    }
+                }
+                SecondaryButton("삭제", Modifier.weight(1f), enabled = enrolled && !enrolling && !enrollBusy) {
+                    c.captures.deleteEnrollment()
+                    enrolled = false
+                    enrollMsg = "삭제했습니다"
+                }
+            }
+            if (enrollMsg.isNotBlank()) Text(enrollMsg, style = MaterialTheme.typography.bodySmall, color = Gray500, modifier = Modifier.padding(top = 8.dp))
+        }
+
         if (useFake) {
             SectionTitle("시연 (가짜 서버)")
             AppCard(color = BlueLight) {
@@ -166,6 +223,26 @@ fun SettingsScreen(c: AppContainer) {
                         Text("${p.name} · ${p.roomLabel} ${p.bedLabel}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Gray900)
                         TextButton(onClick = { c.fake.triggerEvent(p.emrPatientId) }) { Text("낙상 의심 경보", color = Red) }
                     }
+                }
+                val demoPatient = st.patients.firstOrNull { it.tagId != null }
+                if (demoPatient != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("태그 없이 음성 처리 확인. 대상: ${demoPatient.name}", style = MaterialTheme.typography.bodySmall, color = Gray700)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = {
+                            scope.launch {
+                                val visitId = rec.visitId
+                                if (visitId != null) {
+                                    c.recorder.stop("manual")
+                                    c.store.api.endVisit(visitId, VisitEndRequest("manual", Instant.now().toString()))
+                                } else {
+                                    c.recorder.start(c.store.api.startVisit(VisitStartRequest(tagId = demoPatient.tagId!!, startedAt = Instant.now().toString())))
+                                }
+                            }
+                        }) { Text(if (rec.recording) "방문 녹음 종료" else "방문 녹음 시작", color = Blue) }
+                        TextButton(onClick = { demoMsg = "파일 ${c.captures.submitTestFiles(demoPatient.emrPatientId)}개를 기록 탭에서 처리합니다" }) { Text("wavs 파일 처리", color = Blue) }
+                    }
+                    if (demoMsg.isNotBlank()) Text(demoMsg, style = MaterialTheme.typography.bodySmall, color = Gray500)
                 }
             }
         }

@@ -136,6 +136,7 @@ class Benchmark(private val context: Context) {
                 .put("lowConfidenceSpeakerIndexes", JSONArray(first.result.lowConfidenceSpeakerIndexes))
                 .put("method", first.trace.method?.name)
                 .put("clusters", first.trace.clusters)
+                .put("diarizer", first.trace.diarizer?.name)
         }
 
         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))

@@ -1,6 +1,7 @@
 package com.nightingale.speech
 
 import android.os.SystemClock
+import com.nightingale.speech.nemotron.NemotronDiarizer
 import java.io.File
 import java.time.Instant
 
@@ -18,7 +19,8 @@ class SpeechProcessor(
     private val nurseVoices: NurseVoiceStore,
 ) : AutoCloseable {
     private var stt: SttEngine? = null
-    private var diarizer: DiarizationEngine? = null
+    private var pyannote: DiarizationEngine? = null
+    private var nemotron: NemotronDiarizer? = null
     private var embedder: EmbeddingEngine? = null
 
     /** 엔진 로딩 시간(ms). 처음 만든 엔진만 기록 */
@@ -33,14 +35,30 @@ class SpeechProcessor(
     }
 
     private fun stt() = stt ?: timed("stt") { SttEngine(config) }.also { stt = it }
-    private fun diarizer() = diarizer ?: timed("diarization") { DiarizationEngine(config) }.also { diarizer = it }
+    private fun pyannote() = pyannote ?: timed("pyannote") { DiarizationEngine(config) }.also { pyannote = it }
+    private fun nemotron() = nemotron ?: timed("nemotron") {
+        val model = config.nemotronModel
+        if (!model.exists()) throw ModelMissingException(model)
+        NemotronDiarizer(model.absolutePath)
+    }.also { nemotron = it }
+
+    /** Nemotron 은 약 20분이 넘는 녹음을 처리하지 못해(방문은 최대 30분) pyannote 로 넘긴다. */
+    private fun diarize(samples: FloatArray): Pair<List<Segment>, DiarizerModel> {
+        if (config.diarizer == DiarizerModel.NEMOTRON) {
+            try {
+                return nemotron().diarize(samples) to DiarizerModel.NEMOTRON
+            } catch (_: IllegalStateException) {
+            }
+        }
+        return pyannote().diarize(samples) to DiarizerModel.PYANNOTE
+    }
     private fun embedder() = embedder ?: timed("embedding") { EmbeddingEngine(config) }.also { embedder = it }
 
     /** 모델을 미리 올려 첫 처리 지연을 줄인다. 녹음 화면에 들어갈 때 부르면 된다. */
     fun warmUp(mode: Mode) {
         stt()
         if (mode == Mode.DIALOGUE) {
-            diarizer()
+            if (config.diarizer == DiarizerModel.NEMOTRON) nemotron() else pyannote()
             embedder()
         }
     }
@@ -73,8 +91,8 @@ class SpeechProcessor(
             var embeddings = emptyMap<Int, FloatArray>()
             val nurse = nurseId?.let { nurseVoices.load(it, config.embedding) }
             if (mode == Mode.DIALOGUE) {
-                val diar = step("diarization") { diarizer().diarize(samples) }
-                trace = trace.copy(clusters = diar.map { it.cluster }.distinct().size)
+                val (diar, used) = step("diarization") { diarize(samples) }
+                trace = trace.copy(clusters = diar.map { it.cluster }.distinct().size, diarizer = used)
                 segs = Merge.attachClusters(segs, diar)
                 if (nurse != null) embeddings = step("embedding") { embedder().clusterEmbeddings(samples, diar) }
             }
@@ -92,6 +110,12 @@ class SpeechProcessor(
         } catch (e: Exception) {
             if (deleteAudio) audio.delete()
             return CaptureOutcome.Failed(e, trace, deleteAudio && !audio.exists())
+        } catch (e: LinkageError) { // Nemotron .so 를 못 읽음 (arm64 가 아닌 기기 등)
+            if (deleteAudio) audio.delete()
+            return CaptureOutcome.Failed(IllegalStateException("네이티브 라이브러리를 읽지 못함", e), trace, deleteAudio && !audio.exists())
+        } catch (e: OutOfMemoryError) { // 앱을 죽이지 않고 이 녹음만 실패로 돌린다
+            if (deleteAudio) audio.delete()
+            return CaptureOutcome.Failed(IllegalStateException("메모리 부족", e), trace, deleteAudio && !audio.exists())
         }
     }
 
@@ -105,10 +129,12 @@ class SpeechProcessor(
 
     override fun close() {
         stt?.close()
-        diarizer?.close()
+        pyannote?.close()
+        nemotron?.close()
         embedder?.close()
         stt = null
-        diarizer = null
+        pyannote = null
+        nemotron = null
         embedder = null
     }
 }
@@ -140,6 +166,7 @@ data class ProcessingTrace(
     val timingMs: Map<String, Long>,
     val audioSec: Double = 0.0,
     val clusters: Int = 0,
+    val diarizer: DiarizerModel? = null,
     val method: RoleAssign.Method? = null,
     val nurseSimilarity: Map<Int, Double> = emptyMap(),
     val segments: List<Segment> = emptyList(),

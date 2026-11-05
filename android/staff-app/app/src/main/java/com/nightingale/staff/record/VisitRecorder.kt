@@ -14,6 +14,25 @@ import kotlinx.coroutines.flow.update
 import java.io.File
 import java.time.Instant
 
+/** m4a(AAC) 16 kHz 모노 64 kbps 로 prepare 까지 한 녹음기. 서버 업로드 허용 형식이라 WAV 대신 쓴다. 실패하면 예외 */
+internal fun prepareRecorder(context: Context, file: File): MediaRecorder {
+    val r = MediaRecorder(context)
+    try {
+        r.setAudioSource(MediaRecorder.AudioSource.MIC)
+        r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+        r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+        r.setAudioChannels(1)
+        r.setAudioSamplingRate(16_000)
+        r.setAudioEncodingBitRate(64_000)
+        r.setOutputFile(file.absolutePath)
+        r.prepare()
+        return r
+    } catch (e: Exception) {
+        runCatching { r.release() }
+        throw e
+    }
+}
+
 /** 녹음 상태. 기록 탭·설정 탭에 그대로 보여 준다 */
 data class RecordingState(
     val recording: Boolean = false,
@@ -25,7 +44,7 @@ data class RecordingState(
     val message: String = "",
 )
 
-/** 끝난 녹음 하나. STT·저장 코드는 이 값을 받아서 처리한다 */
+/** 끝난 녹음 하나. CaptureQueue 가 이 값을 받아서 처리한다 */
 data class RecordingResult(
     val visitId: String,
     val emrPatientId: String,
@@ -38,9 +57,8 @@ data class RecordingResult(
 
 /**
  * 근접 방문 녹음기. ProximityMonitor가 방문을 시작하면 start(), 끝내면 stop()을 부른다.
- *   형식: m4a(AAC) 16 kHz 모노 64 kbps. STT에 넣기 좋은 설정이다.
- *   위치: filesDir/recordings/visit-<방문ID>-<시각>.m4a (앱 전용 폴더라 저장 권한이 필요 없다)
- *   onRecordingFinished: 녹음이 끝났을 때 호출. STT·서버 업로드 코드가 들어오면 여기에 연결한다.
+ *   위치: noBackupFilesDir/recordings/visit-<방문ID>-<시각>.m4a (음성이 기기 백업에 들어가지 않는다)
+ *   onRecordingFinished: 녹음이 끝났을 때 호출. CaptureQueue 가 처리하고 원본을 지운다.
  * 아직 안 한 것: 화면이 꺼진 채 오래 녹음하려면 microphone 타입 포그라운드 서비스가 필요하다(2차).
  */
 class VisitRecorder(private val context: Context) {
@@ -52,6 +70,12 @@ class VisitRecorder(private val context: Context) {
     private var current: File? = null
     private var startedAt: Instant? = null
     private var visit: Visit? = null
+    private val dir = File(context.noBackupFilesDir, "recordings")
+
+    init {
+        // 처리 전에 앱이 꺼져 남은 음성. 어느 방문 것인지 알 수 없어 지운다
+        dir.listFiles()?.forEach { it.delete() }
+    }
 
     val hasPermission: Boolean
         get() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -64,24 +88,14 @@ class VisitRecorder(private val context: Context) {
             _state.update { it.copy(message = "마이크 권한이 없어 녹음을 못 했습니다") }
             Log.w(TAG, "RECORD_AUDIO not granted"); return false
         }
-        val dir = File(context.filesDir, "recordings").apply { mkdirs() }
+        dir.mkdirs()
         val now = Instant.now()
         val safeId = v.id.filter { it.isLetterOrDigit() || it == '-' }.removePrefix("visit-")
         val f = File(dir, "visit-$safeId-${now.toEpochMilli()}.m4a")
-        val r = MediaRecorder(context)
-        try {
-            r.setAudioSource(MediaRecorder.AudioSource.MIC)
-            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            r.setAudioChannels(1)
-            r.setAudioSamplingRate(16_000)
-            r.setAudioEncodingBitRate(64_000)
-            r.setOutputFile(f.absolutePath)
-            r.prepare()
-            r.start()
+        val r = try {
+            prepareRecorder(context, f).also { it.start() }
         } catch (e: Exception) {
             Log.w(TAG, "start failed", e)
-            runCatching { r.release() }
             f.delete()
             _state.update { it.copy(message = "녹음 시작 실패: ${e.message}") }
             return false
@@ -124,10 +138,6 @@ class VisitRecorder(private val context: Context) {
         onRecordingFinished?.invoke(result)
         return result
     }
-
-    /** 지금까지 쌓인 녹음 파일(최신순). STT 코드가 아직 없을 때 확인용 */
-    fun files(): List<File> =
-        File(context.filesDir, "recordings").listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList()
 
     companion object { private const val TAG = "VisitRecorder" }
 }

@@ -12,6 +12,7 @@
 | 코드 완료 (M3) | 화자 분리·화자 임베딩(-513), STT 구간과 화자 구간 병합, 등록 방식 vs 휴리스틱 평가. 동작은 7절 |
 | 완료 (M6) | case01 녹음으로 PC 평가와 Fold5 측정 후 **SenseVoice + ResNet34** 선정: [모델_선정.md](모델_선정.md) |
 | 완료 | whisper-1 기준점 case01: CER 0.087, 용어 프롬프트를 주면 0.113 (SenseVoice 0.170). GMS 는 `timestamp_granularities[]` 를 빼야 받는다 |
+| 코드 완료 | Nemotron 3 Diarization 화자 분리(-542, Android 와 같은 C API). case01 역할 15/18 → 18/18: [화자분리_Nemotron.md](화자분리_Nemotron.md) |
 | 대기 | case02~04 녹음, 간호사 등록 샘플로 등록 임계값 정하기 |
 
 ```bash
@@ -33,10 +34,13 @@ uv run pytest
 | `engines/sherpa_stt.py` | sherpa-onnx 후보 STT (VAD → 구간별 인식) | O |
 | `engines/whisper_api.py` | whisper-1 기준점 (GMS 프록시, 응답 캐시) | O |
 | `engines/sherpa_diarization.py` | 화자 분리(pyannote + 임베딩 + 군집), 화자 임베딩 | O |
+| `engines/nemotron_diarization.py` | Nemotron 3 Diarization 화자 분리 (NeMo-Speech.cpp C API 를 ctypes 로) | O |
+| `engines/diar_vad.py` | diar-vad: VAD 대신 화자 분리 구간으로 STT (`sense-voice@nemotron`) | O |
+| `speaker_turns.py` | 프레임 확률 → 화자 구간 → STT 입력 구간. Android 와 같게 유지 | O |
 | `merge.py` | STT 구간에 화자 클러스터 붙이기. Android 와 같게 유지 | O |
 | `pipeline.py` | 녹음 한 건 → `CaptureResult` (Android 처리 순서와 같음) | O |
 | `audio.py` | 아무 형식 → 16kHz 모노 (soundfile, 안 되면 ffmpeg) | O |
-| `download_models.py` | 후보 모델 내려받기 (sherpa-onnx GitHub 릴리스) | O |
+| `download_models.py` | 후보 모델 내려받기 (sherpa-onnx GitHub 릴리스, Nemotron GGUF·NeMo-Speech.cpp 런타임) | O |
 | `runner.py`, `report.py` | 평가 실행, 마크다운 리포트 | O |
 | `.env` | `OPENAI_BASE_URL`, `OPENAI_API_KEY` ([.env.example](.env.example)) | **X** |
 | `parity/` | PC·Android 공용 테스트 벡터 | O |
@@ -143,10 +147,13 @@ uv run python runner.py stt --engines whisper-1,whisper-1+prompt   # 호출 수�
 
 ```bash
 uv run python runner.py dialogue --stt sense-voice,zipformer-ko --embeddings campplus,resnet34   --cluster-thresholds 0.4,0.5,0.6 --enroll-thresholds 0.3,0.4,0.5,0.6
+uv run python runner.py dialogue --stt sense-voice,sense-voice@nemotron --diarizer nemotron --embeddings resnet34
 ```
 
 - 결과는 `runs/<시각>-stt/report.md` (엔진별 합산, 녹음 조건별·케이스별 CER, 놓친 용어·숫자·식별 정보)
 - `dialogue` 는 DIALOGUE 케이스만. 결과는 `runs/<시각>-dialogue/report.md` (화자 분리 정확도·화자 수 일치, 역할 배정 정확도·환자 오배정률을 2인/3인+ 로 나눠서, 등록 음성 유사도 분포)
+- `--diarizer nemotron`: Nemotron 3 Diarization. 군집 임계값은 쓰지 않고, `--embeddings` 는 간호사 등록 대조에만 쓴다
+- `@nemotron`: STT 구간을 Silero VAD 대신 Nemotron 화자 구간으로 나눈다 (diar-vad). `stt` 에도 쓸 수 있다
 - `+hotwords`: `terms.yaml` 용어로 문맥 편향. sherpa-onnx 에서 지원하는 후보는 Zipformer(transducer)뿐
 - `whisper-1+prompt`: 같은 용어를 Whisper `prompt` 로 전달 (핫워드 대응)
 - whisper-1
@@ -199,3 +206,15 @@ uv run python runner.py dialogue --stt sense-voice,zipformer-ko --embeddings cam
 
 - CAM++ 가 다른 화자를 더 확실히 떼어 놓고 더 빠름. 군집 임계값 0.5·0.7 모두 화자 2명으로 나눔. ResNet34 는 0.7 에서 한 명으로 합쳐짐
 - 둘 다 한국어로 학습한 모델이 아님. 한국어 전용 화자 임베딩은 sherpa-onnx 릴리스에 없음 (2026-11-02)
+
+### Nemotron 3 Diarization (S15P31C101-542)
+
+| 단계 | 내용 |
+|---|---|
+| 화자 분리 | NeMo-Speech.cpp C API(`diar.h`), 스트리밍 + `v3-offline` preset. 프레임(10ms)마다 화자 8채널 확률 |
+| 구간 (`probs_to_segments`) | 확률 0.5 초과가 이어지는 곳. 채널 번호 = 클러스터 (처음 말한 순서). C API 의 구간 함수는 후처리를 끌 수 없어 쓰지 않음 |
+| diar-vad (`merge_turns`, `turn_clips`) | 같은 화자 0.3초 이내는 합치고 0.2초 미만은 버리고 20초에서 자름. 앞뒤 0.1초 여유를 두고 STT |
+| 병합·역할 배정 | 위와 같음 (`merge.py`, 4절) |
+
+- 규칙은 Android 와 같은 테스트 벡터로 대조: [parity/turn_cases.json](parity/turn_cases.json)
+- 결과와 판단: [화자분리_Nemotron.md](화자분리_Nemotron.md)

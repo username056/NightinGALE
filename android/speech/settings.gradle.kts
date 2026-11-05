@@ -33,3 +33,4 @@ dependencyResolutionManagement {
 rootProject.name = "NightinGALE Speech"
 include(":speech-core")
 include(":speech-benchmark")
+include(":speech-nemotron-demo")

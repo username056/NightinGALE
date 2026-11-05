@@ -93,27 +93,28 @@ def dialogue_report(rows: list[dict]) -> str:
 
     diar_rows = [r for r in rows if r["variant"] == "heuristic"]  # 화자 분리 지표는 역할 방식과 무관
     body = []
-    for (stt, emb, cth), rs in _group(diar_rows, lambda r: (r["stt"], r["embedding"], r["cluster_threshold"])).items():
+    for (stt, dz, emb, cth), rs in _group(diar_rows, lambda r: (r["stt"], r.get("diarizer", "pyannote"), r["embedding"],
+                                                                 r["cluster_threshold"])).items():
         exact = sum(r["clusters"] == r["ref_speakers"] for r in rs)
         over = sum(r["clusters"] > r["ref_speakers"] for r in rs)
-        body.append([stt, emb, str(cth), _fmt(_sum(rs, "diarization")), f"{exact}/{len(rs)}", f"{over}/{len(rs)}",
+        body.append([stt, dz, emb, "-" if cth is None else str(cth), _fmt(_sum(rs, "diarization")), f"{exact}/{len(rs)}", f"{over}/{len(rs)}",
                      f"{sum(r['diar_sec'] for r in rs) / len(rs):.2f}s"])
     out += ["## 1. 화자 분리", "",
-            _table(["STT", "임베딩", "군집 임계값", "발화 클러스터 정확도", "화자 수 일치", "화자 수 초과", "평균 처리 (PC)"],
+            _table(["STT", "화자 분리", "임베딩", "군집 임계값", "발화 클러스터 정확도", "화자 수 일치", "화자 수 초과", "평균 처리 (PC)"],
                    body), ""]
 
     body = []
-    key = lambda r: (r["stt"], r["embedding"], r["cluster_threshold"], r["variant"])  # noqa: E731
-    for (stt, emb, cth, var), rs in _group(rows, key).items():
+    key = lambda r: (r["stt"], r.get("diarizer", "pyannote"), r["embedding"], r["cluster_threshold"], r["variant"])  # noqa: E731
+    for (stt, dz, emb, cth, var), rs in _group(rows, key).items():
         n = len(rs)
         by_spk = _group(rs, lambda r: "2인" if r["ref_speakers"] <= 2 else "3인+")
-        body.append([stt, emb, str(cth), var, _fmt(_sum(rs, "role")),
+        body.append([stt, dz, emb, "-" if cth is None else str(cth), var, _fmt(_sum(rs, "role")),
                      *(_fmt(_sum(by_spk[k], "role")) if k in by_spk else "-" for k in ("2인", "3인+")),
                      _fmt(_sum(rs, "patient_missed")),
                      f"{sum(r['patient_to_other'] for r in rs)} / {sum(r['patient_to_nurse'] for r in rs)}",
                      f"{sum(r['low_confidence'] for r in rs)}/{n}"])
     out += ["## 2. 역할 배정", "",
-            _table(["STT", "임베딩", "군집", "방식", "역할 정확도", "2인", "3인+", "환자 오배정률",
+            _table(["STT", "화자 분리", "임베딩", "군집", "방식", "역할 정확도", "2인", "3인+", "환자 오배정률",
                     "환자→OTHER / →NURSE", "낮은 신뢰 표시"], body),
             "", "- `enrolled@t`: 등록 음성 유사도가 t 이상이면 등록 방식, 아니면 휴리스틱으로 내려감 (낮은 신뢰 표시로 구분)",
             ""]

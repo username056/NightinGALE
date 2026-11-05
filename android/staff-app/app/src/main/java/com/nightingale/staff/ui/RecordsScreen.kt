@@ -26,7 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.nightingale.speech.Speaker
 import com.nightingale.staff.AppContainer
+import com.nightingale.staff.record.CaptureStatus
+import com.nightingale.staff.record.VisitCapture
 import com.nightingale.staff.ui.theme.Blue
 import com.nightingale.staff.ui.theme.BlueLight
 import com.nightingale.staff.ui.theme.Gray100
@@ -48,6 +51,7 @@ fun RecordsScreen(c: AppContainer) {
     val st by c.store.state.collectAsState()
     val prox by c.proximity.state.collectAsState()
     val rec by c.recorder.state.collectAsState()
+    val captures by c.captures.state.collectAsState()
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<String?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
@@ -88,6 +92,10 @@ fun RecordsScreen(c: AppContainer) {
                 Spacer(Modifier.height(6.dp))
                 Text(rec.message + (rec.last?.let { " · ${it.file.name}" } ?: ""), style = MaterialTheme.typography.bodySmall, color = Gray500)
             }
+        }
+        if (captures.isNotEmpty()) {
+            SectionTitle("음성 처리 ${captures.size}건")
+            captures.forEach { CaptureCard(it, st.patient(it.emrPatientId)?.name ?: it.emrPatientId) }
         }
         SectionTitle("환자")
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = PagePadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -138,6 +146,35 @@ fun RecordsScreen(c: AppContainer) {
         }
         Spacer(Modifier.height(24.dp))
     }
+}
+
+/** 방문 녹음 한 건의 처리 상태와 발화 목록 */
+@Composable
+private fun CaptureCard(v: VisitCapture, patientName: String) {
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("$patientName · ${v.startedAt.toTime()}", style = MaterialTheme.typography.titleSmall, color = Gray900, modifier = Modifier.weight(1f))
+            when (v.status) {
+                CaptureStatus.DONE -> Pill(v.status.label, GreenLight, Green)
+                CaptureStatus.WAITING, CaptureStatus.PROCESSING -> Pill(v.status.label, BlueLight, Blue)
+                CaptureStatus.NO_SPEECH -> Pill(v.status.label, Gray100, Gray700)
+                CaptureStatus.MODEL_MISSING, CaptureStatus.FAILED -> Pill(v.status.label, RedLight, Red)
+            }
+        }
+        if (v.message.isNotBlank()) Text(v.message, style = MaterialTheme.typography.bodySmall, color = Gray500)
+        if (v.lowConfidence) Text("간호사 음성이 등록되지 않아 화자를 추정했습니다", style = MaterialTheme.typography.bodySmall, color = Orange)
+        if (v.utterances.isNotEmpty()) Spacer(Modifier.height(8.dp))
+        v.utterances.forEach { u ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                Text(speakerLabel(u.speaker), style = MaterialTheme.typography.labelMedium, color = Blue, modifier = Modifier.padding(end = 10.dp))
+                Text(u.text, style = MaterialTheme.typography.bodyMedium, color = Gray700)
+            }
+        }
+    }
+}
+
+private fun speakerLabel(s: Speaker): String = when (s) {
+    Speaker.NURSE -> "간호사"; Speaker.PATIENT -> "환자"; Speaker.OTHER -> "기타"; Speaker.UNKNOWN -> "미상"
 }
 
 @Composable

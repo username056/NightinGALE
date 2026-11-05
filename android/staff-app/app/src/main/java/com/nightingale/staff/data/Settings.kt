@@ -1,6 +1,7 @@
 package com.nightingale.staff.data
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import androidx.core.content.edit
 
 /** 앱 설정. 로그인 화면이 생기기 전까지 서버 주소·토큰·근무자 정보를 여기서 직접 넣는다 */
@@ -21,6 +22,14 @@ class Settings(context: Context) {
     var autoRecord: Boolean
         get() = p.getBoolean("autoRecord", true)
         set(v) = p.edit { putBoolean("autoRecord", v) }
+
+    /** debug 빌드인지. 개발용 설정은 release 에서 보이지도, 켜지지도 않는다 */
+    val isDebugBuild = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+    /** 개발용: 방문 녹음 원본을 처리 후 지우지 않고 files/recordings 에 남긴다. 환자 음성이 남으므로 실제 환자에게 쓰지 않는다 */
+    var keepRecordings: Boolean
+        get() = isDebugBuild && p.getBoolean("keepRecordings", false)
+        set(v) = p.edit { putBoolean("keepRecordings", v) }
 
     var useFake: Boolean
         get() = p.getBoolean("useFake", true)

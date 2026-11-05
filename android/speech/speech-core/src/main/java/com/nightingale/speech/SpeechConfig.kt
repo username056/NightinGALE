@@ -22,6 +22,9 @@ enum class EmbeddingModel(val file: String) {
     RESNET34("wespeaker_en_voxceleb_resnet34_LM.onnx"),
 }
 
+/** 화자 분리 엔진. pyannote 는 Nemotron 이 처리하지 못하는 긴 녹음과 비교용으로 둔다. */
+enum class DiarizerModel { NEMOTRON, PYANNOTE }
+
 /** Silero VAD. Whisper 입력 한도(30초)보다 짧게 구간을 자른다. */
 data class VadParams(
     val threshold: Float = 0.5f,
@@ -33,7 +36,8 @@ data class VadParams(
 /**
  * @property modelsDir 모델 폴더들이 있는 곳. 예: context.getExternalFilesDir("models") (README 모델 배포)
  * @property hotwordsFile 문맥 편향 용어 파일(한 줄에 하나). ZIPFORMER_KO 만 지원
- * @property clusterThreshold 화자 분리 군집 임계값. 클수록 화자가 적게 나온다
+ * @property diarizer 화자 분리 엔진. 구간은 Silero VAD 로 STT 하고 화자만 붙인다 (swap, android/speech README 5절)
+ * @property clusterThreshold pyannote 화자 분리 군집 임계값. 클수록 화자가 적게 나온다
  * @property diarizationWindowShift pyannote 분할 창을 창 길이의 몇 배씩 미는지. 클수록 빠르다. case01 에서 0.25 는 0.1 과 정확도가 같고 2.4배 빠름, 0.5 는 역할이 뒤바뀜
  * @property enrollThreshold 간호사 등록 음성 유사도 임계값 (PC 평가 M3 에서 정함)
  * @property keepTraceText ProcessingTrace 에 전사 원문을 남길지. 실데이터에서는 끈다
@@ -45,6 +49,7 @@ data class SpeechConfig(
     val numThreads: Int = 4,
     val vad: VadParams = VadParams(),
     val hotwordsFile: File? = null,
+    val diarizer: DiarizerModel = DiarizerModel.NEMOTRON,
     val clusterThreshold: Float = 0.5f,
     val diarizationWindowShift: Float = 0.25f,
     val enrollThreshold: Double = RoleAssign.DEFAULT_THRESHOLD,
@@ -54,4 +59,5 @@ data class SpeechConfig(
     val segmentationModel: File get() = File(modelsDir, "sherpa-onnx-pyannote-segmentation-3-0/model.onnx")
     val embeddingModel: File get() = File(modelsDir, embedding.file)
     val sttDir: File get() = File(modelsDir, stt.folder)
+    val nemotronModel: File get() = File(modelsDir, "Nemotron-3-Diarization.q8_0.gguf")
 }

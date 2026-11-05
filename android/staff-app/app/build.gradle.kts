@@ -20,7 +20,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 개발 중 x86 에뮬레이터에서도 음성 처리까지 돌린다
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        }
         release {
+            ndk { abiFilters += "arm64-v8a" }
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -37,6 +42,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":speech-core"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
