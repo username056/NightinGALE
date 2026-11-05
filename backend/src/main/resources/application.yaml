@@ -101,6 +101,8 @@ nightingale:
     lag-warn: 5s # 판정이 이만큼 밀리면 경고 로그
     # 받은 지 이만큼 지난 가속도 원시값(accel_batch)을 지운다. 0 이면 보관. 게이트웨이 재전송(최대 60초)보다 길게
     retention: ${NIGHTINGALE_FALL_RETENTION:5m}
+    # FD-01 에 함께 온 UWB 측거를 로그·병동 WebSocket(uwb.range)으로 내보낸다(시험용, 저장 안 함)
+    uwb-debug: ${NIGHTINGALE_FALL_UWB_DEBUG:false}
   positioning:
     # 위치 팀 프로그램이 MQTT 로 보내는 계산된 위치(POS-02). 메모리에 태그별 마지막 위치만 두고 position.updated 로 보낸다
     mqtt:

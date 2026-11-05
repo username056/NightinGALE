@@ -41,6 +41,8 @@ services:
       FALL_AI_BASE_URL: http://fall-ai:8000
       # 판정 창. 모델(harnet5 H3)이 5초 창을 받는다. 기본값 2초로 두면 fall-ai 가 모든 창을 422 로 거부해 경보가 나지 않는다
       NIGHTINGALE_FALL_WINDOW: 5s
+      # 시험용: C33 이 FD-01 에 함께 보낸 UWB 거리를 백엔드 로그·병동 WebSocket(uwb.range)으로 내보낸다. 기본 끔
+      NIGHTINGALE_FALL_UWB_DEBUG: ${NIGHTINGALE_FALL_UWB_DEBUG:-false}
       # 로그를 서버 폴더에도 파일로 남긴다. 재배포로 컨테이너를 새로 만들어도 지워지지 않는다. 14일, 합계 1 GB 까지
       LOGGING_FILE_NAME: /logs/backend.log
       LOGGING_LOGBACK_ROLLINGPOLICY_MAXHISTORY: 14

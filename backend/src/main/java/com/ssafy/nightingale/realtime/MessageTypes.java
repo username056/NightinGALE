@@ -24,5 +24,11 @@ public final class MessageTypes {
   /** 장비 연결 상태가 바뀜. 센서 연결 상태 패널(FE-12)이 쓴다(DEV-03, 후순위). */
   public static final String DEVICE_STATUS = "device.status";
 
+  /**
+   * 게이트웨이(앵커)와 태그 사이 UWB 측거 결과. 시험 중 거리를 보기 위한 것으로 {@code nightingale.fall.uwb-debug} 가 켜져 있을 때만
+   * 보낸다. 웹 대시보드는 쓰지 않는다. 정식 위치 입력은 S15P31C101-497.
+   */
+  public static final String UWB_RANGE = "uwb.range";
+
   private MessageTypes() {}
 }

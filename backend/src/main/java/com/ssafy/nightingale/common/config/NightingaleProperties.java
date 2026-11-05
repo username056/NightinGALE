@@ -107,6 +107,8 @@ public record NightingaleProperties(
    * @param retention 받은 지 이만큼 지난 가속도 원시값({@code accel_batch})을 지운다. 0 이면 지우지 않는다. 판정은 메모리의 창으로 하고
    *     경보는 {@code alert} 에 남으므로 원시값이 없어도 된다. 다만 중복 저장 확인이 저장된 순번을 보므로, 게이트웨이가 늦게 다시 보낼 수 있는 시간(C33
    *     게이트웨이는 60초까지 쌓아 둔다)보다 길게 둔다
+   * @param uwbDebug FD-01 에 함께 온 UWB 측거({@code uwb})를 로그와 병동 WebSocket({@code uwb.range})으로 내보낼지.
+   *     시험 중 거리를 보기 위한 것이라 기본은 끔. 저장하지 않는다
    */
   public record Fall(
       String aiBaseUrl,
@@ -119,7 +121,8 @@ public record NightingaleProperties(
       @DefaultValue("5s") Duration merge,
       @DefaultValue("60s") Duration maxLag,
       @DefaultValue("5s") Duration lagWarn,
-      @DefaultValue("5m") Duration retention) {
+      @DefaultValue("5m") Duration retention,
+      @DefaultValue("false") boolean uwbDebug) {
 
     /** 창 하나의 샘플 수(50Hz·2초면 100) */
     public int windowSamples() {
