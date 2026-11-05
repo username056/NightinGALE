@@ -5,7 +5,7 @@
 
 .dot {
   fill: var(--position-valid);
-  stroke: #fff;
+  stroke: var(--map-halo);
   stroke-width: 0.06;
 }
 
@@ -29,7 +29,7 @@
   fill: var(--color-text);
   text-anchor: middle;
   paint-order: stroke;
-  stroke: #fff;
+  stroke: var(--map-halo);
   stroke-width: 0.08;
 }
 
@@ -85,21 +85,58 @@
   font-weight: 600;
 }
 
-/* 열린 경보가 있는 환자 */
+/* 열린 경보가 있는 환자. 모양은 AlertShape, 색은 종류별 --alert-* */
+.marker[data-alert] {
+  --alert-color: var(--alert-fall);
+}
+
+.marker[data-alert='exit_approach'] {
+  --alert-color: var(--alert-exit);
+}
+
+.marker[data-alert='pattern_change'] {
+  --alert-color: var(--alert-pattern);
+}
+
 .marker[data-alert] .dot {
-  fill: var(--alert-fall);
-  stroke: #fff;
+  fill: var(--alert-color);
+  stroke: var(--map-halo);
+  stroke-linejoin: round;
 }
 
 .marker[data-alert][data-state='degraded'] .dot {
-  stroke: var(--alert-fall);
+  stroke: var(--alert-color);
 }
 
 .marker[data-alert][data-state='stale'] .dot {
   fill: var(--color-surface);
-  stroke: var(--alert-fall);
+  stroke: var(--alert-color);
 }
 
 .lost[data-alert] {
-  fill: var(--alert-fall);
+  fill: var(--alert-fall-ink);
+}
+
+.lost[data-alert='exit_approach'] {
+  fill: var(--alert-exit-ink);
+}
+
+.lost[data-alert='pattern_change'] {
+  fill: var(--alert-pattern-ink);
+}
+
+/* 멀리 보기: 마커·이름을 키운다. 마커 안 좌표가 (0,0) 중심이라 scale 이 제자리에서 커진다 */
+:global([data-density='far']) .marker .dot,
+:global([data-density='far']) .marker .ring {
+  transform: scale(1.4);
+}
+
+:global([data-density='far']) .name {
+  font-size: 0.44px;
+  transform: translateY(-0.14px);
+}
+
+:global([data-density='far']) .age,
+:global([data-density='far']) .lost {
+  font-size: 0.36px;
 }

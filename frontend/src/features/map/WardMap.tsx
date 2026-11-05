@@ -1,7 +1,7 @@
 // 병동 지도. 좌표(m)를 viewBox 에 그대로 쓰고, 남은 폭을 채우도록 비율을 지켜 늘린다(계획서 3절).
 // 그리는 순서: 구역 → 침상 → 벽·출입문 → 장치(앵커·mmWave) → 구역 라벨 → 환자 위치
 import { useId } from 'react'
-import type { Patient, Position, WardLayout } from '../../api/types.ts'
+import type { Patient, Position, SafetyEventKind, WardLayout } from '../../api/types.ts'
 import { viewBoxOf } from '../../lib/geometry.ts'
 import { MapLegend } from './MapLegend.tsx'
 import { PatientMarkers } from './PatientMarkers.tsx'
@@ -19,13 +19,13 @@ interface Props {
   patients: Patient[]
   positions: Position[]
   now: number
-  /** 열린 경보가 있는 환자. 마커를 경보 색으로 그린다 */
-  alerted?: Set<string>
+  /** 열린 경보가 있는 환자와 가장 급한 경보 종류. 마커를 그 종류의 모양·색으로 그린다 */
+  alerted?: ReadonlyMap<string, SafetyEventKind>
   selectedId?: string | null
   onSelect?(emrPatientId: string): void
 }
 
-const NONE = new Set<string>()
+const NONE: ReadonlyMap<string, SafetyEventKind> = new Map()
 
 export function WardMap({
   layout,

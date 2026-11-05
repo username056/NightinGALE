@@ -48,8 +48,10 @@
 .panelTitle {
   margin: 0;
   padding: 8px 12px;
-  font-size: 14px;
-  color: var(--color-muted);
+  font-size: var(--panel-title-size);
+  font-weight: var(--panel-title-weight);
+  color: var(--panel-title-color);
+  background: var(--panel-title-bg);
   border-bottom: 1px solid var(--color-border);
 }
 

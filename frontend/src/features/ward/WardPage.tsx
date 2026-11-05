@@ -8,7 +8,9 @@ import {
   type ConnectionStatus,
   type WardState,
 } from '../../realtime/index.ts'
+import type { SafetyEventKind } from '../../api/types.ts'
 import { AlertBanner } from '../alerts/AlertBanner.tsx'
+import { byPriority } from '../alerts/labels.ts'
 import { useAlertSound } from '../alerts/useAlertSound.ts'
 import { useAuth } from '../auth/session.ts'
 import { DemoPanel } from '../demo/DemoPanel.tsx'
@@ -88,10 +90,14 @@ function WardBody({
     setPatientId(null)
   }, [])
 
-  const alerted = useMemo(
-    () => new Set(Object.values(ward.openEvents).map((e) => e.emrPatientId)),
-    [ward.openEvents],
-  )
+  // 환자별로 가장 급한 경보 종류. 지도 마커 모양·색을 정한다
+  const alerted = useMemo(() => {
+    const byPatient = new Map<string, SafetyEventKind>()
+    for (const e of Object.values(ward.openEvents).sort(byPriority)) {
+      if (!byPatient.has(e.emrPatientId)) byPatient.set(e.emrPatientId, e.kind)
+    }
+    return byPatient
+  }, [ward.openEvents])
 
   return (
     <>

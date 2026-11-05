@@ -12,8 +12,8 @@
   font-size: 13px;
   background: var(--color-surface);
   border: 1px dashed var(--color-muted);
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-floating);
 }
 
 .panel[open] {

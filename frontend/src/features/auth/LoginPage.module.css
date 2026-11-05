@@ -12,7 +12,8 @@
   padding: 32px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-card);
 }
 
 .title {
@@ -31,8 +32,12 @@
 .field input {
   padding: 8px 10px;
   font-size: 16px;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
+  color: inherit;
+  font-family: inherit;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-bottom-color: var(--input-border-bottom);
+  border-radius: var(--radius-control);
 }
 
 .error {
@@ -51,11 +56,12 @@
 .submit {
   padding: 10px;
   font-size: 16px;
-  font-weight: 600;
-  color: #fff;
+  font-weight: var(--button-weight);
+  font-family: inherit;
+  color: var(--color-on-accent);
   background: var(--color-accent);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-button);
   cursor: pointer;
 }
 

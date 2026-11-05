@@ -1,10 +1,12 @@
 // 환자 태그 위치. 상태는 서버가 정한 그대로 그린다(UWB 계획서 6.2, 계획서 3절).
 // valid 실선, degraded 반투명, stale 점선 + "n초 전", unknown 은 점 없이 마지막 구역에 이름만.
-// 열린 경보가 있는 환자는 경보 색, 고른 환자는 고리로 강조한다. 누르면 환자 카드와 함께 강조된다.
+// 열린 경보가 있는 환자는 경보 종류의 모양·색(AlertShape), 고른 환자는 고리로 강조한다.
+// 누르면 환자 카드와 함께 강조된다.
 import type { KeyboardEvent } from 'react'
-import type { Patient, Position, WardLayout } from '../../api/types.ts'
+import type { Patient, Position, SafetyEventKind, WardLayout } from '../../api/types.ts'
 import type { Projection } from '../../lib/geometry.ts'
 import { formatAgo, formatTimeWithSeconds } from '../../lib/time.ts'
+import { AlertShape } from '../alerts/AlertShape.tsx'
 import { POSITION_STATE_LABEL } from './labels.ts'
 import styles from './PatientMarkers.module.css'
 import { svgPoint, zoneLabelPoint } from './projection.ts'
@@ -18,8 +20,8 @@ interface Props {
   patients: Patient[]
   positions: Position[]
   now: number
-  /** 열린 경보가 있는 환자 */
-  alerted: Set<string>
+  /** 열린 경보가 있는 환자와 가장 급한 경보 종류 */
+  alerted: ReadonlyMap<string, SafetyEventKind>
   selectedId: string | null
   onSelect(emrPatientId: string): void
 }
@@ -56,7 +58,7 @@ export function PatientMarkers({
       role: 'button' as const,
       tabIndex: 0,
       'aria-pressed': id === selectedId,
-      'data-alert': alerted.has(id) || undefined,
+      'data-alert': alerted.get(id),
       onClick: () => onSelect(id),
       onKeyDown: (e: KeyboardEvent) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -95,6 +97,7 @@ export function PatientMarkers({
       {located.map((p) => {
         const name = nameOf(p)
         const at = svgPoint(projection, p.x!, p.y!)
+        const alertKind = p.emrPatientId ? alerted.get(p.emrPatientId) : undefined
         return (
           <g
             key={p.targetId}
@@ -109,7 +112,11 @@ export function PatientMarkers({
               {name} · {POSITION_STATE_LABEL[p.state]} · 측정 {formatTimeWithSeconds(p.measuredAt)}
             </title>
             <circle className={styles.ring} r={0.42} />
-            <circle className={styles.dot} r={0.26} />
+            {alertKind ? (
+              <AlertShape className={styles.dot} kind={alertKind} r={0.26} />
+            ) : (
+              <circle className={styles.dot} r={0.26} />
+            )}
             <text className={styles.name} y={-0.48}>
               {name}
               {p.replay && (

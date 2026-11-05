@@ -24,16 +24,35 @@
   color: var(--color-muted);
 }
 
+/* 이상 없음 표시. 전원 감시 중이면 초록 점, 빠진 환자가 있으면 회색 점 */
+.clearDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--position-unknown);
+}
+
+.empty[data-clear] .clearDot {
+  background: var(--color-ok);
+}
+
+.clear {
+  font-weight: var(--weight-strong);
+  color: var(--color-ok);
+}
+
 .banner {
-  color: #fff;
+  color: var(--alert-text);
   background: var(--alert-fall);
 }
 
 .banner[data-kind='exit_approach'] {
+  color: var(--alert-exit-text);
   background: var(--alert-exit);
 }
 
 .banner[data-kind='pattern_change'] {
+  color: var(--alert-pattern-text);
   background: var(--alert-pattern);
 }
 
@@ -61,9 +80,9 @@
 .failed {
   padding: 2px 8px;
   font-weight: 700;
-  color: var(--alert-fall);
-  background: #fff;
-  border-radius: 4px;
+  color: var(--color-critical);
+  background: var(--color-surface);
+  border-radius: var(--radius-tag);
 }
 
 .waiting {
@@ -77,8 +96,8 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--color-text);
-  background: #fff8c5;
-  border-radius: 4px;
+  background: var(--color-highlight);
+  border-radius: var(--radius-tag);
 }
 
 .more {
@@ -87,9 +106,10 @@
   font: inherit;
   font-weight: 700;
   color: inherit;
-  background: rgb(255 255 255 / 20%);
-  border: 1px solid rgb(255 255 255 / 60%);
-  border-radius: 4px;
+  /* 배너 글자색을 따라 옅게. 노랑 배너(어두운 글자)에서도 보인다 */
+  background: color-mix(in srgb, currentColor 20%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 60%, transparent);
+  border-radius: var(--radius-button);
   cursor: pointer;
 }
 
@@ -104,7 +124,7 @@
   list-style: none;
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  box-shadow: var(--shadow-popover);
 }
 
 .other {
@@ -126,6 +146,135 @@
 }
 
 .other .failed {
-  color: #fff;
+  color: var(--alert-text);
   background: var(--alert-fall);
+}
+
+/* 우선순위 표시등(IEC 60601-1-8). 배너에서는 높음 2Hz, 중간 0.625Hz 로 깜빡이고 낮음은 켜져 있다.
+   켜짐 비율은 50%(표준 범위 20~60%). 움직임 줄이기 설정이면 깜빡이지 않는다 */
+.lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px 1px 5px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: var(--radius-tag);
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.lamp::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.banner .lamp[data-priority='high']::before {
+  animation: blink 0.5s steps(1) infinite;
+}
+
+.banner .lamp[data-priority='medium']::before {
+  animation: blink 1.6s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner .lamp::before {
+    animation: none;
+  }
+}
+
+.other .lamp {
+  color: var(--alert-fall-ink);
+}
+
+.other[data-kind='exit_approach'] .lamp {
+  color: var(--alert-exit-ink);
+}
+
+.other[data-kind='pattern_change'] .lamp {
+  color: var(--alert-pattern-ink);
+}
+
+/* 미도착 경보 강화. 1단계는 느린 맥박, 2단계는 빠른 맥박. 움직임 줄이기 설정이면 굵은 테두리로만 */
+.banner[data-escalation='1'] {
+  animation: escalate 1.6s ease-in-out infinite;
+}
+
+.banner[data-escalation='2'] {
+  animation: escalate 0.8s ease-in-out infinite;
+}
+
+@keyframes escalate {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 0 transparent;
+  }
+
+  50% {
+    box-shadow: inset 0 0 0 5px color-mix(in srgb, currentColor 75%, transparent);
+  }
+}
+
+.overdue {
+  padding: 1px 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-tag);
+}
+
+.overdue[data-escalation='2'] {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  border-width: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner[data-escalation='1'],
+  .banner[data-escalation='2'] {
+    animation: none;
+  }
+
+  .banner[data-escalation='1'] {
+    box-shadow: inset 0 0 0 3px currentColor;
+  }
+
+  .banner[data-escalation='2'] {
+    box-shadow: inset 0 0 0 6px currentColor;
+  }
+}
+
+/* 멀리 보기: 종류·환자·기다린 시간만 크게. 근거는 숨긴다 */
+:global([data-density='far']) .banner,
+:global([data-density='far']) .empty {
+  gap: 18px;
+  font-size: 17px;
+}
+
+:global([data-density='far']) .kind {
+  font-size: 26px;
+}
+
+:global([data-density='far']) .who {
+  font-size: 21px;
+}
+
+:global([data-density='far']) .banner .evidence {
+  display: none;
+}
+
+:global([data-density='far']) .lamp {
+  font-size: 15px;
+}
+
+:global([data-density='far']) .lamp::before {
+  width: 14px;
+  height: 14px;
 }

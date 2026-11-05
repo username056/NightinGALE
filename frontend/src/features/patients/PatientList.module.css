@@ -20,29 +20,39 @@
 }
 
 .card:hover {
-  background: var(--color-bg);
+  background: var(--color-hover);
 }
 
 .card[aria-pressed='true'] {
-  background: #ddf4ff;
-  box-shadow: inset 3px 0 0 var(--color-accent);
+  background: var(--color-selected);
+  box-shadow: inset 3px 0 0 var(--color-selected-bar);
 }
 
-/* 경보 있는 카드는 종류 색 띠 */
+/* 경보 있는 카드는 종류 색 띠. 아무도 도착하지 않은 채 오래되면 띠가 굵어지고 바탕이 물든다 */
 .card[data-alert] {
-  box-shadow: inset 4px 0 0 var(--alert-fall);
+  --stripe: var(--alert-fall);
+  box-shadow: inset var(--stripe-width, 4px) 0 0 var(--stripe);
 }
 
 .card[data-alert='exit_approach'] {
-  box-shadow: inset 4px 0 0 var(--alert-exit);
+  --stripe: var(--alert-exit);
 }
 
 .card[data-alert='pattern_change'] {
-  box-shadow: inset 4px 0 0 var(--alert-pattern);
+  --stripe: var(--alert-pattern);
+}
+
+.card[data-escalation='1'] {
+  --stripe-width: 7px;
+}
+
+.card[data-escalation='2'] {
+  --stripe-width: 10px;
+  background: color-mix(in srgb, var(--stripe) 12%, var(--color-surface));
 }
 
 .card[data-alert][aria-pressed='true'] {
-  background: #ddf4ff;
+  background: var(--color-selected);
 }
 
 .head {
@@ -61,20 +71,20 @@
   font-size: 12px;
   color: var(--color-warning);
   border: 1px solid currentColor;
-  border-radius: 4px;
+  border-radius: var(--radius-tag);
 }
 
 .alert {
   font-size: 13px;
-  color: var(--alert-fall);
+  color: var(--alert-fall-ink);
 }
 
 .card[data-alert='exit_approach'] .alert {
-  color: var(--alert-exit);
+  color: var(--alert-exit-ink);
 }
 
 .card[data-alert='pattern_change'] .alert {
-  color: var(--alert-pattern);
+  color: var(--alert-pattern-ink);
 }
 
 /* 감시 안 됨. 경보처럼 급하지 않으니 회색으로 */
@@ -93,4 +103,30 @@
 .state[data-state='unknown'] {
   color: var(--color-warning);
   font-weight: 600;
+}
+
+/* 멀리 보기: 이름·경보·위치만 크게. 마지막 방문 줄은 숨긴다 */
+:global([data-density='far']) .card {
+  gap: 5px;
+  padding: 12px 14px;
+}
+
+:global([data-density='far']) .head {
+  font-size: 17px;
+}
+
+:global([data-density='far']) .name {
+  font-size: 22px;
+}
+
+:global([data-density='far']) .alert {
+  font-size: 17px;
+}
+
+:global([data-density='far']) .line {
+  font-size: 15px;
+}
+
+:global([data-density='far']) .line:last-child {
+  display: none;
 }
