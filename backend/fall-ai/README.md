@@ -176,23 +176,35 @@ uv run python -m serve.replay ../../ai/Fall/data/Our_DataSet/raw/P02_S01 --url h
 
 | 순서 | 할 일 | 비고 |
 |---|---|---|
-| ① | 모델 묶음을 서버 `/srv/nightingale/models/harnet_h3/` 에 복사 | scp, 서버 키 필요(7.3) |
-| ② | `infra/compose.yaml` 에 `fall-ai` 추가, backend 환경 변수 두 개 추가 | 아래 예시. 서버 설정이라 **서버 담당과 합의 후 반영**(infra README 규칙) |
-| ③ | dev 머지 → CI 배포 | `deploy-backend.sh` 가 `compose build`·`up -d` 로 fall-ai 까지 올림 |
+| ① | 모델 묶음을 서버 `/srv/nightingale/models/harnet_h3/` 에 복사 | scp, 서버 키 필요(7.3). **CI 작업 폴더(`/home/ubuntu/gitlab-runner/builds/...`) 안은 안 됨**: 다음 CI 작업이 `git clean -ffdx` 로 커밋 안 된 파일(`ai/Fall/runs/` 포함)을 지운다 |
+| ② | `infra/compose.yaml` 에 `fall-ai` 추가, backend 환경 변수 두 개 추가 | 반영됨(아래). 서버 설정이라 **서버 담당과 합의 후 반영**(infra README 규칙) |
+| ③ | dev 머지 → CI 배포 | `deploy-backend.sh` 가 `compose build`·`up -d` 로 fall-ai 까지 올림. 첫 빌드는 이미지(약 1.2GB)를 받느라 오래 걸림 |
 | ④ | 태그 착용, C33 켜기 → 일상 동작 → 낙상 동작 | 일상 동작 중 오경보 없는지, 낙상 때 대시보드 알림이 뜨는지 |
 
+`infra/compose.yaml` 에 들어간 내용:
+
 ```yaml
+  backend:
+    environment:
+      FALL_AI_BASE_URL: http://fall-ai:8000
+      NIGHTINGALE_FALL_WINDOW: 5s   # 빠지면 기본 2초 창 → fall-ai 가 모든 창을 422 로 거부해 경보가 나지 않는다
+
   fall-ai:
     build: ../backend/fall-ai
     image: nightingale-fall-ai
     restart: unless-stopped
     environment:
+      TZ: Asia/Seoul
       FALL_AI_THRESHOLD: ${FALL_AI_THRESHOLD:-0.5}
+      FALL_AI_THREADS: ${FALL_AI_THREADS:-1}
     volumes:
-      - /srv/nightingale/models/harnet_h3:/models/current:ro
+      - ${FALL_AI_MODEL_DIR:-/srv/nightingale/models/harnet_h3}:/models/current:ro
     mem_limit: 1g
     # ports 없음: 내부망에서 backend 만 접근
 ```
+
+- 값을 바꾸려면 서버 `/srv/nightingale/.env` 에 `FALL_AI_THRESHOLD`·`FALL_AI_THREADS`·`FALL_AI_MODEL_DIR` 를 넣는다(`infra/.env.example`)
+- backend 는 fall-ai 를 기다리지 않는다(`depends_on` 없음). fall-ai 가 죽어도 가속도는 저장되고, 그동안의 창은 판정 누락으로 처리된다
 
 - `deploy-backend.sh` 의 헬스체크·되돌리기는 backend 만 대상. fall-ai 를 넣을지 정해야 함
 - 서버는 재생 API(dev) 꺼짐(`NIGHTINGALE_DEV_ENABLED=false`). 서버에서 녹화 데이터를 재생하려면 따로 정해야 함
