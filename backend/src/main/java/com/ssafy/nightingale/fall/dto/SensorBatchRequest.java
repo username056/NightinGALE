@@ -38,6 +38,9 @@ public record SensorBatchRequest(
    * @param lastSampleRxAtMs 게이트웨이가 마지막 샘플을 받은 시각(epoch ms). 시계가 맞으면 샘플의 공통 시각을 여기서 역산한다
    * @param battery 태그 배터리(%). 없으면 null
    * @param samples 순번 오름차순 샘플
+   * @param uwb 이 게이트웨이(앵커)와 태그 사이 UWB 측거 결과. 선택. 시험 중 확인용으로 {@code nightingale.fall.uwb-debug} 가 켜져
+   *     있을 때만 로그·병동 WebSocket({@code uwb.range})으로 내보내고 저장하지 않는다. 정식 앵커 측정 입력은 S15P31C101-497 에서 따로
+   *     정한다
    */
   public record TagAccel(
       @NotBlank String tagId,
@@ -46,13 +49,23 @@ public record SensorBatchRequest(
       @NotNull @Positive Integer rangeG,
       Long lastSampleRxAtMs,
       @Min(0) @Max(100) Integer battery,
-      @NotEmpty List<@NotNull @Valid AccelSample> samples) {
+      @NotEmpty List<@NotNull @Valid AccelSample> samples,
+      List<@NotNull @Valid UwbRange> uwb) {
 
     /** 마지막 샘플. 샘플은 비어 있지 않다(검증) */
     public AccelSample lastSample() {
       return samples.getLast();
     }
   }
+
+  /**
+   * UWB 측거 한 번.
+   *
+   * @param ms 게이트웨이 시각(ms, 부팅 기준)
+   * @param status 라이브러리 측거 상태. 0 이 성공(0x21 무응답, 0x1B 아주 가까움)
+   * @param distanceCm 거리(cm). 실패면 65535
+   */
+  public record UwbRange(@NotNull Long ms, @NotNull Integer status, @NotNull Integer distanceCm) {}
 
   /**
    * 샘플 하나.

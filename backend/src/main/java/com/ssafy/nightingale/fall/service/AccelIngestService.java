@@ -44,16 +44,19 @@ public class AccelIngestService {
   private final AccelBatchRepository accelBatchRepository;
   private final FallDetector fallDetector;
   private final TransactionTemplate transaction;
+  private final UwbDebugRelay uwbDebugRelay;
   private final TagClock tagClock = new TagClock();
 
   public AccelIngestService(
       DeviceService deviceService,
       AccelBatchRepository accelBatchRepository,
       FallDetector fallDetector,
-      PlatformTransactionManager transactionManager) {
+      PlatformTransactionManager transactionManager,
+      UwbDebugRelay uwbDebugRelay) {
     this.deviceService = deviceService;
     this.accelBatchRepository = accelBatchRepository;
     this.fallDetector = fallDetector;
+    this.uwbDebugRelay = uwbDebugRelay;
     this.transaction = new TransactionTemplate(transactionManager);
   }
 
@@ -83,6 +86,7 @@ public class AccelIngestService {
       return ack(tag, Status.UNKNOWN_DEVICE, 0, 0, lastSeq);
     }
     UUID deviceId = device.get().getId();
+    uwbDebugRelay.relay(request.gatewayId(), tag, device.get(), receivedAt);
     List<Sample> samples = accepted.stream().map(AccelIngestService::toSample).toList();
     // 게이트웨이 수신 시각은 요청의 마지막 샘플 기준(잘라 받아도 그대로)
     Long gatewayRxAtMs = request.clockSynced() ? tag.lastSampleRxAtMs() : null;
