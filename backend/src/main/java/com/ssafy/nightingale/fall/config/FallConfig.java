@@ -17,4 +17,10 @@ public class FallConfig {
   InternalApiRule sensorBatchInternalApiRule() {
     return InternalApiRule.of(InternalApiRule.PREFIX + "/sensor-batches", ServiceIds.GATEWAY);
   }
+
+  /** 앵커 UWB 거리 수신(시험용)도 게이트웨이(앵커 C33)만 부른다. */
+  @Bean
+  InternalApiRule uwbRangeInternalApiRule() {
+    return InternalApiRule.of(InternalApiRule.PREFIX + "/uwb-ranges", ServiceIds.GATEWAY);
+  }
 }

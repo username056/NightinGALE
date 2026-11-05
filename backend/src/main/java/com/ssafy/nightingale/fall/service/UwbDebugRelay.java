@@ -2,23 +2,31 @@ package com.ssafy.nightingale.fall.service;
 
 import com.ssafy.nightingale.common.config.NightingaleProperties;
 import com.ssafy.nightingale.device.domain.Device;
+import com.ssafy.nightingale.device.service.DeviceService;
 import com.ssafy.nightingale.fall.dto.SensorBatchRequest.TagAccel;
 import com.ssafy.nightingale.fall.dto.SensorBatchRequest.UwbRange;
+import com.ssafy.nightingale.fall.dto.UwbRangeBatchRequest;
+import com.ssafy.nightingale.fall.dto.UwbRangeBatchRequest.AnchorRange;
 import com.ssafy.nightingale.realtime.MessageTypes;
 import com.ssafy.nightingale.realtime.RealtimePublisher;
 import com.ssafy.nightingale.ward.service.WardService;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * FD-01 에 함께 온 UWB 측거를 시험 중에 볼 수 있게 내보낸다({@code nightingale.fall.uwb-debug}, 기본 끔). 저장하지 않는다.
+ * 앵커가 잰 UWB 거리를 시험 중에 볼 수 있게 내보낸다({@code nightingale.fall.uwb-debug}, 기본 끔). 저장하지 않는다.
  *
  * <ul>
- *   <li>로그: 묶음마다 한 줄 {@code uwb tag=… gateway=… ok=…/… cm=[…]}. 서버에서 {@code docker logs -f … | grep
- *       uwb}
+ *   <li>입력 두 가지: FD-01 에 함께 실린 {@code uwb}(앵커 = 보낸 게이트웨이), 앵커 거리 전용 입구 {@code
+ *       /api/internal/uwb-ranges}(앵커 여럿, 중계 포함)
+ *   <li>로그: 앵커·태그마다 한 줄 {@code uwb anchor=… tag=… gateway=… ok=…/… cm=[…]}. 서버에서 {@code docker logs
+ *       -f … | grep uwb}
  *   <li>병동 WebSocket: {@code uwb.range}. 태그가 속한 병동으로 보낸다. 웹 대시보드는 쓰지 않는다
  * </ul>
  *
@@ -29,58 +37,119 @@ import org.springframework.stereotype.Component;
 public class UwbDebugRelay {
 
   private final boolean enabled;
+  private final DeviceService deviceService;
   private final WardService wardService;
   private final RealtimePublisher realtimePublisher;
 
   public UwbDebugRelay(
-      NightingaleProperties props, WardService wardService, RealtimePublisher realtimePublisher) {
+      NightingaleProperties props,
+      DeviceService deviceService,
+      WardService wardService,
+      RealtimePublisher realtimePublisher) {
     this.enabled = props.fall().uwbDebug();
+    this.deviceService = deviceService;
     this.wardService = wardService;
     this.realtimePublisher = realtimePublisher;
     if (enabled) {
-      log.info(
-          "nightingale.fall.uwb-debug is on, UWB ranges in FD-01 are logged and sent as uwb.range");
+      log.info("nightingale.fall.uwb-debug is on, UWB ranges are logged and sent as uwb.range");
     }
   }
 
-  /** 측거가 있으면 로그와 병동 WebSocket 으로 내보낸다. 꺼져 있거나 측거가 없으면 아무것도 하지 않는다. 수신을 막지 않도록 실패는 로그만 남긴다. */
+  /** FD-01 에 함께 온 측거. 앵커는 보낸 게이트웨이다. 수신을 막지 않도록 실패는 로그만 남긴다. */
   public void relay(String gatewayId, TagAccel tag, Device device, Instant receivedAt) {
     List<UwbRange> ranges = tag.uwb();
     if (!enabled || ranges == null || ranges.isEmpty()) {
       return;
     }
     try {
-      long ok = ranges.stream().filter(UwbDebugRelay::isOk).count();
-      String cm =
-          ranges.stream()
-              .map(
-                  r ->
-                      isOk(r)
-                          ? String.valueOf(r.distanceCm())
-                          : "x" + Integer.toHexString(r.status()))
-              .collect(Collectors.joining(","));
-      log.info(
-          "uwb tag={} gateway={} ok={}/{} cm=[{}]", tag.tagId(), gatewayId, ok, ranges.size(), cm);
-      if (device.getWardId() != null) {
-        wardService
-            .codeOf(device.getWardId())
-            .ifPresent(
-                ward ->
-                    realtimePublisher.broadcast(
-                        ward,
-                        MessageTypes.UWB_RANGE,
-                        new UwbRangePayload(tag.tagId(), gatewayId, receivedAt, ranges)));
-      }
+      publish(gatewayId, tag.tagId(), gatewayId, device, receivedAt, ranges);
     } catch (RuntimeException e) {
       log.warn("uwb debug relay failed tag={}", tag.tagId(), e);
     }
+  }
+
+  /**
+   * 앵커 거리 전용 입구로 온 묶음. 앵커·태그별로 나눠 내보낸다. 모르는 태그는 건너뛴다.
+   *
+   * @return 받은 측거 수. 꺼져 있어도 받기는 하므로(게이트웨이가 버퍼에서 지우게) 요청의 측거 수를 그대로 돌려준다
+   */
+  public int relay(UwbRangeBatchRequest request, Instant receivedAt) {
+    if (!enabled) {
+      return request.ranges().size();
+    }
+    Map<String, List<AnchorRange>> byAnchorTag =
+        request.ranges().stream()
+            .collect(
+                Collectors.groupingBy(
+                    r -> r.anchorId() + "\u0000" + r.tagId(),
+                    LinkedHashMap::new,
+                    Collectors.toList()));
+    for (List<AnchorRange> group : byAnchorTag.values()) {
+      AnchorRange first = group.getFirst();
+      try {
+        Optional<Device> device = deviceService.findByCode(first.tagId());
+        if (device.isEmpty()) {
+          log.warn("uwb ranges for unknown tag={} anchor={}", first.tagId(), first.anchorId());
+          continue;
+        }
+        List<UwbRange> ranges =
+            group.stream().map(r -> new UwbRange(r.ms(), r.status(), r.distanceCm())).toList();
+        publish(
+            first.anchorId(), first.tagId(), request.gatewayId(), device.get(), receivedAt, ranges);
+      } catch (RuntimeException e) {
+        log.warn("uwb debug relay failed tag={} anchor={}", first.tagId(), first.anchorId(), e);
+      }
+    }
+    return request.ranges().size();
+  }
+
+  private void publish(
+      String anchorId,
+      String tagId,
+      String gatewayId,
+      Device device,
+      Instant receivedAt,
+      List<UwbRange> ranges) {
+    long ok = ranges.stream().filter(UwbDebugRelay::isOk).count();
+    String cm =
+        ranges.stream()
+            .map(
+                r ->
+                    isOk(r)
+                        ? String.valueOf(r.distanceCm())
+                        : "x" + Integer.toHexString(r.status()))
+            .collect(Collectors.joining(","));
+    log.info(
+        "uwb anchor={} tag={} gateway={} ok={}/{} cm=[{}]",
+        anchorId,
+        tagId,
+        gatewayId,
+        ok,
+        ranges.size(),
+        cm);
+    if (device.getWardId() == null) {
+      return;
+    }
+    wardService
+        .codeOf(device.getWardId())
+        .ifPresent(
+            ward ->
+                realtimePublisher.broadcast(
+                    ward,
+                    MessageTypes.UWB_RANGE,
+                    new UwbRangePayload(anchorId, tagId, gatewayId, receivedAt, ranges)));
   }
 
   private static boolean isOk(UwbRange r) {
     return r.status() == 0 && r.distanceCm() != 0xFFFF;
   }
 
-  /** {@code uwb.range} payload. ranges 는 요청에 온 그대로(게이트웨이 시각 ms, 상태, 거리 cm) */
+  /**
+   * {@code uwb.range} payload. ranges 는 요청에 온 그대로(앵커 시각 ms, 상태, 거리 cm).
+   *
+   * @param anchorId 거리를 잰 앵커(예: A). FD-01 로 온 것은 게이트웨이 ID
+   * @param gatewayId 서버로 보낸 게이트웨이. 앵커가 중계를 거치면 앵커와 다르다
+   */
   public record UwbRangePayload(
-      String tagId, String gatewayId, Instant receivedAt, List<UwbRange> ranges) {}
+      String anchorId, String tagId, String gatewayId, Instant receivedAt, List<UwbRange> ranges) {}
 }
