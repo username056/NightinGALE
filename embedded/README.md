@@ -301,6 +301,41 @@ C33이 멈추거나 `cb=0`인 동안에도 Stella에는 거리가 계속 찍혔�
 - 남은 FreeRTOS 힙은 약 12KB로, 공존 문서의 시험값(UDP만 약 20KB, HTTP 태스크 추가 시 약 16KB)보다 적다. HTTPS 태스크 스택 8KB가 이 힙에서 나가기 때문이다. BLE 수신까지 하는 중계 C33은 이보다 빠듯하다.
 - 안 본 것: 위 세 구간 밖의 5초 단위 `post_fail`(누적값은 출력하지 않는다), Wi-Fi 끊김·재연결, 여러 태그·1:N, BLE를 같이 쓰는 경우.
 
+#### 중계 C33: BLE 수신까지 같이
+
+앵커 계획에서 Stella 앵커는 거리를 BLE로 C33 한 대에 보내고, 그 C33이 서버로 올린다. 이 중계 C33은 UWB 측거, Wi-Fi HTTPS, BLE 수신을 한 보드에서 함께 해야 한다. Wi-Fi(SPI)와 BLE(UART HCI)는 같은 ESP32-C3를 쓰므로, 공존 패치 위에서 둘을 같이 켤 수 있는지부터 확인해야 한다. 스케치는 [`c33_relay_coex_test`](c33_relay_coex_test/)다.
+
+- 보드 세 대: C33 + UWB Shield에 `c33_relay`, Stella #1에 `uwb_twr/stella_controlee`(측거 짝, 50cm 이상), Stella #2에 `stella_ble_sender`(UWB 없이 BLE만).
+- `c33_relay`는 `c33_https_coex_test`에 BLE 주변기기(`C33-RELAY-TEST`, 서비스 `7c1a0101-…`)와 중계 큐(64개, FreeRTOS 힙)만 더했다. 준비물과 비밀값은 같고, ArduinoBLE가 더 필요하다. 순서는 Wi-Fi → `UWBWiFiCoex.begin()` → UWB → BLE → HTTPS 태스크 → 워치독이다. Wi-Fi가 먼저 ESP를 리셋해 두므로 `BLE.begin()`은 리셋 없이 붙는다.
+- C33은 광고하고 쓰기만 받는다. 무선을 Wi-Fi와 나눠 쓰는 C33에 스캔이 긴 중앙 역할을 두지 않으려고 Stella #2가 중앙을 맡는다. Stella #2는 200ms마다 10바이트 기록(`seq`, 보드 시각, 가짜 거리 100~149)을 응답 없는 쓰기로 보낸다. `seq`는 재연결해도 이어진다.
+- 받은 기록은 큐에 쌓고, HTTPS 태스크가 200을 받으면 요청 직전까지 쌓인 만큼 꺼내 `relayed`로 센다. 실패하면 남겨 둔다. 본문은 앵커 측정 형식(S15P31C101-497)이 정해지기 전이라 앞 시험과 같은 FD-01 묶음이다.
+- C33은 5초마다 `[STAT]`(앞 시험과 같음), `[BLE]`(`ble` -1 시작 실패/0 광고 중/1 연결됨, 직전 5초 `rx`·`lost`·`relayed`, 누적 `queue_max`·`queue_drop`·`lost_total`·`seq_back`·`connects`·`disconnects`), 공존 통계를 찍는다. Stella #2는 5초마다 누적 `sent`·`write_fail`·`connects`를 찍는다.
+- `BLE.begin()`이 실패해도 멈추지 않는다(`ble=-1`). 그때도 측거·HTTPS가 그대로인지 보면 원인을 BLE 시작으로 좁힐 수 있다.
+- 합격선: 30분 이상 앞 시험의 조건(`cb` 약 25, `post_fail` 0, 리셋 0, `timeout` 0, `heap_min` 유지)에 더해 `ble=1` 유지, `rx` 5초마다 약 25, `lost_total`·`queue_drop` 0, `relayed` 합계가 `rx` 합계를 따라감, Stella #2의 `write_fail` 0. TLS 재연결 때 `queue`가 잠깐 늘었다가 줄어야 한다.
+2026-11-05, 위 구성으로 C33 기준 약 51분(`t_ms` 3,057,175) 돌렸다. BLE는 부팅 약 130초에 붙어 끝까지 유지됐다. 약 49.3분(`t_ms` 2,957,085 다음 구간)에 Stella A 전원이 꺼져(LED 꺼짐) 그 뒤로 측거는 `ok` 0이다. 그래서 셋을 함께 본 시간은 약 49분이다. 확인한 것은 시리얼 화면의 다섯 구간(C33 0~172초, 933~978초, 1028~1073초, 2952~2997초, 3012~3057초)과 누적값이다.
+
+| 항목 | 결과 |
+|---|---|
+| 측거 | 5초마다 `cb` 25(가끔 26), `ok` 22~26. Stella A와 약 30cm일 때 22~24, 50cm 이상에서 25. Stella A가 꺼진 뒤로 `cb` 25, `ok` 0 |
+| HTTPS | 5초마다 `post_ok` 5, `status=200`, 첫 TLS 3.3~3.4초. `tls_connects` 3(약 17분·34분 재연결 2번), `tls_fail` 0, `max_ms` 3554(재연결) |
+| BLE 수신(C33) | 5초마다 `rx` 25, `lost_total` 0, `disconnects` 0, `bad_len`·`seq_back` 0 |
+| BLE 송신(Stella B) | 약 16분까지 본 값: `seq` 4761까지 `write_fail` 0, `connects` 1. 첫 연결 시도는 `discover failed`(`connect_fail` 1) 뒤 두 번째에 붙음. 뒤쪽은 USB를 뽑아 보지 못했다(C33 `lost_total` 0) |
+| 중계 큐 | 평소 `queue` 1~5. 첫 재연결 때 `queue_max` 23까지 쌓였다가 다음 구간 `relayed` 43으로 따라잡음. 끝까지 `queue_max` 23, `queue_drop` 0 |
+| 버스·메모리 | `timeout` 0, `defer` 0, `heap_min` 11336으로 끝까지 같음(BLE·큐 없는 `c33_https_coex_test`보다 848바이트 적음) |
+| 리셋 | UWB 시작을 고친 뒤로 없음(`t_ms`가 부팅부터 이어짐) |
+
+결론: **중계 C33은 UWB 측거, 서버 HTTPS 전송, BLE 수신을 한 보드에서 함께 할 수 있다(약 49분).** TLS 재연결 2번 동안 쌓인 BLE 기록도 큐로 버텼다.
+
+- 재연결이 일어난 5초 구간 자체는 두 번 다 보지 못했다(그 구간의 `post_fail`은 누적값이 없다). 첫 재연결 다음 구간 `post_ok` 6, `relayed` 43과 누적 `tls_fail` 0, `queue_drop` 0, `queue_max` 23으로 판단했다.
+- Stella A가 꺼진 원인은 확인하지 않았다(오전 Stella 태그처럼 전원 문제로 본다). 다시 켰을 때 C33이 리셋 없이 측거를 이어 가는지는 보지 않았다.
+- Stella B는 가짜 거리를 보냈고, 서버 본문은 시험용 FD-01 묶음이다. 받은 거리를 실제 본문에 실어 보내는 것은 앵커 측정 형식(S15P31C101-497)이 정해진 뒤에 한다.
+
+**UWB 시작 실패(이 스케치에서만).** 처음 올린 `c33_relay`는 부팅마다(6/6) `[UWB] init`이 `could not set app params: 2`로 실패했다. 같은 보드·Shield·Stella에서 `c33_https_coex_test`는 정상이었다. `UWB_RX_LOG 1`로 UCI 패킷을 찍어 보니, 첫 SET_APP_CONFIG에 MAC_ADDRESS_MODE(`0x26`)가 2(8바이트), DEVICE_MAC_ADDRESS(`0x06`)가 `51 07 00 00 00 00 00 00`으로 나갔다. 칩은 2바이트 상대 주소(`0x07`)를 거절했다(`41030004 02 01 07 03`). 위 「업로드와 1:1 측거 확인」의 상대 주소 버그 때와 같은 쓰레기 값이다.
+
+- `init()` 직전에 세션의 주소 모드·자기 주소를 찍고 다시 넣는 코드를 더하자 부팅 3번 모두 `mac_mode=0 dev=1111…`, `init 0x0`, `start 0x0`이었다. 그런데 찍은 값은 다시 넣기 **전에도** 정상이었다. 다시 넣기가 고친 것이 아니라, 코드가 바뀌어 바이너리 배치가 달라지면서 피한 것으로 본다. `libUWBShieldApi.a`(소스 없음)가 배치에 따라 엉뚱한 메모리를 읽는 것으로 의심하며, 원인 위치는 찾지 못했다.
+- 그래서 코드를 바꿀 때마다 다시 나올 수 있다. 업로드 뒤 리셋을 몇 번 해 `[UWB] init 0x0`과 `mac_mode=0 dev=1111…`을 확인한다. 실제 앵커 펌웨어는 init·start 결과를 확인해 실패를 알리고 재시도해야 한다.
+- 처음 실패하던 부팅에서는 설정 직후(첫 TLS 연결 중) 워치독 리셋도 났다. UWB 시작이 정상이 된 뒤로는 나지 않아 따로 원인을 찾지 않았다.
+
 ### Shield ↔ Stella 거리 실측 (계획서 U2·C1)
 
 2026-11-02, Portenta C33 + UWB Shield(Controller) ↔ Stella(`uwb_twr/stella_controlee`)로 줄자로 잰 거리와 원시 `distance`를 비교했다(S15P31C101-307). C33에는 [`uwb_distance_log`](uwb_distance_log/uwb_distance_log.ino)를 올린다. 세션은 `uwb_twr/c33_controller`와 같고, 측정마다 `M,board_ms,seq,status,distance_raw` 한 줄을 찍는다. PC에서는 [`dist_logger.py`](uwb_distance_log/dist_logger.py)(`pip install pyserial`)로 거리마다 60초(약 300건)씩 기록한다.
