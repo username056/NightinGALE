@@ -97,5 +97,31 @@ final class DraftApiExamples {
       {"type":"about:blank","title":"Service Unavailable","status":503,"detail":"EMR 이 응답하지 않아 처리할 수 없습니다.","code":"EMR_UNAVAILABLE"}
       """;
 
+  static final String PATIENT_LIST =
+      """
+      [
+        {
+          "draftId":"11111111-1111-1111-1111-111111111111",
+          "captureId":"22222222-2222-2222-2222-222222222222",
+          "version":3,
+          "status":"DRAFT",
+          "templateType":"ROUNDING",
+          "capturedAt":"2026-11-05T05:20:00Z",
+          "confirmedAt":null,
+          "fields":[
+            {"fieldKey":"focus","value":"오심"},
+            {"fieldKey":"data","value":"식사 후 메스꺼움 호소."},
+            {"fieldKey":"action","value":"침상 머리 30도 올림."},
+            {"fieldKey":"response","value":null}
+          ]
+        }
+      ]
+      """;
+
+  static final String INVALID_LIST_QUERY =
+      """
+      {"type":"about:blank","title":"Bad Request","status":400,"detail":"요청 값이 비었거나 형식이 틀렸습니다.","code":"COMMON_INVALID_REQUEST","details":{"date":"today"}}
+      """;
+
   private DraftApiExamples() {}
 }

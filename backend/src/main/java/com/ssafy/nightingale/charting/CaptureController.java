@@ -2,7 +2,9 @@ package com.ssafy.nightingale.charting;
 
 import com.ssafy.nightingale.charting.dto.CaptureCreateRequest;
 import com.ssafy.nightingale.charting.dto.CaptureCreateResponse;
+import com.ssafy.nightingale.charting.dto.CaptureDraftResponse;
 import com.ssafy.nightingale.charting.service.CaptureService;
+import com.ssafy.nightingale.charting.service.DraftQueryService;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
@@ -15,10 +17,13 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,6 +45,7 @@ public class CaptureController {
   private static final String PROBLEM_JSON = MediaType.APPLICATION_PROBLEM_JSON_VALUE;
 
   private final CaptureService captureService;
+  private final DraftQueryService draftQueryService;
 
   @Operation(
       summary = "CHT-01 구술 접수",
@@ -144,5 +150,56 @@ public class CaptureController {
       throw new BusinessException(ErrorCode.COMMON_UNAUTHORIZED);
     }
     return new CaptureCreateResponse(captureService.accept(nurse.staffId(), request));
+  }
+
+  @Operation(
+      summary = "접수로 차팅 초안 찾기",
+      description =
+          "권한: NURSE(다른 역할은 403). 초안은 접수 커밋 후 비동기로 만들어져 접수 응답에는 draftId 가 없다. "
+              + "앱은 접수 후 이 경로를 짧은 간격으로 다시 불러 draftId 를 찾는다(약 1초 간격, 30초까지). "
+              + "생성 전과 생성 실패는 구분하지 않고 둘 다 draftId=null. 환자 미지정(REVIEW_REQUIRED) 초안도 여기서 찾는다. "
+              + "오류: 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN, 404 CHARTING_CAPTURE_NOT_FOUND")
+  @SecurityRequirement(name = "bearer")
+  @ApiResponse(
+      responseCode = "200",
+      description = "draftId 가 null 이면 아직 초안 없음",
+      content =
+          @Content(
+              mediaType = MediaType.APPLICATION_JSON_VALUE,
+              schema = @Schema(implementation = CaptureDraftResponse.class),
+              examples = {
+                @ExampleObject(name = "pending", value = CaptureApiExamples.DRAFT_PENDING),
+                @ExampleObject(name = "found", value = CaptureApiExamples.DRAFT_FOUND)
+              }))
+  @ApiResponse(
+      responseCode = "401",
+      content =
+          @Content(
+              mediaType = PROBLEM_JSON,
+              examples =
+                  @ExampleObject(
+                      name = "COMMON_UNAUTHORIZED",
+                      value = CaptureApiExamples.UNAUTHORIZED)))
+  @ApiResponse(
+      responseCode = "403",
+      content =
+          @Content(
+              mediaType = PROBLEM_JSON,
+              examples =
+                  @ExampleObject(
+                      name = "COMMON_FORBIDDEN",
+                      value = CaptureApiExamples.FORBIDDEN_ROLE)))
+  @ApiResponse(
+      responseCode = "404",
+      content =
+          @Content(
+              mediaType = PROBLEM_JSON,
+              examples =
+                  @ExampleObject(
+                      name = "CHARTING_CAPTURE_NOT_FOUND",
+                      value = CaptureApiExamples.CAPTURE_NOT_FOUND)))
+  @GetMapping("/{captureId}/draft")
+  public CaptureDraftResponse draft(@PathVariable UUID captureId) {
+    return draftQueryService.findByCapture(captureId);
   }
 }

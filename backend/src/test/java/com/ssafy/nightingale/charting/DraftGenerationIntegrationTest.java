@@ -5,6 +5,10 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.nightingale.TestcontainersConfiguration;
 import com.ssafy.nightingale.charting.ai.ConversationLine;
@@ -16,6 +20,9 @@ import com.ssafy.nightingale.charting.service.DraftGenerationService;
 import com.ssafy.nightingale.emr.client.EmrPatient;
 import com.ssafy.nightingale.emr.client.EmrPatientClient;
 import com.ssafy.nightingale.emr.client.EmrPatientStatus;
+import com.ssafy.nightingale.nurse.domain.NurseRef;
+import com.ssafy.nightingale.nurse.domain.Shift;
+import com.ssafy.nightingale.nurse.service.TokenService;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -33,6 +40,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
 /** #322·#319·#320: 접수 한 건 → DB 초안. GMS·EMR 은 가짜, 저장·제약은 실제 PostgreSQL */
 @Import(TestcontainersConfiguration.class)
@@ -48,6 +58,8 @@ class DraftGenerationIntegrationTest {
 
   @Autowired private DraftGenerationService generationService;
   @Autowired private JdbcTemplate jdbcTemplate;
+  @Autowired private WebApplicationContext context;
+  @Autowired private TokenService tokenService;
   @MockitoBean private FdarModelClient modelClient;
   @MockitoBean private EmrPatientClient emrPatientClient;
 
@@ -142,6 +154,62 @@ class DraftGenerationIntegrationTest {
         .extracting(ConversationLine::text)
         .first()
         .isEqualTo("[PATIENT]님 어디가 불편하세요? 옆 [OTHER_PATIENT]님도요?");
+  }
+
+  /**
+   * #595 연결: 실제 생성 결과를 앱 경로로 찾음
+   *
+   * <ul>
+   *   <li>생성 전 Capture 조회 → draftId null
+   *   <li>생성 후 Capture 조회 → 생성된 draftId, 그 ID 로 상세 조회
+   *   <li>환자별 목록(서울 날짜)에도 같은 초안
+   * </ul>
+   */
+  @Test
+  void generatedDraftIsFoundByCaptureThenOpensInReviewAndPatientList() throws Exception {
+    MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    String nurse =
+        "Bearer "
+            + tokenService
+                .issue(
+                    new NurseRef(STAFF_PREFIX + "nurse", "테스트 간호사", "NURSE", "W320", Shift.DAY),
+                    Instant.now())
+                .value();
+    String patientId = "P320-" + UUID.randomUUID();
+    givenEmrPatient(patientId);
+    UUID captureId = seedCapture();
+    insertCandidate(captureId, 1, linkedTag(patientId));
+    insertUtterance(captureId, 1, "PATIENT", "아침부터 머리가 아파요.", 0, 3000);
+    given(modelClient.generate(anyList())).willReturn(output(Map.of("focus", field("두통", "u1"))));
+
+    mockMvc
+        .perform(get("/api/captures/" + captureId + "/draft").header("Authorization", nurse))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.draftId").value((Object) null));
+
+    UUID draftId = generationService.generate(captureId).orElseThrow();
+
+    mockMvc
+        .perform(get("/api/captures/" + captureId + "/draft").header("Authorization", nurse))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.draftId").value(draftId.toString()));
+    mockMvc
+        .perform(get("/api/drafts/" + draftId).header("Authorization", nurse))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.captureId").value(captureId.toString()))
+        .andExpect(jsonPath("$.fields[0].fieldKey").value("focus"))
+        .andExpect(jsonPath("$.fields[0].value").value("두통"));
+    // CAPTURED_AT 2026-11-05T01:00Z = 서울 11-05 10:00
+    mockMvc
+        .perform(
+            get("/api/drafts")
+                .param("emrPatientId", patientId)
+                .param("date", "2026-11-05")
+                .header("Authorization", nurse))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].draftId").value(draftId.toString()))
+        .andExpect(jsonPath("$[0].fields[0].value").value("두통"));
   }
 
   @Test

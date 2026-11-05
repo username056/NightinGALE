@@ -6,8 +6,10 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
  * 요청 값 오류를 {@code COMMON_INVALID_REQUEST} 로 돌려준다. Spring 기본 ProblemDetail
@@ -31,6 +33,25 @@ public class RequestValidationExceptionHandler {
   @ExceptionHandler(HttpMessageNotReadableException.class)
   protected ProblemDetail handleUnreadable(HttpMessageNotReadableException exception) {
     return validationFailed("요청 본문을 읽을 수 없습니다. JSON 형식과 값을 확인하세요.");
+  }
+
+  /**
+   * 경로·쿼리 값 형식 오류(예: UUID 아닌 경로 값)
+   *
+   * <ul>
+   *   <li>컨트롤러 진입 전 변환 실패. 없으면 전역 {@code Exception} 처리기가 500 으로 반환
+   * </ul>
+   */
+  @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+  protected ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException exception) {
+    return validationFailed(exception.getName() + " 형식이 틀렸습니다.");
+  }
+
+  /** 필수 쿼리 파라미터 누락. 같은 이유로 500 대신 400 */
+  @ExceptionHandler(MissingServletRequestParameterException.class)
+  protected ProblemDetail handleMissingParameter(
+      MissingServletRequestParameterException exception) {
+    return validationFailed(exception.getParameterName() + " 값이 필요합니다.");
   }
 
   private static ProblemDetail validationFailed(String detail) {

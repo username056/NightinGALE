@@ -11,13 +11,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.charting.dto.CaptureDraftResponse;
 import com.ssafy.nightingale.charting.service.CaptureService;
+import com.ssafy.nightingale.charting.service.DraftQueryService;
 import com.ssafy.nightingale.charting.service.DraftService;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.nurse.domain.Shift;
 import com.ssafy.nightingale.nurse.service.TokenService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +48,7 @@ class CaptureProductionSecurityTest {
   @Autowired private TokenService tokenService;
   @MockitoBean private CaptureService captureService;
   @MockitoBean private DraftService draftService;
+  @MockitoBean private DraftQueryService draftQueryService;
 
   private MockMvc mockMvc;
 
@@ -117,6 +121,59 @@ class CaptureProductionSecurityTest {
         .andExpect(status().isOk());
 
     verify(draftService).review(draftId);
+  }
+
+  /** S15P31C101-595: 접수로 초안 찾기·환자별 목록도 NURSE 만 */
+  @Test
+  void productionChainRejectsDraftLookupsWithoutToken() throws Exception {
+    mockMvc
+        .perform(get("/api/captures/" + UUID.randomUUID() + "/draft"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+    mockMvc
+        .perform(get("/api/drafts").param("emrPatientId", "P-0001"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+  }
+
+  @Test
+  void productionChainRejectsDraftLookupsFromHeadNurse() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/captures/" + UUID.randomUUID() + "/draft")
+                .header("Authorization", "Bearer " + token("HEAD_NURSE")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+    mockMvc
+        .perform(
+            get("/api/drafts")
+                .param("emrPatientId", "P-0001")
+                .header("Authorization", "Bearer " + token("HEAD_NURSE")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+  }
+
+  @Test
+  void productionChainLetsANurseReachTheDraftLookups() throws Exception {
+    UUID captureId = UUID.randomUUID();
+    given(draftQueryService.findByCapture(captureId))
+        .willReturn(new CaptureDraftResponse(captureId, null));
+
+    mockMvc
+        .perform(
+            get("/api/captures/" + captureId + "/draft")
+                .header("Authorization", "Bearer " + token("NURSE")))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(
+            get("/api/drafts")
+                .param("emrPatientId", "P-0001")
+                .param("date", "2026-11-05")
+                .header("Authorization", "Bearer " + token("NURSE")))
+        .andExpect(status().isOk());
+
+    verify(draftQueryService).findByCapture(captureId);
+    verify(draftQueryService).findByPatient("P-0001", LocalDate.of(2026, 11, 5));
   }
 
   /** 음성 업로드(S15P31C101-541)도 같은 규칙. 이 컨텍스트는 저장소를 꺼 컨트롤러가 없어도 보안 필터가 먼저 판정 */

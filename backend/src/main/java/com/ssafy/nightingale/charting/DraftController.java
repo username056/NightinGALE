@@ -3,9 +3,15 @@ package com.ssafy.nightingale.charting;
 import com.ssafy.nightingale.charting.dto.DraftFieldsUpdateRequest;
 import com.ssafy.nightingale.charting.dto.DraftPatientAssignRequest;
 import com.ssafy.nightingale.charting.dto.DraftReviewResponse;
+import com.ssafy.nightingale.charting.dto.DraftSummaryResponse;
 import com.ssafy.nightingale.charting.dto.DraftUpdateResponse;
+import com.ssafy.nightingale.charting.service.DraftQueryService;
 import com.ssafy.nightingale.charting.service.DraftService;
+import com.ssafy.nightingale.global.exception.BusinessException;
+import com.ssafy.nightingale.global.exception.ErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -13,6 +19,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -21,9 +31,10 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 간호사(NURSE)의 초안 검토: 원문·근거 조회, 확정 전 환자·필드 수정 */
+/** 간호사(NURSE)의 초안 검토: 환자별 목록, 원문·근거 조회, 확정 전 환자·필드 수정 */
 @Tag(name = "차팅", description = "CHT 구술 접수와 초안 검토")
 @RestController
 @RequestMapping("/api/drafts")
@@ -33,6 +44,56 @@ public class DraftController {
   private static final String PROBLEM_JSON = MediaType.APPLICATION_PROBLEM_JSON_VALUE;
 
   private final DraftService draftService;
+  private final DraftQueryService draftQueryService;
+
+  @Operation(
+      summary = "환자별 차팅 초안 목록",
+      description =
+          "권한: NURSE(다른 역할은 403). 현재 지정 환자 기준이며 수동 교정한 초안은 바뀐 환자 목록에 나온다. "
+              + "아직 EMR 로 넘기지 않은 DRAFT·CONFIRMED 만 포함하고 COPIED·환자 미지정(REVIEW_REQUIRED) 초안은 뺀다. "
+              + "date 는 구술 시각을 Asia/Seoul 로 바꾼 날짜이고 생략하면 오늘. 정렬은 구술 시각 최신순. "
+              + "항목에는 필드 현재 값만 있고 발화·근거·음성은 상세 조회로 본다. 없는 환자는 빈 목록. "
+              + "오류: 400 COMMON_INVALID_REQUEST, 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN",
+      security = @SecurityRequirement(name = "bearer"))
+  @ApiResponse(
+      responseCode = "200",
+      content =
+          @Content(
+              array = @ArraySchema(schema = @Schema(implementation = DraftSummaryResponse.class)),
+              examples = @ExampleObject(value = DraftApiExamples.PATIENT_LIST)))
+  @ApiResponse(
+      responseCode = "400",
+      description = "emrPatientId 없음, date 형식 오류",
+      content =
+          @Content(
+              mediaType = PROBLEM_JSON,
+              examples = @ExampleObject(value = DraftApiExamples.INVALID_LIST_QUERY)))
+  @ApiResponse(
+      responseCode = "401",
+      content =
+          @Content(
+              mediaType = PROBLEM_JSON,
+              examples = @ExampleObject(value = DraftApiExamples.UNAUTHORIZED)))
+  @ApiResponse(
+      responseCode = "403",
+      content =
+          @Content(
+              mediaType = PROBLEM_JSON,
+              examples = @ExampleObject(value = DraftApiExamples.FORBIDDEN)))
+  @GetMapping
+  public List<DraftSummaryResponse> listByPatient(
+      @Parameter(description = "EMR 환자 ID", example = "P-0001", required = true)
+          @RequestParam(required = false)
+          String emrPatientId,
+      @Parameter(description = "YYYY-MM-DD(Asia/Seoul). 생략하면 오늘", example = "2026-11-05")
+          @RequestParam(required = false)
+          String date) {
+    // 누락·형식 오류는 Spring 기본 예외가 500 으로 떨어지므로 직접 검사해 400
+    if (emrPatientId == null || emrPatientId.isBlank()) {
+      throw new BusinessException(ErrorCode.COMMON_INVALID_REQUEST, Map.of("emrPatientId", "필수 값"));
+    }
+    return draftQueryService.findByPatient(emrPatientId.trim(), parseDate(date));
+  }
 
   @Operation(summary = "차팅 초안 검토 조회", security = @SecurityRequirement(name = "bearer"))
   @ApiResponse(
@@ -162,5 +223,17 @@ public class DraftController {
   public DraftUpdateResponse updateFields(
       @PathVariable UUID draftId, @Valid @RequestBody DraftFieldsUpdateRequest request) {
     return draftService.updateFields(draftId, request);
+  }
+
+  /** 생략: 병원 시간대 오늘 / 형식 오류: 400 */
+  private static LocalDate parseDate(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return LocalDate.now(DraftQueryService.HOSPITAL_ZONE);
+    }
+    try {
+      return LocalDate.parse(raw.trim());
+    } catch (DateTimeParseException e) {
+      throw new BusinessException(ErrorCode.COMMON_INVALID_REQUEST, Map.of("date", raw));
+    }
   }
 }
