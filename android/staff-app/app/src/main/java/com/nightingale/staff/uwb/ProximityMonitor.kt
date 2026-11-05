@@ -32,7 +32,7 @@ data class ProximityState(
  *   시작: 환자 태그와 30 cm 이내가 10초 이어지면 방문 시작 (→ 서버 방문 API, 열린 경보면 서버가 도착 기록)
  *   종료: 30 cm 밖이 15초 이어지거나 다른 환자 방문이 시작되면 종료. 30분이 지나면 자동 종료
  * 측거가 끊겨 값이 안 오면(마지막 값이 5초 넘음) 거리를 모르는 것으로 보고 "밖"으로 센다.
- * onVisitStart/onVisitEnd에 VisitRecorder가 붙어 방문 동안 녹음한다. STT는 녹음이 끝난 뒤 VisitRecorder.onRecordingFinished에서 받는다.
+ * onVisitStart/onVisitEnd에 VisitRecorder가 붙어 방문 동안 녹음한다. 녹음이 끝나면 CaptureQueue가 STT한다.
  */
 class ProximityMonitor(
     private val scope: CoroutineScope,

@@ -68,6 +68,47 @@ class ParityTest {
         }
     }
 
+    private fun assertSegments(name: String, exp: JSONArray, got: List<Segment>) {
+        assertEquals(name, exp.length(), got.size)
+        for (i in got.indices) {
+            val e = exp.getJSONObject(i)
+            assertEquals("$name[$i]", e.getDouble("start"), got[i].start, 1e-9)
+            assertEquals("$name[$i]", e.getDouble("end"), got[i].end, 1e-9)
+            assertEquals("$name[$i]", e.getInt("cluster"), got[i].cluster)
+        }
+    }
+
+    @Test
+    fun turnCases() {
+        val v = JSONObject(File(dir, "turn_cases.json").readText())
+        val probs = v.getJSONArray("probsCases")
+        for (k in 0 until probs.length()) {
+            val c = probs.getJSONObject(k)
+            val rows = c.getJSONArray("probs")
+            val nSpk = rows.getJSONArray(0).length()
+            val flat = FloatArray(rows.length() * nSpk) { rows.getJSONArray(it / nSpk).getDouble(it % nSpk).toFloat() }
+            val got = SpeakerTurns.probsToSegments(flat, nSpk, c.getDouble("frameSec"), c.getDouble("threshold"))
+            assertSegments(c.getString("name"), c.getJSONArray("expected"), got)
+        }
+        val turns = v.getJSONArray("turnCases")
+        for (k in 0 until turns.length()) {
+            val c = turns.getJSONObject(k)
+            val got = SpeakerTurns.mergeTurns(
+                segments(c.getJSONArray("diar")), c.getDouble("maxGap"), c.getDouble("minLen"), c.getDouble("maxLen"),
+            )
+            assertSegments(c.getString("name"), c.getJSONArray("expected"), got)
+        }
+        val clips = v.getJSONArray("clipCases")
+        for (k in 0 until clips.length()) {
+            val c = clips.getJSONObject(k)
+            val got = SpeakerTurns.turnClips(
+                segments(c.getJSONArray("turns")), c.getInt("nSamples"), c.getInt("sampleRate"), c.getDouble("pad"),
+            )
+            val exp = c.getJSONArray("expected")
+            assertEquals(c.getString("name"), (0 until exp.length()).map { exp.getJSONArray(it).let { p -> p.getInt(0) to p.getInt(1) } }, got)
+        }
+    }
+
     @Test
     fun mergeCases() {
         for (c in cases("merge_cases.json")) {

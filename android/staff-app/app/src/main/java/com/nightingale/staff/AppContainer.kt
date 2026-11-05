@@ -12,6 +12,7 @@ import com.nightingale.staff.data.Settings
 import com.nightingale.staff.data.WardStore
 import com.nightingale.staff.ble.LinkParams
 import com.nightingale.staff.ble.TagLink
+import com.nightingale.staff.record.CaptureQueue
 import com.nightingale.staff.record.VisitRecorder
 import com.nightingale.staff.ui.FloorMap
 import com.nightingale.staff.ui.FloorMapLoader
@@ -43,6 +44,7 @@ class AppContainer private constructor(context: Context) {
     val ranger = TagRanger(appContext)
     val proximity = ProximityMonitor(scope, ranger, settings, store)
     val recorder = VisitRecorder(appContext)
+    val captures = CaptureQueue(appContext, scope, settings)
     val link = TagLink(appContext)
     val map: FloorMap = FloorMapLoader.load(appContext, "map_ward.json")
 
@@ -55,8 +57,8 @@ class AppContainer private constructor(context: Context) {
         // BLE 짝 맺기: 태그가 세션을 열었다고 하면 폰 측거 시작, 끊기면 측거만 멈춤
         link.onReady = { proximity.start() }
         link.onLost = { proximity.pauseRanging("BLE 끊김 · 태그 다시 찾는 중") }
-        // 녹음이 끝나면 여기서 STT·서버 업로드로 넘긴다. 구술 코드가 들어오면 연결한다
-        recorder.onRecordingFinished = { r -> android.util.Log.i("Recording", "finished ${r.file.name} ${r.durationSec}s") }
+        // 녹음이 끝나면 폰에서 STT·화자 분리. 서버 전송은 아직 없다
+        recorder.onRecordingFinished = captures::submit
     }
 
     fun reconnect() = store.connect(settings.wardId)

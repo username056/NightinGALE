@@ -126,7 +126,12 @@ def run_stt(a) -> Path:
     return run_dir
 
 
-def make_diarizer(embedding: str, threshold: float):
+def make_diarizer(embedding: str, threshold: float | None, kind: str = "pyannote"):
+    """pyannote: pyannote + 임베딩 군집(embedding, threshold). nemotron: Nemotron 3 Diarization (둘 다 안 씀)."""
+    if kind == "nemotron":
+        from engines import nemotron_diarizer
+
+        return nemotron_diarizer()
     from engines.sherpa_diarization import SherpaDiarizer
 
     return SherpaDiarizer(embedding=embedding, threshold=threshold)
@@ -173,8 +178,12 @@ def run_dialogue(a) -> Path:
                 hits = sorted((data / "speakers").glob(f"{c.nurse}.*")) if c.nurse else []
                 if hits:
                     nurse[c.id] = embedder.embed(audio.load(hits[0]))
-            for cth in (float(x) for x in a.cluster_thresholds.split(",")):
-                diarizer = make_diarizer(emb_name, cth)
+            kind = getattr(a, "diarizer", "pyannote")
+            # Nemotron 은 군집을 하지 않아 임계값마다 돌릴 필요가 없다
+            thresholds = [None] if kind == "nemotron" else [float(x) for x in a.cluster_thresholds.split(",")]
+            for cth in thresholds:
+                diarizer = make_diarizer(emb_name, cth, kind)
+                cth_label = "-" if cth is None else str(cth)
                 for c in cases:
                     t = time.perf_counter()
                     diar = diarizer.diarize(audios[c.id])
@@ -195,7 +204,7 @@ def run_dialogue(a) -> Path:
                         rs = role_scores([u.role for u in c.references],
                                          align_speakers(refs, [(u.speaker, u.text) for u in result.utterances]))
                         rows.append({
-                            "case": c.id, **c.meta, "stt": engine.name, "embedding": emb_name,
+                            "case": c.id, **c.meta, "stt": engine.name, "diarizer": kind, "embedding": emb_name,
                             "cluster_threshold": cth, "variant": label, "method": role.method,
                             "ref_speakers": len({u.speaker_id for u in c.references}),
                             "clusters": len({d.cluster for d in diar}), "diar_sec": diar_sec,
@@ -212,7 +221,7 @@ def run_dialogue(a) -> Path:
                                           if owner.get(cl) not in nurse_ids],
                             "utterances": [asdict(u) | {"speaker": u.speaker.value} for u in result.utterances],
                         })
-                    print(f"{engine.name:20} {emb_name:9} {cth:<4} {c.id:10} 클러스터 {rows[-1]['clusters']}"
+                    print(f"{engine.name:20} {kind:9} {emb_name:9} {cth_label:<4} {c.id:10} 클러스터 {rows[-1]['clusters']}"
                           f"/{rows[-1]['ref_speakers']}", flush=True)
 
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -236,6 +245,8 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--yes", action="store_true", help="whisper-1 호출 확인 생략")
     d = sub.add_parser("dialogue", help="화자 분리·역할 배정 (M3). DIALOGUE 케이스만")
     d.add_argument("--stt", default="sense-voice", help="쉼표 구분 STT 엔진")
+    d.add_argument("--diarizer", default="pyannote", choices=["pyannote", "nemotron"],
+                   help="화자 분리. nemotron 은 군집 임계값을 쓰지 않는다 (임베딩은 간호사 등록 대조에만)")
     d.add_argument("--embeddings", default="campplus", help="쉼표 구분. campplus, resnet34")
     d.add_argument("--cluster-thresholds", default="0.5", help="화자 분리 군집 임계값. 쉼표 구분")
     d.add_argument("--enroll-thresholds", default="0.3,0.4,0.5,0.6", help="등록 음성 유사도 임계값. 쉼표 구분")

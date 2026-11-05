@@ -82,7 +82,8 @@ object AudioDecoder {
 
         var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
         var rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-        val out = ArrayList<Float>()
+        var out = FloatArray(16_000 * 60) // 긴 방문 녹음도 힙에 들어가게 Float 를 박싱하지 않는다
+        var size = 0
         val info = MediaCodec.BufferInfo()
         var inputDone = false
         try {
@@ -107,10 +108,11 @@ object AudioDecoder {
                 } else if (o >= 0) {
                     val shorts = codec.getOutputBuffer(o)!!.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
                     val frames = info.size / 2 / channels
+                    if (size + frames > out.size) out = out.copyOf(maxOf(out.size * 2, size + frames))
                     for (f in 0 until frames) {
                         var sum = 0f
                         for (c in 0 until channels) sum += shorts.get(f * channels + c) / 32768f
-                        out += sum / channels
+                        out[size++] = sum / channels
                     }
                     codec.releaseOutputBuffer(o, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
@@ -121,7 +123,7 @@ object AudioDecoder {
             codec.release()
             extractor.release()
         }
-        return Pcm(out.toFloatArray(), rate)
+        return Pcm(out.copyOf(size), rate)
     }
 
     /** Hann 창 sinc 보간. 내릴 때는 차단 주파수를 낮춰 겹침(aliasing)을 막는다. */

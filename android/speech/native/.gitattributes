@@ -1,0 +1,3 @@
+# 컨테이너(Linux)에서 실행하는 스크립트라 Windows 체크아웃에서도 LF 로 둔다
+*.sh text eol=lf
+Dockerfile text eol=lf

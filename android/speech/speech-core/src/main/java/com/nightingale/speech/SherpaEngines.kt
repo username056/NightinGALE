@@ -131,7 +131,10 @@ class SttEngine(private val config: SpeechConfig) : AutoCloseable {
         return out
     }
 
-    fun transcribe(samples: FloatArray): List<Segment> = vadChunks(samples).map { (start, chunk) ->
+    fun transcribe(samples: FloatArray): List<Segment> = transcribeChunks(vadChunks(samples))
+
+    /** 이미 나눈 구간 (시작 초, 샘플) 마다 인식. VAD 대신 화자 분리 구간을 넣을 때 (diar-vad). */
+    fun transcribeChunks(chunks: List<Pair<Double, FloatArray>>): List<Segment> = chunks.map { (start, chunk) ->
         val stream = recognizer.createStream()
         try {
             stream.acceptWaveform(chunk, AudioDecoder.SAMPLE_RATE)

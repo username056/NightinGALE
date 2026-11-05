@@ -172,6 +172,12 @@ class SherpaTranscriber:
         t0 = time.perf_counter()
         chunks = vad_chunks(audio, self.vad)
         t1 = time.perf_counter()
+        out = self.transcribe_chunks(chunks)
+        self.timing = {"vad": t1 - t0, "stt": time.perf_counter() - t1}
+        return out
+
+    def transcribe_chunks(self, chunks: list[tuple[float, np.ndarray]]) -> list[Segment]:
+        """(시작 초, 샘플) 구간마다 인식. VAD 대신 다른 구간(화자 분리)을 쓸 때 직접 부른다."""
         streams = []
         for _, samples in chunks:
             s = self._rec.create_stream()
@@ -179,8 +185,6 @@ class SherpaTranscriber:
             streams.append(s)
         if streams:
             self._rec.decode_streams(streams)
-        t2 = time.perf_counter()
-        self.timing = {"vad": t1 - t0, "stt": t2 - t1}
 
         out = []
         for (start, samples), s in zip(chunks, streams):
