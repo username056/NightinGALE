@@ -53,3 +53,11 @@ export function formatAgo(iso: string, nowMs: number): string {
   if (h < 24) return `${h}시간 전`
   return `${Math.floor(h / 24)}일 전`
 }
+
+/** 야간 화면 시간대(서울 시각 22:00~07:00). 병동 조명을 낮추는 시간이다 */
+export const NIGHT_HOURS = { from: 22, to: 7 } as const
+
+export function isNightTime(nowMs: number): boolean {
+  const hour = Number(seoulParts(new Date(nowMs).toISOString()).hour)
+  return hour >= NIGHT_HOURS.from || hour < NIGHT_HOURS.to
+}

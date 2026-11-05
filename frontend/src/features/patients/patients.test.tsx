@@ -30,7 +30,7 @@ test('카드는 이름·병실·침상·낙상 고위험·위치·마지막 방�
   expect(card(cards, '이OO')).not.toHaveTextContent('낙상 고위험')
 })
 
-test('경보가 열리면 그 환자가 위로 오고 카드·마커에 경보가 보인다', async () => {
+test('경보가 열리면 그 환자가 위로 오고 카드·마커에 경보 종류가 보인다', async () => {
   const { cards, markers } = await openWard()
   expect(within(cards).getAllByRole('button')[0]).toHaveTextContent('김OO')
 
@@ -40,7 +40,9 @@ test('경보가 열리면 그 환자가 위로 오고 카드·마커에 경보�
   expect(within(cards).getAllByRole('button')[0]).toBe(lee)
   expect(lee).toHaveAttribute('data-alert', 'exit_approach')
   expect(lee).toHaveTextContent(/이탈 접근 \d{2}:\d{2} · 도착 대기/)
-  expect(marker(markers, '이OO')).toHaveAttribute('data-alert')
+  // 이탈 접근은 사각형 마커. 색을 못 구분해도 종류가 보인다
+  expect(marker(markers, '이OO')).toHaveAttribute('data-alert', 'exit_approach')
+  expect(marker(markers, '이OO').querySelector('path')).toBeInTheDocument()
   expect(marker(markers, '김OO')).not.toHaveAttribute('data-alert')
 })
 

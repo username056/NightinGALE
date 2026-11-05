@@ -44,13 +44,13 @@
   gap: 8px;
   padding: 10px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   cursor: pointer;
 }
 
 .candidate:has(input:checked) {
   border-color: var(--color-accent);
-  background: #ddf4ff;
+  background: var(--color-selected);
 }
 
 .error {
@@ -61,11 +61,11 @@
 .submit {
   padding: 8px 12px;
   font: inherit;
-  font-weight: 600;
-  color: #fff;
+  font-weight: var(--button-weight);
+  color: var(--color-on-accent);
   background: var(--color-accent);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-button);
   cursor: pointer;
 }
 

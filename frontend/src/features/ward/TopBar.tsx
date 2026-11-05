@@ -1,5 +1,12 @@
-// 상단 바: 병동 이름 · 서버 연결 · 현재 시각 · 센서 상태 · 소리 · 로그인 간호사 (계획서 3절)
+// 상단 바: 병동 이름 · 서버 연결 · 현재 시각 · 센서 상태 · 화면(낮·야간, 멀리 보기) · 소리 · 로그인 간호사 (계획서 3절)
 import { formatTimeWithSeconds } from '../../lib/time.ts'
+import {
+  MODE_SETTINGS,
+  resolveMode,
+  useDisplay,
+  type Mode,
+  type ModeSetting,
+} from '../../platform/display.ts'
 import { usePlatform, useSoundUnlocked } from '../../platform/index.ts'
 import type { ConnectionStatus, WardState } from '../../realtime/index.ts'
 import { useAuth } from '../auth/session.ts'
@@ -14,6 +21,12 @@ const STATUS_LABEL: Record<ConnectionStatus, string> = {
   stopped: '중지',
 }
 
+const MODE_LABEL: Record<Mode, string> = { day: '주간', night: '야간' }
+
+function modeText(mode: ModeSetting, now: number): string {
+  return mode === 'auto' ? `자동(${MODE_LABEL[resolveMode(mode, now)]})` : MODE_LABEL[mode]
+}
+
 interface TopBarProps {
   ward: WardState | null
   status: ConnectionStatus
@@ -25,6 +38,12 @@ export function TopBar({ ward, status, now, onSignOut }: TopBarProps) {
   const { nurse } = useAuth()
   const { sound } = usePlatform()
   const soundOn = useSoundUnlocked()
+  const mode = useDisplay((d) => d.mode)
+  const setMode = useDisplay((d) => d.setMode)
+  const far = useDisplay((d) => d.density === 'far')
+  const setDensity = useDisplay((d) => d.setDensity)
+  // 누를 때마다 자동 → 주간 → 야간
+  const nextMode = MODE_SETTINGS[(MODE_SETTINGS.indexOf(mode) + 1) % MODE_SETTINGS.length]
 
   return (
     <header className={styles.bar}>
@@ -35,6 +54,23 @@ export function TopBar({ ward, status, now, onSignOut }: TopBarProps) {
       <time className={styles.clock}>{formatTimeWithSeconds(new Date(now).toISOString())}</time>
       {ward && <SensorStatus devices={Object.values(ward.devices)} now={now} />}
       <span className={styles.spacer} />
+      <button
+        type="button"
+        className={styles.toggle}
+        title="누를 때마다 자동(서울 22~07시 야간) → 주간 → 야간"
+        onClick={() => setMode(nextMode)}
+      >
+        화면 {modeText(mode, now)}
+      </button>
+      <button
+        type="button"
+        className={styles.toggle}
+        aria-pressed={far}
+        title="떨어져서 볼 때 이름·경보·경과 시간을 크게"
+        onClick={() => setDensity(far ? 'normal' : 'far')}
+      >
+        멀리 보기
+      </button>
       {soundOn ? (
         <span className={styles.muted}>소리 켜짐</span>
       ) : (

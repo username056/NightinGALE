@@ -26,8 +26,8 @@
   align-items: flex-start;
   gap: 6px;
   padding: 10px;
-  background: #fff8c5;
-  border-radius: 6px;
+  background: var(--color-highlight);
+  border-radius: var(--radius-control);
 }
 
 .reason {
@@ -39,8 +39,11 @@
   width: 100%;
   padding: 6px 8px;
   font: inherit;
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
+  color: inherit;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-bottom-color: var(--input-border-bottom);
+  border-radius: var(--radius-control);
   resize: none;
 }
 

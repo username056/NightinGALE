@@ -5,32 +5,48 @@
   height: 100%;
   padding: 0 16px;
   font-size: 14px;
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
+  color: var(--topbar-text);
+  background: var(--topbar-bg);
+  border-bottom: 1px solid var(--topbar-border);
 }
 
 .ward {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--ward-title-size);
 }
 
+/* 상태 색(--c)을 꽉 찬 바탕으로 쓰거나(기본), 점으로만 쓴다(--status-tint: 0%) */
 .status {
+  --c: var(--color-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 2px 8px;
   font-size: 13px;
-  border-radius: 999px;
-  color: #fff;
-  background: var(--color-muted);
+  border-radius: var(--radius-pill);
+  color: var(--status-text);
+  background: color-mix(in srgb, var(--c) var(--status-tint), var(--status-base));
+}
+
+.status::before {
+  content: '';
+  display: var(--status-dot);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
 }
 
 .status[data-status='live'] {
-  background: var(--color-ok);
+  --c: var(--color-ok);
 }
 
 .status[data-status='reconnecting'] {
-  background: var(--color-critical);
+  --c: var(--color-critical);
 }
 
 .clock {
+  font-family: var(--font-numeric);
   font-variant-numeric: tabular-nums;
   font-size: 16px;
 }
@@ -40,25 +56,56 @@
 }
 
 .muted {
-  color: var(--color-muted);
+  color: var(--topbar-muted);
 }
 
 .start {
   padding: 4px 12px;
+  font: inherit;
   font-size: 14px;
-  font-weight: 600;
-  color: #fff;
+  font-weight: var(--button-weight);
+  color: var(--color-on-warning);
   background: var(--color-warning);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-button);
   cursor: pointer;
 }
 
 .link {
   padding: 0;
+  font: inherit;
   font-size: 14px;
-  color: var(--color-accent);
+  color: var(--topbar-link);
   background: none;
   border: none;
   cursor: pointer;
+}
+
+/* 화면 설정 버튼. 센서 요약처럼 평소에는 글자만 */
+.toggle {
+  padding: 2px 8px;
+  font: inherit;
+  color: var(--topbar-muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
+  cursor: pointer;
+}
+
+.toggle:hover,
+.toggle[aria-pressed='true'] {
+  border-color: var(--topbar-border);
+}
+
+.toggle[aria-pressed='true'] {
+  color: var(--topbar-text);
+  font-weight: var(--weight-strong);
+}
+
+:global([data-density='far']) .clock {
+  font-size: 24px;
+}
+
+:global([data-density='far']) .ward {
+  font-size: 22px;
 }

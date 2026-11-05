@@ -4,7 +4,9 @@ import { useEffect, useRef } from 'react'
 import type { Patient } from '../../api/types.ts'
 import { formatAgo, formatTime } from '../../lib/time.ts'
 import type { WardState } from '../../realtime/index.ts'
-import { EVENT_KIND_LABEL } from '../alerts/labels.ts'
+import { AlertIcon } from '../alerts/AlertShape.tsx'
+import { escalationOf } from '../alerts/escalation.ts'
+import { byPriority, EVENT_KIND_LABEL } from '../alerts/labels.ts'
 import { POSITION_STATE_LABEL } from '../map/labels.ts'
 import { MONITORING_REASON_LABEL } from './labels.ts'
 import styles from './PatientList.module.css'
@@ -18,10 +20,7 @@ interface Props {
 
 export function PatientList({ ward, now, selectedId, onSelect }: Props) {
   const events = Object.values(ward.openEvents)
-  const alertOf = (id: string) =>
-    events
-      .filter((e) => e.emrPatientId === id)
-      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))[0]
+  const alertOf = (id: string) => events.filter((e) => e.emrPatientId === id).sort(byPriority)[0]
   // 경보 있는 환자가 위로. 나머지는 명단 순서를 지킨다(sort 는 안정 정렬)
   const patients = [...ward.patients].sort(
     (a, b) => Number(!!alertOf(b.emrPatientId)) - Number(!!alertOf(a.emrPatientId)),
@@ -79,6 +78,7 @@ function PatientCard({
         className={styles.card}
         aria-pressed={selected}
         data-alert={alert ? alert.kind : undefined}
+        data-escalation={alert ? escalationOf(alert, now) || undefined : undefined}
         data-unmonitored={unmonitored || undefined}
         onClick={onSelect}
       >
@@ -92,6 +92,7 @@ function PatientCard({
 
         {alert && (
           <span className={styles.alert}>
+            <AlertIcon kind={alert.kind} />
             <strong>{EVENT_KIND_LABEL[alert.kind]}</strong> {formatTime(alert.occurredAt)} ·{' '}
             {alert.deliveryFailed
               ? '전달 안 됨'

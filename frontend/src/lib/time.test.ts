@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { ageSeconds, formatAgo, formatDateTime, formatTime, formatTimeWithSeconds } from './time.ts'
+import {
+  ageSeconds,
+  formatAgo,
+  formatDateTime,
+  formatTime,
+  formatTimeWithSeconds,
+  isNightTime,
+} from './time.ts'
 
 describe('Asia/Seoul 표시', () => {
   // 12:40:05Z = 21:40:05 KST
@@ -42,5 +49,15 @@ describe('경과 시간', () => {
 
   test('미래 시각은 0초로 본다', () => {
     expect(ageSeconds(before(-10), now)).toBe(0)
+  })
+})
+
+describe('야간 시간대', () => {
+  test('서울 22시부터 다음 날 7시 전까지가 야간이다', () => {
+    // 13:00Z = 22:00 KST, 21:59Z = 06:59 KST, 22:00Z = 07:00 KST
+    expect(isNightTime(Date.parse('2026-10-28T12:59:00Z'))).toBe(false)
+    expect(isNightTime(Date.parse('2026-10-28T13:00:00Z'))).toBe(true)
+    expect(isNightTime(Date.parse('2026-10-28T21:59:00Z'))).toBe(true)
+    expect(isNightTime(Date.parse('2026-10-28T22:00:00Z'))).toBe(false)
   })
 })
