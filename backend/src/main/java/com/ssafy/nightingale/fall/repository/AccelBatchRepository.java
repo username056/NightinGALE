@@ -103,6 +103,15 @@ public class AccelBatchRepository {
         });
   }
 
+  /**
+   * 서버가 {@code before} 보다 먼저 받은 행을 지운다(보관 기간이 지난 원시값).
+   *
+   * @return 지운 행 수
+   */
+  public int deleteReceivedBefore(Instant before) {
+    return jdbcTemplate.update("DELETE FROM accel_batch WHERE received_at < ?", utc(before));
+  }
+
   private static java.sql.Array bigintArray(Connection connection, List<Long> values)
       throws SQLException {
     return connection.createArrayOf("int8", values.toArray());

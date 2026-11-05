@@ -99,6 +99,8 @@ nightingale:
     sample-rate-hz: 50 # 태그 샘플링. 창 2초 = 100샘플, 판정 간격 0.2초 = 10샘플
     max-lag: 60s # AI 가 느려 판정이 이만큼 밀리면 오래된 묶음부터 버린다. 그 전까지는 늦어도 전부 판정
     lag-warn: 5s # 판정이 이만큼 밀리면 경고 로그
+    # 받은 지 이만큼 지난 가속도 원시값(accel_batch)을 지운다. 0 이면 보관. 게이트웨이 재전송(최대 60초)보다 길게
+    retention: ${NIGHTINGALE_FALL_RETENTION:5m}
   positioning:
     # 위치 팀 프로그램이 MQTT 로 보내는 계산된 위치(POS-02). 메모리에 태그별 마지막 위치만 두고 position.updated 로 보낸다
     mqtt:
