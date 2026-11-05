@@ -38,7 +38,8 @@ final class FallTestData {
         2,
         Duration.ofSeconds(5),
         maxLag,
-        Duration.ofSeconds(5));
+        Duration.ofSeconds(5),
+        Duration.ofMinutes(5));
   }
 
   /** 순번 {@code fromSeq} 부터 {@code count} 개, 태그 시각은 순번 × 20ms */

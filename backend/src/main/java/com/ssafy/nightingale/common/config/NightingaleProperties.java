@@ -104,6 +104,9 @@ public record NightingaleProperties(
    * @param merge 같은 태그의 마지막 경보 창에서 이 시간 안에 다시 울리면 새 경보 대신 기존 경보를 갱신
    * @param maxLag 판정이 밀려도 되는 한도(데이터 시간). AI 가 이보다 오래 느리면 오래된 묶음부터 버린다. 낙상은 늦은 경보도 의미가 있어 짧게 잡지 않는다
    * @param lagWarn 판정이 이만큼 밀리면 경고 로그를 남긴다(버리기 전에 알 수 있게)
+   * @param retention 받은 지 이만큼 지난 가속도 원시값({@code accel_batch})을 지운다. 0 이면 지우지 않는다. 판정은 메모리의 창으로 하고
+   *     경보는 {@code alert} 에 남으므로 원시값이 없어도 된다. 다만 중복 저장 확인이 저장된 순번을 보므로, 게이트웨이가 늦게 다시 보낼 수 있는 시간(C33
+   *     게이트웨이는 60초까지 쌓아 둔다)보다 길게 둔다
    */
   public record Fall(
       String aiBaseUrl,
@@ -115,7 +118,8 @@ public record NightingaleProperties(
       @DefaultValue("2") int consecutiveWindows,
       @DefaultValue("5s") Duration merge,
       @DefaultValue("60s") Duration maxLag,
-      @DefaultValue("5s") Duration lagWarn) {
+      @DefaultValue("5s") Duration lagWarn,
+      @DefaultValue("5m") Duration retention) {
 
     /** 창 하나의 샘플 수(50Hz·2초면 100) */
     public int windowSamples() {
