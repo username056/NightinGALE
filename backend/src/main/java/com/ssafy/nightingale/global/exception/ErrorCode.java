@@ -59,6 +59,7 @@ public enum ErrorCode {
   CHARTING_DRAFT_FIELD_DUPLICATED(HttpStatus.BAD_REQUEST, "같은 초안 필드가 요청에 중복되어 있습니다."),
   CHARTING_DRAFT_FIELD_UNKNOWN(HttpStatus.BAD_REQUEST, "차팅 양식에 없는 필드입니다."),
   CHARTING_DRAFT_NOT_FOUND(HttpStatus.NOT_FOUND, "초안을 찾을 수 없습니다."),
+  CHARTING_CAPTURE_NOT_FOUND(HttpStatus.NOT_FOUND, "구술 접수를 찾을 수 없습니다."),
   CHARTING_DRAFT_VERSION_CONFLICT(HttpStatus.CONFLICT, "초안이 다른 요청에서 수정되었습니다. 최신 초안을 다시 조회하세요."),
   CHARTING_DRAFT_NOT_EDITABLE(HttpStatus.CONFLICT, "DRAFT 상태의 초안만 수정할 수 있습니다."),
 

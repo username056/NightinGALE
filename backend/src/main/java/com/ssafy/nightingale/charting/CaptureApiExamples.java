@@ -106,5 +106,22 @@ final class CaptureApiExamples {
        "code": "CHARTING_AUDIO_ALREADY_USED"}
       """;
 
+  static final String DRAFT_PENDING =
+      """
+      {"captureId": "3a4b5c6d-7e8f-4a0b-9c1d-2e3f4a5b6c7d", "draftId": null}
+      """;
+
+  static final String DRAFT_FOUND =
+      """
+      {"captureId": "3a4b5c6d-7e8f-4a0b-9c1d-2e3f4a5b6c7d",
+       "draftId": "11111111-1111-1111-1111-111111111111"}
+      """;
+
+  static final String CAPTURE_NOT_FOUND =
+      """
+      {"type": "about:blank", "title": "Not Found", "status": 404,
+       "detail": "구술 접수를 찾을 수 없습니다.", "code": "CHARTING_CAPTURE_NOT_FOUND"}
+      """;
+
   private CaptureApiExamples() {}
 }
