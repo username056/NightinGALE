@@ -21,7 +21,7 @@
 | 단계 | 하는 곳 | 내용 |
 |---|---|---|
 | ① 수신·저장 | `SensorBatchController` → `AccelIngestService` | C33 이 태그별 샘플 묶음을 보냄(`POST /api/internal/sensor-batches`, `X-Service-Key` GATEWAY). 태그당 한 번에 최대 500개(10초). `accel_batch` 에 저장하고 `ackSeq`(받은 마지막 순번) 응답 |
-| ② 창 만들기 | `TagStream`, `TagPipeline` | 태그마다 샘플을 이어 붙여 10샘플(0.2초)마다 최근 창 하나를 자름. 창 길이 `nightingale.fall.window` **기본 2초 → 5초로 바꿔야 함** |
+| ② 창 만들기 | `TagStream`, `TagPipeline` | 태그마다 샘플을 이어 붙여 10샘플(0.2초)마다 최근 창 하나를 자름. 창 길이 `nightingale.fall.window` 기본 5초(250샘플) |
 | ③ 점수 | `HttpFallScorer` → **이 서버** | 창 하나(250샘플)를 보내고 점수를 받음. 1초 안에 응답이 없거나 실패하면 그 창은 누락 |
 | ④ 판정 | `FallAlarmTracker` | 점수 ≥ 임계값인 창이 **2개 연속**이면 경보. 직전 경보 창 끝에서 **5초 안**에 다시 울리면 같은 사건으로 묶어 기존 경보만 갱신. 누락·끊긴 창이 끼면 처음부터 셈 |
 | ⑤ 경보·알림 | `FallAlertWriter` → `AlertService` → `RealtimePublisher` | `alert` 에 `FALL_SUSPECT` 저장(환자: 그 시각 태그에 연결된 환자, 병동: 태그 장치의 병동). 저장 직후 `/ws/wards/{wardId}` 로 `SAFETY_EVENT_CREATED` 전송 |
@@ -144,7 +144,8 @@ uv run python -m serve.replay ../../ai/Fall/data/Our_DataSet/raw/P02_S01 --url h
 | 환경 변수 | 로컬 | 서버 | 이유 |
 |---|---|---|---|
 | `FALL_AI_BASE_URL` | `http://127.0.0.1:8000` | `http://fall-ai:8000` | 비어 있으면 백엔드는 저장만 하고 판정 안 함 |
-| `NIGHTINGALE_FALL_WINDOW` | `5s` | `5s` | 기본 2초(100샘플)면 이 서버가 422 로 거절 |
+
+- 판정 창은 백엔드 기본값이 5초(`nightingale.fall.window`)라 따로 넣지 않는다. 창 길이가 다른 모델로 바꾸면 `NIGHTINGALE_FALL_WINDOW` 를 함께 넣는다(짧으면 이 서버가 422 로 거절)
 
 ### 7.1 1단계: 로컬, 녹화 데이터 재생
 
@@ -156,7 +157,7 @@ uv run python -m serve.replay ../../ai/Fall/data/Our_DataSet/raw/P02_S01 --url h
 | 순서 | 할 일 | 내용 |
 |---|---|---|
 | ① | fall-ai 켜기 | 4절 컨테이너(볼륨으로 모델 묶음 연결) |
-| ② | 백엔드 켜기 | `cd backend && FALL_AI_BASE_URL=http://127.0.0.1:8000 NIGHTINGALE_FALL_WINDOW=5s ./gradlew bootRun` (local 프로파일, postgres·rustfs·mock-emr 자동 기동) |
+| ② | 백엔드 켜기 | `cd backend && FALL_AI_BASE_URL=http://127.0.0.1:8000 ./gradlew bootRun` (local 프로파일, postgres·rustfs·mock-emr 자동 기동) |
 | ③ | 녹화 데이터 보내기 | `accel.csv` 를 FD-01 형식으로 바꿔 실제 시간 간격으로 `POST /api/internal/dev/sensor-batches`(FD-01R, `X-Service-Key` REPLAY, local 전용) |
 | ④ | 결과 보기 | 백엔드 로그 `fall suspect alert created ... score=`, `alert` 테이블 `FALL_SUSPECT` 행, 대시보드 또는 `ws://localhost:8080/ws/wards/{wardId}` 알림 |
 
@@ -177,8 +178,8 @@ uv run python -m serve.replay ../../ai/Fall/data/Our_DataSet/raw/P02_S01 --url h
 | 순서 | 할 일 | 비고 |
 |---|---|---|
 | ① | 모델 묶음을 서버 `/srv/nightingale/models/harnet_h3/` 에 복사 | scp, 서버 키 필요(7.3). **CI 작업 폴더(`/home/ubuntu/gitlab-runner/builds/...`) 안은 안 됨**: 다음 CI 작업이 `git clean -ffdx` 로 커밋 안 된 파일(`ai/Fall/runs/` 포함)을 지운다 |
-| ② | `infra/compose.yaml` 에 `fall-ai` 추가, backend 환경 변수 두 개 추가 | 반영됨(아래). 서버 설정이라 **서버 담당과 합의 후 반영**(infra README 규칙) |
-| ③ | dev 머지 → CI 배포 | `deploy-backend.sh` 가 `compose build`·`up -d` 로 fall-ai 까지 올림. 첫 빌드는 이미지(약 1.2GB)를 받느라 오래 걸림 |
+| ② | `infra/compose.yaml` 에 `fall-ai` 추가, backend 에 `FALL_AI_BASE_URL` 추가 | 반영됨(아래). 서버 설정이라 **서버 담당과 합의 후 반영**(infra README 규칙) |
+| ③ | dev 머지 → CI 배포 | `deploy-backend.sh` 가 fall-ai 까지 빌드해 올림. 첫 빌드는 이미지(약 1.2GB)를 받느라 오래 걸림. fall-ai 빌드 실패·모델 폴더 없음·헬스체크 실패는 경고만 남기고 백엔드 배포는 계속한다([infra README](../../infra/README.md)) |
 | ④ | 태그 착용, C33 켜기 → 일상 동작 → 낙상 동작 | 일상 동작 중 오경보 없는지, 낙상 때 대시보드 알림이 뜨는지 |
 
 `infra/compose.yaml` 에 들어간 내용:
@@ -186,8 +187,7 @@ uv run python -m serve.replay ../../ai/Fall/data/Our_DataSet/raw/P02_S01 --url h
 ```yaml
   backend:
     environment:
-      FALL_AI_BASE_URL: http://fall-ai:8000
-      NIGHTINGALE_FALL_WINDOW: 5s   # 빠지면 기본 2초 창 → fall-ai 가 모든 창을 422 로 거부해 경보가 나지 않는다
+      FALL_AI_BASE_URL: http://fall-ai:8000   # 판정 창은 백엔드 기본값 5초
 
   fall-ai:
     build: ../backend/fall-ai

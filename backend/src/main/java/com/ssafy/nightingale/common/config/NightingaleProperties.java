@@ -98,7 +98,8 @@ public record NightingaleProperties(
    * @param aiConnectTimeout AI 서버 연결 대기 한도
    * @param aiReadTimeout AI 서버 응답 대기 한도. 넘으면 그 창은 누락으로 보고 연속 판정을 끊는다
    * @param sampleRateHz 태그 샘플링 주기. 창·간격의 샘플 수를 여기서 계산한다
-   * @param window 판정 창 길이(과거 2초)
+   * @param window 판정 창 길이(과거 5초). 낙상 AI 모델(harnet5 H3)의 입력 길이와 같아야 한다. 짧으면 AI 가 모든 창을 422 로 거절해 경보가
+   *     나지 않는다
    * @param hop 판정 간격(0.2초마다 한 번)
    * @param consecutiveWindows 점수가 임계값 이상인 창이 이만큼 이어지면 경보
    * @param merge 같은 태그의 마지막 경보 창에서 이 시간 안에 다시 울리면 새 경보 대신 기존 경보를 갱신
@@ -115,7 +116,7 @@ public record NightingaleProperties(
       @DefaultValue("500ms") Duration aiConnectTimeout,
       @DefaultValue("1s") Duration aiReadTimeout,
       @DefaultValue("50") int sampleRateHz,
-      @DefaultValue("2s") Duration window,
+      @DefaultValue("5s") Duration window,
       @DefaultValue("200ms") Duration hop,
       @DefaultValue("2") int consecutiveWindows,
       @DefaultValue("5s") Duration merge,
@@ -124,7 +125,7 @@ public record NightingaleProperties(
       @DefaultValue("5m") Duration retention,
       @DefaultValue("false") boolean uwbDebug) {
 
-    /** 창 하나의 샘플 수(50Hz·2초면 100) */
+    /** 창 하나의 샘플 수(50Hz·5초면 250) */
     public int windowSamples() {
       return Math.toIntExact(sampleRateHz * window.toMillis() / 1000);
     }

@@ -32,10 +32,10 @@ docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
 | `nginx/nightingale.conf` | Nginx 사이트 설정 (HTTPS) |
 | `nginx/nightingale-bootstrap.conf` | 인증서 받기 전에 쓰는 HTTP 설정 |
 | `nginx/snippets/nightingale-proxy.conf` | 백엔드로 넘길 때 붙이는 헤더 |
-| `compose.yaml` | 2단계 운영 compose: backend·postgres·rustfs·mock-emr. 백엔드는 `127.0.0.1:8080`, RustFS S3 API 는 `127.0.0.1:9000` 에만 연다 |
+| `compose.yaml` | 2단계 운영 compose: backend·postgres·rustfs·mock-emr·fall-ai. 백엔드는 `127.0.0.1:8080`, RustFS S3 API 는 `127.0.0.1:9000` 에만 연다. fall-ai 는 포트를 열지 않는다 |
 | `.env.example` | 서버 `.env` 에 들어갈 이름. 값은 `server/init-env.sh` 가 채운다 |
 | `server/init-env.sh` | 서버 `.env` 를 만든다. 이미 있으면 `.env.example` 에 새로 생긴 항목만 덧붙인다. 비밀번호·서비스 키·JWT 키는 무작위 |
-| `server/deploy-backend.sh` | 백엔드 배포: 빌드 → 기동 → 헬스체크. 실패하면 백엔드 로그를 출력하고 배포 전 이미지로 되돌린다. 3단계 CI 도 쓴다 |
+| `server/deploy-backend.sh` | 백엔드 배포: 빌드 → 기동 → 헬스체크. 실패하면 백엔드 로그를 출력하고 배포 전 이미지로 되돌린다. fall-ai 의 빌드 실패·모델 없음·헬스체크 실패는 배포를 막지 않고 경고(종료 코드 3)로 끝난다. 3단계 CI 도 쓴다 |
 | `server/deploy-frontend.sh` | 대시보드 배포: `frontend/Dockerfile` 로 빌드해 `dist/` 만 꺼내 `/srv/nightingale/frontend` 를 바꾼다. 서버에 Node 불필요. 3단계 CI 도 쓴다 |
 | `server/setup-runner.sh` | 3단계 CI Runner 설치: GitLab Runner(shell executor, job 1개씩, ubuntu 계정), JDK 21 |
 | `server/notify-failure.sh` | 3단계 배포 실패 알림: MM 알림 채널에 머지한 사람을 @멘션한다. 웹훅 주소는 서버 `/srv/nightingale/mm-webhook` 에서 읽는다 |
@@ -236,6 +236,7 @@ cd /srv/nightingale && mv frontend frontend.bad && mv frontend.prev frontend && 
 |---|---|---|
 | MR 검사 | MR 화면의 파이프라인 → 실패한 job 로그 | 영향 없음 |
 | 백엔드 배포 | `deploy-backend` job 로그. 컨테이너 상태와 백엔드 로그 끝부분이 찍힌다 | 배포 전 이미지로 자동으로 되돌린다 |
+| 백엔드 배포 경고(주황) | `deploy-backend` job 로그 끝의 `경고` 목록. fall-ai 빌드 실패, 모델 폴더(`/srv/nightingale/models/harnet_h3`) 없음, fall-ai 헬스체크 실패 중 하나다 | 백엔드는 새 버전으로 돈다. 낙상 판정만 멈춘다(가속도는 저장). MM 알림은 가지 않는다 |
 | 대시보드 배포 | `deploy-frontend` job 로그 | 빌드가 실패하면 바꾸지 않는다. 바꾼 뒤 문제가 보이면 2-2단계 되돌리기 |
 
 - 배포가 실패하면 `notify-failure` job 이 MM 알림 채널에 머지한 사람을 @멘션하고 파이프라인 링크를 남긴다. 어느 job 이 실패했는지는 링크에서 본다. MR 검사 실패는 채널에 올리지 않는다. MR 화면과 GitLab 메일로 본인이 안다.

@@ -82,10 +82,10 @@ class FallPipelineIntegrationTest {
                     List.of("ACCEL_CHANGE"),
                     new WindowScore.AccelQuality(0.0, 0.0))));
 
-    // 3초(150샘플): 창 6개 → 2번째 창에서 경보, 나머지 4개는 같은 경보로 묶임
-    send(batch(TAG, bootId, 1, 150));
+    // 6초(300샘플): 기본 5초 창 6개 → 2번째 창에서 경보, 나머지 4개는 같은 경보로 묶임
+    send(batch(TAG, bootId, 1, 300));
 
-    String eventId = TAG + ":" + bootId + ":110";
+    String eventId = TAG + ":" + bootId + ":260";
     awaitUntil(() -> "5".equals(nAlarms(eventId)));
     Map<String, Object> alert =
         jdbcTemplate.queryForMap(
@@ -121,7 +121,7 @@ class FallPipelineIntegrationTest {
     given(fallScorer.score(any()))
         .willReturn(Optional.of(new WindowScore("test-model", 0.6, 0.1, null, List.of(), null)));
 
-    send(batch(TAG, bootId, 1, 150));
+    send(batch(TAG, bootId, 1, 300));
 
     // 창 6개를 다 볼 때까지 기다린 뒤 경보가 없는지 확인
     verify(fallScorer, timeout(WAIT.toMillis()).times(6)).score(any());
