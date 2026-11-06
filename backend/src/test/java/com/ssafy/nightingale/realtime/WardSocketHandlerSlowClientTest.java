@@ -33,6 +33,9 @@ class WardSocketHandlerSlowClientTest {
 
   private static final String WARD_ID = "ward-slow";
 
+  /** 다른 스레드의 전송·닫기를 기다리는 한도. 정상이면 바로 끝나고, CI 서버가 바쁠 때만 길어진다 */
+  private static final Duration WAIT = Duration.ofSeconds(10);
+
   private final ObjectMapper objectMapper = JsonMapper.builder().build();
   private final WardSocketHandler handler = new WardSocketHandler(objectMapper);
 
@@ -69,14 +72,17 @@ class WardSocketHandlerSlowClientTest {
     handler.afterConnectionEstablished(stuck);
     handler.afterConnectionEstablished(fastSession(fastReceived));
 
+    // 정상 연결은 한 건씩 받고 다음을 보낸다. 몰아서 보내면 CI 서버가 바쁠 때 정상 연결의 전송 스레드가 늦게 돌아
+    // 그 줄도 넘쳐 함께 끊긴다(S15P31C101-600). 이렇게 하면 멈춘 연결의 줄만 넘친다
+    List<Long> fastSeqs = new ArrayList<>();
     for (int i = 0; i < total; i++) {
       handler.broadcast(WARD_ID, "test.ping", List.of());
+      fastSeqs.addAll(seqs(fastReceived, 1));
     }
 
-    verify(stuck, timeout(2_000)).close(CloseStatus.SESSION_NOT_RELIABLE);
+    verify(stuck, timeout(WAIT.toMillis())).close(CloseStatus.SESSION_NOT_RELIABLE);
     assertThat(handler.subscriberCount(WARD_ID)).isEqualTo(1);
-    assertThat(seqs(fastReceived, total))
-        .isEqualTo(LongStream.rangeClosed(1, total).boxed().toList());
+    assertThat(fastSeqs).isEqualTo(LongStream.rangeClosed(1, total).boxed().toList());
   }
 
   /** sendMessage 가 {@link #unblock} 전까지 돌아오지 않는 연결. 화면이 꺼져 메시지를 안 읽는 폰 역할. */
@@ -116,7 +122,7 @@ class WardSocketHandlerSlowClientTest {
   private List<Long> seqs(BlockingQueue<String> received, int count) throws Exception {
     List<Long> seqs = new ArrayList<>();
     for (int i = 0; i < count; i++) {
-      String json = received.poll(2, TimeUnit.SECONDS);
+      String json = received.poll(WAIT.toMillis(), TimeUnit.MILLISECONDS);
       assertThat(json).as("message %d of %d", i + 1, count).isNotNull();
       seqs.add(objectMapper.readTree(json).get("seq").asLong());
     }
