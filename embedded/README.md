@@ -10,6 +10,7 @@
 | uwb/stella_two_phones | 스텔라 한 대가 폰 두 대와 동시에 측거되는지 확인하는 스케치(세션 2개, 프리앰블 10·11) |
 | uwb/stella_tag_ble | **환자 태그 기본 스케치.** BLE(NUS, 이름 NG-TAG-3333)로 대기하다가 간호사 폰이 연결해 주소·세션을 보내면 그때 UWB 대답 세션을 연다. 폰 주소를 코드에 적지 않아도 되고, 폰이 없을 땐 UWB를 안 켜 전력을 아낀다 |
 | uwb/positioning | 앵커 3개 2차원 위치 추정식 검증 스크립트(Python) |
+| uwb_fall_3anchor | 앵커 3개(C33 A·B, Stella C) + 태그 1개로 낙상(가속도 BLE)과 UWB 거리 3개를 함께 서버로 보내는 펌웨어. 앵커 A 가 낙상 게이트웨이, 앵커 B 가 C 거리를 BLE 로 받아 중계. [README](uwb_fall_3anchor/README.md) |
 | uwb_wifi_coex | C33에서 UWB 측거와 Wi-Fi를 함께 쓰기 위한 코어 패치·라이브러리·수신기와 [설치·사용법](uwb_wifi_coex/README.md) |
 
 ## UWB 개발 환경
