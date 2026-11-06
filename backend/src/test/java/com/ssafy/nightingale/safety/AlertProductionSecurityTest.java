@@ -1,0 +1,96 @@
+package com.ssafy.nightingale.safety;
+
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.nurse.domain.NurseRef;
+import com.ssafy.nightingale.nurse.domain.Shift;
+import com.ssafy.nightingale.nurse.service.TokenService;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+/** 운영과 같은 permit-all=false 사용자 체인에서 ALM-04 역할 규칙(S15P31C101-596) */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(properties = "nightingale.security.permit-all=false")
+@ActiveProfiles("test")
+class AlertProductionSecurityTest {
+
+  private static final String STAFF_ID = "T596-SECURITY";
+
+  @Autowired private WebApplicationContext context;
+  @Autowired private TokenService tokenService;
+  @MockitoBean private AlertService alertService;
+
+  private MockMvc mockMvc;
+
+  @BeforeEach
+  void setUp() {
+    mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+  }
+
+  @Test
+  void productionChainRejectsMissingTokenBeforeReadingTheBody() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/alerts/" + UUID.randomUUID() + "/confirm")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+  }
+
+  @Test
+  void productionChainRejectsHeadNurseBeforeReadingTheBody() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/alerts/" + UUID.randomUUID() + "/confirm")
+                .header("Authorization", "Bearer " + token("HEAD_NURSE"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+  }
+
+  @Test
+  void productionChainLetsANurseReachTheController() throws Exception {
+    UUID alertId = UUID.randomUUID();
+    given(alertService.confirm(alertId, ConfirmResult.FALL, STAFF_ID))
+        .willReturn(
+            new ConfirmedAlert(
+                alertId, AlertStatus.CONFIRMED, ConfirmResult.FALL, Instant.now(), STAFF_ID));
+
+    mockMvc
+        .perform(
+            post("/api/alerts/" + alertId + "/confirm")
+                .header("Authorization", "Bearer " + token("NURSE"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"result\":\"FALL\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.confirmedBy").value(STAFF_ID));
+
+    verify(alertService).confirm(eq(alertId), eq(ConfirmResult.FALL), eq(STAFF_ID));
+  }
+
+  private String token(String role) {
+    return tokenService
+        .issue(new NurseRef(STAFF_ID, "테스트 간호사", role, "ward-3", Shift.DAY), Instant.now())
+        .value();
+  }
+}

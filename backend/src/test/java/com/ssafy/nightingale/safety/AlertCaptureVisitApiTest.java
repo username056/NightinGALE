@@ -18,13 +18,13 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-/** 경보·방문 API 골격의 요청 검증과 응답 형태(S15P31C101-424). 구술 접수(/api/captures)는 CaptureApiTest. */
+/**
+ * 방문 API 골격의 요청 검증과 응답 형태(S15P31C101-424). 경보 현장 확인은 AlertConfirmApiTest, 구술 접수는 CaptureApiTest.
+ */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 @ActiveProfiles("test")
 class AlertCaptureVisitApiTest {
-
-  private static final String ALERT_ID = "0f8e2c4a-6a7b-4c1d-9e2f-3b4a5c6d7e8f";
 
   @Autowired private WebApplicationContext context;
 
@@ -33,31 +33,6 @@ class AlertCaptureVisitApiTest {
   @BeforeEach
   void setUp() {
     mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-  }
-
-  @Test
-  void confirmingAFallReturnsAFollowUpDraft() throws Exception {
-    mockMvc
-        .perform(json(post("/api/alerts/" + ALERT_ID + "/confirm"), "{\"result\": \"FALL\"}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.alertId").value(ALERT_ID))
-        .andExpect(jsonPath("$.status").value("CONFIRMED"))
-        .andExpect(jsonPath("$.draftId").isNotEmpty());
-  }
-
-  @Test
-  void confirmingWithAMalformedAlertIdIsRejected() throws Exception {
-    mockMvc
-        .perform(json(post("/api/alerts/101/confirm"), "{\"result\": \"FALL\"}"))
-        .andExpect(status().isBadRequest());
-  }
-
-  @Test
-  void confirmingANonFallHasNoDraft() throws Exception {
-    mockMvc
-        .perform(json(post("/api/alerts/" + ALERT_ID + "/confirm"), "{\"result\": \"NOT_FALL\"}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.draftId").doesNotExist());
   }
 
   @Test

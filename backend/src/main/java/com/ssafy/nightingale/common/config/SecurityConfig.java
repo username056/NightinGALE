@@ -55,9 +55,9 @@ import tools.jackson.databind.ObjectMapper;
  *       realtime.WardHandshakeInterceptor} 가 토큰을 확인한다.
  * </ol>
  *
- * <p>역할이 정해진 API({@code POST /api/captures}, {@code GET /api/captures/{id}/draft}, 초안 API, 음성 업로드
- * 발급·완료는 NURSE)는 사용자 체인 두 개 모두에서 검사한다. {@code permit-all} 이어도 토큰 없이는 401, 다른 역할은 403 이고, 본문
- * 검증(400)보다 먼저 판정한다.
+ * <p>역할이 정해진 API({@code POST /api/captures}, {@code GET /api/captures/{id}/draft}, 초안 API, 경보 현장
+ * 확인, 음성 업로드 발급·완료는 NURSE)는 사용자 체인 두 개 모두에서 검사한다. {@code permit-all} 이어도 토큰 없이는 401, 다른 역할은 403 이고,
+ * 본문 검증(400)보다 먼저 판정한다.
  */
 @Configuration
 @EnableWebSecurity
@@ -86,6 +86,9 @@ public class SecurityConfig {
   private static final String[] AUDIO_UPLOAD_PATHS = {
     "/api/audio-assets", "/api/audio-assets/*/complete"
   };
+
+  /** ALM-04 경보 현장 확인(S15P31C101-596). 간호사(NURSE)만 */
+  private static final String ALERT_CONFIRM_PATH = "/api/alerts/*/confirm";
 
   private static final String NURSE_ROLE = "NURSE";
 
@@ -150,6 +153,8 @@ public class SecurityConfig {
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.GET, CAPTURE_DRAFT_PATH)
                     .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.POST, ALERT_CONFIRM_PATH)
+                    .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(DRAFTS_PATH)
@@ -183,6 +188,8 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, CAPTURES_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.GET, CAPTURE_DRAFT_PATH)
+                    .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.POST, ALERT_CONFIRM_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)
                     .hasRole(NURSE_ROLE)

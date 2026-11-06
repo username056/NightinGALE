@@ -1,10 +1,45 @@
 package com.ssafy.nightingale.safety;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 interface AlertRepository extends JpaRepository<Alert, UUID> {
 
   Optional<Alert> findByEventId(String eventId);
+
+  /**
+   * 현장 확인(ALM-04). OPEN 일 때만 CONFIRMED 로
+   *
+   * <ul>
+   *   <li>상태 조건부 갱신: 동시 확인 시 먼저 커밋한 쪽만 1행, 나머지 0행
+   *   <li>벌크 갱신이라 {@code @Version} 자동 증가 없음 → version 직접 증가
+   * </ul>
+   *
+   * @return 바뀐 행 수(0 또는 1)
+   */
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query(
+      """
+      update Alert a
+         set a.status = :confirmed,
+             a.result = :result,
+             a.confirmedBy = :staffId,
+             a.confirmedAt = :now,
+             a.updatedAt = :now,
+             a.version = a.version + 1
+       where a.id = :alertId
+         and a.status = :open
+      """)
+  int confirmIfOpen(
+      @Param("alertId") UUID alertId,
+      @Param("result") ConfirmResult result,
+      @Param("staffId") String staffId,
+      @Param("now") Instant now,
+      @Param("open") AlertStatus open,
+      @Param("confirmed") AlertStatus confirmed);
 }
