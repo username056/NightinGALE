@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.charting.domain.AudioAsset;
 import com.ssafy.nightingale.charting.domain.Capture;
 import com.ssafy.nightingale.charting.domain.CaptureCandidateTag;
@@ -24,19 +24,13 @@ import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 차팅 v3 Flyway 스키마와 JPA 매핑, DB 제약조건을 실제 PostgreSQL에서 검증한다. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
 @Transactional
-class ChartingSchemaIntegrationTest {
+class ChartingSchemaIntegrationTest extends AbstractIntegrationTest {
 
   @Autowired private JdbcTemplate jdbcTemplate;
   @Autowired private EntityManager entityManager;

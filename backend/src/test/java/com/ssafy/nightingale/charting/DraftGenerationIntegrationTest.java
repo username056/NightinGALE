@@ -10,15 +10,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.charting.ai.ConversationLine;
 import com.ssafy.nightingale.charting.ai.FdarExtractionException;
 import com.ssafy.nightingale.charting.ai.FdarExtractionFailure;
-import com.ssafy.nightingale.charting.ai.FdarModelClient;
 import com.ssafy.nightingale.charting.ai.FdarModelOutput;
 import com.ssafy.nightingale.charting.service.DraftGenerationService;
 import com.ssafy.nightingale.emr.client.EmrPatient;
-import com.ssafy.nightingale.emr.client.EmrPatientClient;
 import com.ssafy.nightingale.emr.client.EmrPatientStatus;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.nurse.domain.Shift;
@@ -35,20 +33,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 /** #322·#319·#320: 접수 한 건 → DB 초안. GMS·EMR 은 가짜, 저장·제약은 실제 PostgreSQL */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class DraftGenerationIntegrationTest {
+class DraftGenerationIntegrationTest extends AbstractIntegrationTest {
 
   private static final String STAFF_PREFIX = "T320-";
   private static final String TAG_PREFIX = "T320-tag-";
@@ -60,8 +51,6 @@ class DraftGenerationIntegrationTest {
   @Autowired private JdbcTemplate jdbcTemplate;
   @Autowired private WebApplicationContext context;
   @Autowired private TokenService tokenService;
-  @MockitoBean private FdarModelClient modelClient;
-  @MockitoBean private EmrPatientClient emrPatientClient;
 
   @AfterEach
   void cleanUp() {
@@ -107,7 +96,7 @@ class DraftGenerationIntegrationTest {
             2000);
     UUID u2 = insertUtterance(captureId, 2, "PATIENT", "아침부터 머리가 아파요.", 2100, 5000);
     insertUtterance(captureId, 3, "NURSE", "진통제 투여했어요.", 5200, 7000);
-    given(modelClient.generate(anyList()))
+    given(fdarModelClient.generate(anyList()))
         .willReturn(
             output(
                 Map.of(
@@ -149,7 +138,7 @@ class DraftGenerationIntegrationTest {
 
     @SuppressWarnings("unchecked")
     ArgumentCaptor<List<ConversationLine>> sent = ArgumentCaptor.forClass(List.class);
-    verify(modelClient).generate(sent.capture());
+    verify(fdarModelClient).generate(sent.capture());
     assertThat(sent.getValue())
         .extracting(ConversationLine::text)
         .first()
@@ -180,7 +169,8 @@ class DraftGenerationIntegrationTest {
     UUID captureId = seedCapture();
     insertCandidate(captureId, 1, linkedTag(patientId));
     insertUtterance(captureId, 1, "PATIENT", "아침부터 머리가 아파요.", 0, 3000);
-    given(modelClient.generate(anyList())).willReturn(output(Map.of("focus", field("두통", "u1"))));
+    given(fdarModelClient.generate(anyList()))
+        .willReturn(output(Map.of("focus", field("두통", "u1"))));
 
     mockMvc
         .perform(get("/api/captures/" + captureId + "/draft").header("Authorization", nurse))
@@ -225,7 +215,7 @@ class DraftGenerationIntegrationTest {
                 "SELECT patient_match_status FROM draft WHERE id = ?", String.class, draftId.get()))
         .isEqualTo("REVIEW_REQUIRED");
     assertThat(fieldsOf(draftId.get()).values()).allMatch(row -> row.get("value") == null);
-    verify(modelClient, never()).generate(anyList());
+    verify(fdarModelClient, never()).generate(anyList());
   }
 
   @Test
@@ -235,7 +225,7 @@ class DraftGenerationIntegrationTest {
     UUID captureId = seedCapture();
     insertCandidate(captureId, 1, linkedTag(patientId));
     insertUtterance(captureId, 1, "PATIENT", "머리가 아파요.", 0, 2000);
-    given(modelClient.generate(anyList()))
+    given(fdarModelClient.generate(anyList()))
         .willThrow(new FdarExtractionException(FdarExtractionFailure.TIMEOUT));
 
     UUID draftId = generationService.generate(captureId).orElseThrow();

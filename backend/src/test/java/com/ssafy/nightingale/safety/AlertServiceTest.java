@@ -5,17 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.common.model.Source;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
-import com.ssafy.nightingale.realtime.RealtimePublisher;
 import com.ssafy.nightingale.safety.dto.SafetyEventPayload;
-import com.ssafy.nightingale.ward.service.WardService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -30,28 +29,19 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 경보 저장·중복 처리·생성 알림 */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class AlertServiceTest {
+class AlertServiceTest extends AbstractIntegrationTest {
 
   private static final Instant OCCURRED_AT = Instant.parse("2026-11-03T05:12:30Z");
 
   @Autowired private AlertService alertService;
   @Autowired private AlertRepository alertRepository;
-  @Autowired private WardService wardService;
   @Autowired private JdbcTemplate jdbcTemplate;
   @Autowired private PlatformTransactionManager transactionManager;
-  @MockitoSpyBean private RealtimePublisher realtimePublisher;
 
   @Test
   void newAlertIsStoredOpenWithItsWardAndAnnounced() {
@@ -104,7 +94,7 @@ class AlertServiceTest {
 
     assertThat(second).isEqualTo(new CreatedAlert(first.alertId(), true));
     assertThat(countByEventId(eventId)).isEqualTo(1);
-    verify(realtimePublisher, times(1)).broadcast(anyString(), anyString(), any());
+    verify(realtimePublisher, times(1)).broadcast(anyString(), safetyMessage(), any());
   }
 
   @Test
@@ -132,7 +122,7 @@ class AlertServiceTest {
       assertThat(created).extracting(CreatedAlert::alertId).containsOnly(created.get(0).alertId());
       assertThat(created).filteredOn(c -> !c.duplicated()).hasSize(1);
       assertThat(countByEventId(eventId)).isEqualTo(1);
-      verify(realtimePublisher, times(1)).broadcast(anyString(), anyString(), any());
+      verify(realtimePublisher, times(1)).broadcast(anyString(), safetyMessage(), any());
     } finally {
       pool.shutdownNow();
     }
@@ -152,7 +142,7 @@ class AlertServiceTest {
     CreatedAlert created = alertService.createAlert(command(newEventId(), null, Map.of()));
 
     assertThat(alertRepository.findById(created.alertId())).isPresent();
-    verify(realtimePublisher, never()).broadcast(anyString(), anyString(), any());
+    verify(realtimePublisher, never()).broadcast(anyString(), safetyMessage(), any());
   }
 
   @Test
@@ -229,5 +219,10 @@ class AlertServiceTest {
   private int countByEventId(String eventId) {
     return jdbcTemplate.queryForObject(
         "SELECT count(*) FROM alert WHERE event_id = ?", Integer.class, eventId);
+  }
+
+  /** 경보 메시지(safety.*)만 센다. 같은 컨텍스트의 장치 상태 감시가 보내는 device.status 는 세지 않는다 */
+  private static String safetyMessage() {
+    return startsWith("safety.");
   }
 }

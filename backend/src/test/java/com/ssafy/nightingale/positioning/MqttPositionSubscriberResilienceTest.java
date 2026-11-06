@@ -8,12 +8,11 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import com.hivemq.client.mqtt.MqttClient;
 import com.hivemq.client.mqtt.datatypes.MqttQos;
 import com.hivemq.client.mqtt.mqtt3.Mqtt3BlockingClient;
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.common.config.NightingaleProperties;
 import com.ssafy.nightingale.device.service.DeviceService;
 import com.ssafy.nightingale.patient.service.PatientLinkService;
 import com.ssafy.nightingale.positioning.PositionTestSupport.Recorder;
-import com.ssafy.nightingale.ward.service.WardService;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
@@ -21,9 +20,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.containers.FixedHostPortGenericContainer;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -34,13 +30,9 @@ import tools.jackson.databind.ObjectMapper;
  * 브로커가 없거나 죽거나 인증을 요구할 때의 구독. 서버 기동 때 브로커가 없어도 기동은 막지 않고 브로커가 뜨면 붙는다. 브로커가 재시작되면 스스로 다시 붙어 다시 구독한다.
  * 아이디·비밀번호가 틀리면 붙지 못한 채 조용히 재시도만 하고, 맞으면 받는다. 테스트마다 브로커를 새로 띄우므로 느리다(수십 초). Docker 필요.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class MqttPositionSubscriberResilienceTest {
+class MqttPositionSubscriberResilienceTest extends AbstractIntegrationTest {
 
   @Autowired private DeviceService deviceService;
-  @Autowired private WardService wardService;
   @Autowired private PatientLinkService patientLinkService;
   @Autowired private ObjectMapper objectMapper;
 
@@ -69,7 +61,7 @@ class MqttPositionSubscriberResilienceTest {
     subscriber = subscriber("tcp://localhost:" + port, null, null);
 
     assertThatCode(subscriber::start).as("브로커 없이도 기동은 된다").doesNotThrowAnyException();
-    Thread.sleep(1_500);
+    await("첫 접속 실패 뒤 재시도", subscriber::isRetrying, 15);
     assertThat(subscriber.isSubscribed()).isFalse();
 
     broker = anonymousBrokerOnFixedPort(port);
@@ -132,15 +124,15 @@ class MqttPositionSubscriberResilienceTest {
 
     MqttPositionSubscriber wrong = subscriber(url, "nightingale", "wrong-pw");
     assertThatCode(wrong::start).doesNotThrowAnyException();
-    Thread.sleep(3_000);
+    // 재시도 상태가 됐으면 첫 접속이 거절된 것이다. 틀려도 포기하지 않고 재시도한다(비밀번호를 고치면 붙는다)
+    await("틀린 비밀번호로 거절된 뒤 재시도", wrong::isRetrying, 15);
     assertThat(wrong.isSubscribed()).as("틀린 비밀번호로는 구독되지 않는다").isFalse();
-    assertThat(wrong.isRetrying()).as("틀려도 포기하지 않고 재시도한다(비밀번호를 고치면 붙는다)").isTrue();
     wrong.stop();
     await("멈춘 뒤 재시도 종료", () -> !wrong.isRetrying(), 15);
 
     MqttPositionSubscriber anonymous = subscriber(url, null, null);
     anonymous.start();
-    Thread.sleep(3_000);
+    await("익명으로 거절된 뒤 재시도", anonymous::isRetrying, 15);
     assertThat(anonymous.isSubscribed()).as("인증을 요구하는 브로커에 익명으로는 안 된다").isFalse();
     anonymous.stop();
 

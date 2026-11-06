@@ -12,10 +12,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.ssafy.nightingale.TestcontainersConfiguration;
-import com.ssafy.nightingale.fall.scoring.FallScorer;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.fall.scoring.WindowScore;
-import com.ssafy.nightingale.realtime.RealtimePublisher;
 import com.ssafy.nightingale.safety.SafetyMessageTypes;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,30 +25,20 @@ import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 /** 수신(FD-01) → 태그별 큐 → AI 점수(가짜) → 연속 판정·묶기 → 경보 저장·알림까지. 판정은 다른 스레드에서 돌아 결과를 기다려 확인한다. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class FallPipelineIntegrationTest {
+class FallPipelineIntegrationTest extends AbstractIntegrationTest {
 
   private static final String TAG = "patient-tag-02";
   private static final Duration WAIT = Duration.ofSeconds(10);
 
   @Autowired private WebApplicationContext context;
   @Autowired private JdbcTemplate jdbcTemplate;
-  @MockitoBean private FallScorer fallScorer;
-  @MockitoSpyBean private RealtimePublisher realtimePublisher;
 
   private MockMvc mockMvc;
   private String bootId;

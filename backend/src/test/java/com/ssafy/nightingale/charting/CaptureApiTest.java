@@ -9,7 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.charting.CaptureEventRecorder.AcceptedCaptures;
 import com.ssafy.nightingale.charting.domain.Capture;
 import com.ssafy.nightingale.charting.domain.CaptureCandidateTag;
@@ -41,13 +41,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -63,10 +60,7 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>동시 요청과 커밋 후 이벤트를 보려면 실제로 커밋돼야 하므로 {@code @Transactional} 을 붙이지 않고, 이 테스트가 만든 행은 {@code T333-}
  * 직원 ID 로 모아 지운다.
  */
-@Import({TestcontainersConfiguration.class, CaptureEventRecorder.class})
-@SpringBootTest
-@ActiveProfiles("test")
-class CaptureApiTest {
+class CaptureApiTest extends AbstractIntegrationTest {
 
   private static final String FIXTURE = "fixtures/capture-create-request.json";
   private static final UUID FIXTURE_AUDIO_ID =

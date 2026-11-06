@@ -7,11 +7,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.device.dto.DeviceRegisterRequest;
 import com.ssafy.nightingale.device.service.DeviceService;
 import com.ssafy.nightingale.emr.client.EmrPatient;
-import com.ssafy.nightingale.emr.client.EmrPatientClient;
 import com.ssafy.nightingale.emr.client.EmrPatientStatus;
 import com.ssafy.nightingale.emr.client.EmrUnavailableException;
 import com.ssafy.nightingale.emr.service.EmrPatientService;
@@ -24,25 +23,17 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 /** 환자 한 명(API-07): EMR 정보에 태그를 붙이고, EMR 이 죽으면 마지막 명단으로 답한다. Mock EMR 은 가짜로 바꾼다. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class PatientApiTest {
+class PatientApiTest extends AbstractIntegrationTest {
 
   @Autowired private WebApplicationContext context;
   @Autowired private DeviceService deviceService;
   @Autowired private PatientLinkService patientLinkService;
   @Autowired private EmrPatientService emrPatientService;
-  @MockitoBean private EmrPatientClient emrPatientClient;
 
   private MockMvc mockMvc;
 

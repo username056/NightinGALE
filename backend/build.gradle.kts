@@ -108,4 +108,10 @@ spotless {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // 환경 변수로 켜는 수동 테스트(GMS 호출, RustFS 체크섬)는 바깥 서비스를 확인하므로 빌드 캐시·up-to-date 로 건너뛰지 않는다.
+    // Gradle 은 환경 변수를 입력으로 보지 않아서, 코드가 그대로면 켜도 이전 결과를 재사용한다
+    if (listOf("GMS_SMOKE", "NIGHTINGALE_RUN_RUSTFS_CHECKSUM_TEST").any { System.getenv(it).equals("true", ignoreCase = true) }) {
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+    }
 }

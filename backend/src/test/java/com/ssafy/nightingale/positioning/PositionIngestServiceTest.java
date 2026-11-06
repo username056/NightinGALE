@@ -5,7 +5,7 @@ import static com.ssafy.nightingale.positioning.PositionTestSupport.report;
 import static com.ssafy.nightingale.positioning.PositionTestSupport.valid;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.device.domain.Device;
 import com.ssafy.nightingale.device.dto.DeviceRegisterRequest;
 import com.ssafy.nightingale.device.service.DeviceService;
@@ -13,7 +13,6 @@ import com.ssafy.nightingale.patient.service.PatientLinkService;
 import com.ssafy.nightingale.positioning.PositionTestSupport.Recorder;
 import com.ssafy.nightingale.realtime.MessageTypes;
 import com.ssafy.nightingale.realtime.RealtimePublisher;
-import com.ssafy.nightingale.ward.service.WardService;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -27,22 +26,15 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 
 /**
  * 계산된 위치 한 건을 받으면 태그 장치의 병동으로 {@code position.updated} 를 보내고, 연결된 환자를 붙이고, 장치 수신 시각을 기록한다. 간호사
  * 폰·모르는 태그·오래된 측정은 버리고, 같은 태그는 500ms 에 한 번만 보내되 상태·구역이 바뀌면 바로 보낸다. 시각은 직접 넣고, 스케줄러가 쓰는 빈과 따로 만든
  * 서비스로 보낸 메시지를 모은다.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class PositionIngestServiceTest {
+class PositionIngestServiceTest extends AbstractIntegrationTest {
 
   @Autowired private DeviceService deviceService;
-  @Autowired private WardService wardService;
   @Autowired private PatientLinkService patientLinkService;
   @Autowired private PositionIngestService ingestBean;
   @Autowired private LivePositions livePositionsBean;

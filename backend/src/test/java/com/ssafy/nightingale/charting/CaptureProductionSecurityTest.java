@@ -10,11 +10,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractProductionSecurityTest;
 import com.ssafy.nightingale.charting.dto.CaptureDraftResponse;
-import com.ssafy.nightingale.charting.service.CaptureService;
-import com.ssafy.nightingale.charting.service.DraftQueryService;
-import com.ssafy.nightingale.charting.service.DraftService;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.nurse.domain.Shift;
 import com.ssafy.nightingale.nurse.service.TokenService;
@@ -25,30 +22,20 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 /** 운영과 같은 permit-all=false 사용자 체인에서 CHT-01 역할 규칙을 확인한다. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "nightingale.security.permit-all=false")
-@ActiveProfiles("test")
-class CaptureProductionSecurityTest {
+class CaptureProductionSecurityTest extends AbstractProductionSecurityTest {
 
   private static final String FIXTURE = "fixtures/capture-create-request.json";
   private static final String STAFF_ID = "T333-SECURITY";
 
   @Autowired private WebApplicationContext context;
   @Autowired private TokenService tokenService;
-  @MockitoBean private CaptureService captureService;
-  @MockitoBean private DraftService draftService;
-  @MockitoBean private DraftQueryService draftQueryService;
 
   private MockMvc mockMvc;
 

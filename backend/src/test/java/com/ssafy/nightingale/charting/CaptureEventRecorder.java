@@ -13,7 +13,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * 모인다.
  */
 @TestConfiguration(proxyBeanMethods = false)
-class CaptureEventRecorder {
+public class CaptureEventRecorder {
 
   @Bean
   AcceptedCaptures acceptedCaptures() {

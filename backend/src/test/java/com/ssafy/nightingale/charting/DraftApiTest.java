@@ -12,9 +12,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.emr.client.EmrPatient;
-import com.ssafy.nightingale.emr.client.EmrPatientClient;
 import com.ssafy.nightingale.emr.client.EmrPatientStatus;
 import com.ssafy.nightingale.emr.client.EmrUnavailableException;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
@@ -37,22 +36,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 /** S15P31C101-545: 시드 초안으로 조회·환자 교정·필드 수정을 검증한다. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class DraftApiTest {
+class DraftApiTest extends AbstractIntegrationTest {
 
   private static final String STAFF_PREFIX = "T545-";
   private static final String TAG_PREFIX = "T545-tag-";
@@ -60,8 +51,6 @@ class DraftApiTest {
   @Autowired private WebApplicationContext context;
   @Autowired private JdbcTemplate jdbcTemplate;
   @Autowired private TokenService tokenService;
-  @MockitoBean private EmrPatientClient emrPatientClient;
-  @MockitoSpyBean private TemplateCatalog templateCatalog;
 
   private MockMvc mockMvc;
   private String staffId;

@@ -3,6 +3,7 @@ package com.ssafy.nightingale.safety;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
@@ -14,14 +15,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.common.model.Source;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.nurse.domain.Shift;
 import com.ssafy.nightingale.nurse.service.TokenService;
-import com.ssafy.nightingale.realtime.RealtimePublisher;
 import com.ssafy.nightingale.safety.dto.SafetyEventPayload;
-import com.ssafy.nightingale.ward.service.WardService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,12 +37,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -61,10 +56,7 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>permit-all 체인 역할 검사. 운영 체인은 {@link AlertProductionSecurityTest}
  * </ul>
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class AlertConfirmApiTest {
+class AlertConfirmApiTest extends AbstractIntegrationTest {
 
   private static final String EVENT_PREFIX = "T596-";
   private static final String WARD = "ward-3";
@@ -74,8 +66,6 @@ class AlertConfirmApiTest {
   @Autowired private JdbcTemplate jdbcTemplate;
   @Autowired private TokenService tokenService;
   @Autowired private ObjectMapper objectMapper;
-  @MockitoSpyBean private RealtimePublisher realtimePublisher;
-  @MockitoSpyBean private WardService wardService;
 
   private MockMvc mockMvc;
 
@@ -131,7 +121,7 @@ class AlertConfirmApiTest {
         .andExpect(jsonPath("$.confirmedAt").value(first.get("confirmedAt").asString()));
 
     assertThat(row(alertId)).containsEntry("confirmed_by", "N-596-A").containsEntry("version", 1);
-    verify(realtimePublisher, never()).broadcast(any(), any(), any());
+    verify(realtimePublisher, never()).broadcast(any(), safetyMessage(), any());
   }
 
   @Test
@@ -147,7 +137,7 @@ class AlertConfirmApiTest {
     assertThat(row(alertId))
         .containsEntry("result", "FALL")
         .containsEntry("confirmed_by", "N-596-A");
-    verify(realtimePublisher, never()).broadcast(any(), any(), any());
+    verify(realtimePublisher, never()).broadcast(any(), safetyMessage(), any());
   }
 
   @Test
@@ -196,7 +186,7 @@ class AlertConfirmApiTest {
         .andExpect(jsonPath("$.status").value("CONFIRMED"));
 
     assertThat(row(alertId)).containsEntry("status", "CONFIRMED");
-    verify(realtimePublisher, never()).broadcast(any(), any(), any());
+    verify(realtimePublisher, never()).broadcast(any(), safetyMessage(), any());
   }
 
   @Test
@@ -330,6 +320,11 @@ class AlertConfirmApiTest {
         + tokenService
             .issue(new NurseRef(staffId, "테스트 간호사", role, WARD, Shift.DAY), Instant.now())
             .value();
+  }
+
+  /** 경보 메시지(safety.*)만 센다. 같은 컨텍스트의 장치 상태 감시가 보내는 device.status 는 세지 않는다 */
+  private static String safetyMessage() {
+    return startsWith("safety.");
   }
 
   private static <T> List<T> runTogether(List<Callable<T>> calls) throws Exception {

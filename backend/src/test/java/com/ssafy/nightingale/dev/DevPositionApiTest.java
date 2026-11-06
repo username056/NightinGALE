@@ -11,7 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.common.security.servicekey.ConfiguredServiceKeyAuthenticator;
 import com.ssafy.nightingale.device.domain.Device;
 import com.ssafy.nightingale.device.dto.DeviceRegisterRequest;
@@ -21,18 +21,13 @@ import com.ssafy.nightingale.positioning.LivePositions;
 import com.ssafy.nightingale.positioning.PositionIngestService;
 import com.ssafy.nightingale.positioning.PositionUpdated;
 import com.ssafy.nightingale.realtime.MessageTypes;
-import com.ssafy.nightingale.realtime.RealtimePublisher;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -42,10 +37,7 @@ import org.springframework.web.context.WebApplicationContext;
  * 가짜 위치 입구(API-09). 넣은 위치가 실제 위치와 같은 처리(태그 장치의 병동, 환자 연결, 버리는 규칙)를 거쳐 {@code replay=true} 로 나가고, 건별
  * 결과를 돌려주며, 모양이 틀리면 400 으로 거절하는지 본다. 키 검사(401·403)는 {@code InternalApiSecurityTest}.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class DevPositionApiTest {
+class DevPositionApiTest extends AbstractIntegrationTest {
 
   private static final String PATH = "/api/internal/dev/positions";
   private static final String REPLAY_KEY = "test-replay-service-key";
@@ -56,7 +48,6 @@ class DevPositionApiTest {
   @Autowired private PatientLinkService patientLinkService;
   @Autowired private PositionIngestService ingestService;
   @Autowired private LivePositions livePositions;
-  @MockitoSpyBean private RealtimePublisher realtimePublisher;
 
   private MockMvc mockMvc;
 

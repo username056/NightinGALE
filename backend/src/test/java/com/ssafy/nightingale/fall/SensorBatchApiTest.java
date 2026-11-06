@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -19,11 +19,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -33,10 +30,7 @@ import org.springframework.web.context.WebApplicationContext;
  * FD-01 가속도 묶음 수신: 저장·중복·재부팅·ACK·인증. 태그는 V4 마이그레이션의 기본 태그, 테스트마다 새 bootId 를 써서 서로 섞이지 않는다. test
  * 프로파일은 AI 주소가 없어 판정은 하지 않는다.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class SensorBatchApiTest {
+class SensorBatchApiTest extends AbstractIntegrationTest {
 
   private static final String PATH = "/api/internal/sensor-batches";
   private static final String GATEWAY_KEY = "test-gateway-service-key";
@@ -57,6 +51,8 @@ class SensorBatchApiTest {
 
   @Test
   void newSamplesAreStoredAsOneRowAndAcked() throws Exception {
+    // 수신 기록은 5초에 한 번만 쓴다(DeviceService.TOUCH_INTERVAL). 앞 테스트가 방금 이 태그를 기록했어도 배터리가 써지게 비운다
+    jdbcTemplate.update("UPDATE device SET last_seen_at = NULL WHERE code = ?", TAG);
     send(GATEWAY_KEY, batch(TAG, bootId, 1, 50))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.results[0].tagId").value(TAG))
