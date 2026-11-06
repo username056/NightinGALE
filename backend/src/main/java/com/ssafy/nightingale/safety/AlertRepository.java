@@ -3,6 +3,8 @@ package com.ssafy.nightingale.safety;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -11,6 +13,10 @@ import org.springframework.data.repository.query.Param;
 interface AlertRepository extends JpaRepository<Alert, UUID> {
 
   Optional<Alert> findByEventId(String eventId);
+
+  Page<Alert> findByWardId(UUID wardId, Pageable pageable);
+
+  Page<Alert> findByWardIdAndEmrPatientId(UUID wardId, String emrPatientId, Pageable pageable);
 
   /**
    * 현장 확인(ALM-04). OPEN 일 때만 CONFIRMED 로

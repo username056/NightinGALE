@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -12,7 +13,9 @@ import com.ssafy.nightingale.AbstractProductionSecurityTest;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.nurse.domain.Shift;
 import com.ssafy.nightingale.nurse.service.TokenService;
+import com.ssafy.nightingale.safety.dto.AlertPageResponse;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -78,6 +81,26 @@ class AlertProductionSecurityTest extends AbstractProductionSecurityTest {
         .andExpect(jsonPath("$.confirmedBy").value(STAFF_ID));
 
     verify(alertService).confirm(eq(alertId), eq(ConfirmResult.FALL), eq(STAFF_ID));
+  }
+
+  @Test
+  void productionChainProtectsAlertListWithNurseRole() throws Exception {
+    mockMvc
+        .perform(get("/api/alerts"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+    mockMvc
+        .perform(get("/api/alerts").header("Authorization", "Bearer " + token("HEAD_NURSE")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+
+    given(alertQueryService.find("ward-3", null, 0, 50))
+        .willReturn(new AlertPageResponse(List.of(), 0, 50, 0, 0));
+    mockMvc
+        .perform(get("/api/alerts").header("Authorization", "Bearer " + token("NURSE")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items").isEmpty());
+    verify(alertQueryService).find("ward-3", null, 0, 50);
   }
 
   private String token(String role) {
