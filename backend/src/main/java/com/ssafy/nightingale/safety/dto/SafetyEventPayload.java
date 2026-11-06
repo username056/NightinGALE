@@ -2,6 +2,7 @@ package com.ssafy.nightingale.safety.dto;
 
 import com.ssafy.nightingale.safety.Alert;
 import com.ssafy.nightingale.safety.AlertType;
+import com.ssafy.nightingale.safety.ConfirmResult;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
@@ -11,7 +12,7 @@ import java.util.UUID;
  *
  * <ul>
  *   <li>웹 대시보드 {@code SafetyEvent}({@code frontend/src/api/types.ts})와 이름·값 맞춤
- *   <li>값(kind, status)은 소문자
+ *   <li>값(kind, status)은 소문자. result 는 현장 확인 API(ALM-04) 요청·응답과 같은 대문자 enum 값
  *   <li>수신 폰 수({@code receivedCount})·전달 실패({@code deliveryFailed})는 앱 수신 확인이 없어 안 보냄. 필드가 없으면 웹이
  *       수신 칸 숨김
  * </ul>
@@ -19,6 +20,8 @@ import java.util.UUID;
  * @param id 경보 ID
  * @param kind 경보 종류. {@code fall}, {@code fall_suspected}
  * @param status 상태. {@code open}, {@code confirmed}, {@code closed}
+ * @param result 현장 확인 결과. {@code FALL}, {@code NOT_FALL}. 현장 확인 전({@code open})이면 null. 종료({@code
+ *     closed}) 때도 확인 결과를 그대로 실음
  * @param emrPatientId 환자. 환자 미확인 경보면 null
  * @param occurredAt 발생 시각(UTC)
  * @param zoneId 구역. 경보에 구역 정보가 없어 null
@@ -34,6 +37,7 @@ public record SafetyEventPayload(
     UUID id,
     String kind,
     String status,
+    ConfirmResult result,
     String emrPatientId,
     Instant occurredAt,
     String zoneId,
@@ -50,6 +54,7 @@ public record SafetyEventPayload(
         alert.getId(),
         kindOf(alert.getType()),
         alert.getStatus().name().toLowerCase(Locale.ROOT),
+        alert.getResult(),
         alert.getEmrPatientId(),
         alert.getOccurredAt(),
         null,

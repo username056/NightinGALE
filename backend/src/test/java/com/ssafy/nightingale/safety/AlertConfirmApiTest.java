@@ -116,6 +116,7 @@ class AlertConfirmApiTest {
         .broadcast(eq(WARD), eq(SafetyMessageTypes.SAFETY_EVENT_UPDATED), payload.capture());
     assertThat(payload.getValue().id()).isEqualTo(alertId);
     assertThat(payload.getValue().status()).isEqualTo("confirmed");
+    assertThat(payload.getValue().result()).isEqualTo(ConfirmResult.FALL);
   }
 
   @Test

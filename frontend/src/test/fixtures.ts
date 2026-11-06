@@ -66,6 +66,8 @@ export function eventFixture(overrides: Partial<SafetyEvent> = {}): SafetyEvent 
   return {
     id: 'ev-1',
     kind: 'fall_suspected',
+    status: 'open',
+    result: null,
     emrPatientId: 'p-kim',
     occurredAt: '2026-10-28T12:40:00Z',
     zoneId: 'room-101',

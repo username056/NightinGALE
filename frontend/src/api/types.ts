@@ -116,9 +116,17 @@ export interface Position {
 
 export type SafetyEventKind = 'fall' | 'fall_suspected' | 'exit_approach' | 'pattern_change'
 
+export type SafetyEventStatus = 'open' | 'confirmed' | 'closed'
+
+/** 현장 확인 결과. 현장 확인 API(ALM-04)와 같은 대문자 값 */
+export type ConfirmResult = 'FALL' | 'NOT_FALL'
+
 export interface SafetyEvent {
   id: string
   kind: SafetyEventKind
+  status: SafetyEventStatus
+  /** 현장 확인 전(open)이면 null. 종료(closed) 때도 확인 결과를 그대로 싣는다 */
+  result: ConfirmResult | null
   emrPatientId: string
   occurredAt: IsoTime
   zoneId: string | null

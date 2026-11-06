@@ -82,6 +82,7 @@ class AlertServiceTest {
                 created.alertId(),
                 "fall",
                 "open",
+                null,
                 "P-0007",
                 OCCURRED_AT,
                 null,
