@@ -1,0 +1,2 @@
+# 컨테이너 안에서 읽는 파일이라 LF 여야 한다. autocrlf=true 인 Windows 에서 받아도 CRLF 로 바꾸지 않는다
+* text eol=lf

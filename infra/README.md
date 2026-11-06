@@ -32,7 +32,8 @@ docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
 | `nginx/nightingale.conf` | Nginx 사이트 설정 (HTTPS) |
 | `nginx/nightingale-bootstrap.conf` | 인증서 받기 전에 쓰는 HTTP 설정 |
 | `nginx/snippets/nightingale-proxy.conf` | 백엔드로 넘길 때 붙이는 헤더 |
-| `compose.yaml` | 2단계 운영 compose: backend·postgres·rustfs·mock-emr·fall-ai. 백엔드는 `127.0.0.1:8080`, RustFS S3 API 는 `127.0.0.1:9000` 에만 연다. fall-ai 는 포트를 열지 않는다 |
+| `compose.yaml` | 2단계 운영 compose: backend·postgres·rustfs·mock-emr·fall-ai·mosquitto. 백엔드는 `127.0.0.1:8080`, RustFS S3 API 는 `127.0.0.1:9000` 에만 연다. fall-ai·mosquitto 는 포트를 열지 않는다 |
+| `mosquitto/` | 위치 MQTT 브로커 이미지: 설정, 토픽 권한(`acl`), 기동 때 `.env` 비밀번호로 계정을 만드는 `entrypoint.sh`. 아래 「위치 MQTT 브로커」 |
 | `.env.example` | 서버 `.env` 에 들어갈 이름. 값은 `server/init-env.sh` 가 채운다 |
 | `server/init-env.sh` | 서버 `.env` 를 만든다. 이미 있으면 `.env.example` 에 새로 생긴 항목만 덧붙인다. 비밀번호·서비스 키·JWT 키는 무작위 |
 | `server/deploy-backend.sh` | 백엔드 배포: 빌드 → 기동 → 헬스체크. 실패하면 백엔드 로그를 출력하고 배포 전 이미지로 되돌린다. fall-ai 의 빌드 실패·모델 없음·헬스체크 실패는 배포를 막지 않고 경고(종료 코드 3)로 끝난다. 3단계 CI 도 쓴다 |
@@ -245,6 +246,43 @@ cd /srv/nightingale && mv frontend frontend.bad && mv frontend.prev frontend && 
 - 백엔드에 필수 환경 변수가 새로 생기면 배포가 기동 실패로 되돌아간다 (2026-10-30 `JWT_SECRET` 이 그랬다). `compose.yaml` 의 backend `environment` 와 `.env.example` 에 추가해 머지하고, 서버에서 `bash <소스>/infra/server/init-env.sh` 를 다시 돌려 빠진 값을 채운다. 값을 바꾼 뒤에는 PC 의 `.env` 사본도 다시 받아 둔다.
 - 수동 배포(2단계·2-2단계 방법)도 그대로 쓸 수 있다. CI 가 막혔을 때 쓴다.
 - Runner 상태는 `sudo gitlab-runner status`, 로그는 `journalctl -u gitlab-runner -f`.
+
+## 위치 MQTT 브로커
+
+파이썬 위치 서버가 계산한 위치를 토픽 `nightingale/positions` 로 발행하고, 백엔드가 구독해 대시보드로 보낸다(POS-02). 브로커는 compose 의 `mosquitto`(Mosquitto 2.0.22)다. 포트를 열지 않아 같은 compose 의 컨테이너만 `mosquitto:1883` 으로 붙는다. 익명 접속은 막는다.
+
+| 계정 | 쓰는 곳 | 권한 | 비밀번호(`.env`) |
+|---|---|---|---|
+| `backend` | 백엔드 | `nightingale/positions` 읽기만 | `MQTT_BACKEND_PASSWORD` |
+| `positioning` | 파이썬 위치 서버 | `nightingale/positions` 쓰기만 | `MQTT_POSITIONING_PASSWORD` |
+
+- 비밀번호는 `init-env.sh` 가 무작위로 만든다. 브로커는 기동할 때마다 이 값으로 해시 비밀번호 파일을 컨테이너 안에 새로 만든다. 해시는 커밋하지 않는다.
+- 권한 파일(`mosquitto/acl`)에 없는 토픽·계정은 모두 막힌다. 막힌 발행은 오류 없이 버려지고, 막힌 구독은 아무것도 받지 못한다.
+- 설정·권한 파일은 이미지에 들어간다. `mosquitto/` 를 바꿔 dev 에 머지하면 CI 가 이미지를 다시 만들고 컨테이너도 새로 띄운다.
+- 저장하지 않는다(`persistence false`). 위치는 최신 값만 의미가 있어, 브로커가 재시작하면 전달 못 한 메시지는 버린다.
+
+서버에서 확인할 때(서버 안에서 실행. 비밀번호는 화면에 나오지 않게 `.env` 에서 읽는다):
+
+```bash
+# 브로커 상태와 백엔드 연결
+docker ps --filter name=mosquitto --format "table {{.Names}}\t{{.Status}}"   # (healthy)
+docker logs nightingale-backend-1 2>&1 | grep "MQTT" | tail -3                 # MQTT subscribed nightingale/positions
+
+# 지금 오가는 위치 보기 (읽기 전용 계정. Ctrl+C 로 끈다)
+docker exec -it nightingale-mosquitto-1 sh -c 'mosquitto_sub -h 127.0.0.1 -u backend -P "$MQTT_BACKEND_PASSWORD" -t nightingale/positions -v'
+```
+
+시험 위치 하나 보내기(위치 서버 대신. 형식은 UWB 계획서 6.2). 받은 태그는 `GET /api/devices/patient-tag-01` 의 `online` 이 `true` 가 되고 `lastSeenAt` 이 찍힌다:
+
+```bash
+docker exec nightingale-mosquitto-1 sh -c 'mosquitto_pub -h 127.0.0.1 -u positioning -P "$MQTT_POSITIONING_PASSWORD" -t nightingale/positions -q 1 -m "{\"target_id\":\"patient-tag-01\",\"target_kind\":\"patient_tag\",\"x_m\":1.0,\"y_m\":3.5,\"zone_id\":\"room-101\",\"state\":\"valid\",\"measured_at_ms\":$(date +%s)000}"'
+```
+
+| 증상 | 원인과 대처 |
+|---|---|
+| 백엔드 로그에 `MQTT subscribed` 가 없다 | 브로커가 안 떴거나 비밀번호가 다르다. `docker logs nightingale-mosquitto-1` 에 `not authorised` 가 있으면 비밀번호 문제다. `.env` 를 고쳤으면 다시 배포해 두 컨테이너가 같은 값을 받게 한다 |
+| 발행했는데 백엔드가 못 받는다 | 계정·토픽 권한을 본다. `positioning` 계정으로 `nightingale/positions` 에만 발행할 수 있다. 백엔드 로그에 `위치 버림(...)`(형식 오류, 장치 테이블에 없는 태그, 병동 없는 태그. 같은 대상은 한 번만) 이나 `MQTT position message ignored (JSON 아님)` 이 있으면 받기는 했지만 버린 것이다 |
+| 배포가 「설정 확인」에서 멈춘다 | `.env` 에 `MQTT_*_PASSWORD` 가 없다. `bash <소스>/infra/server/init-env.sh` 로 채운다 |
 
 ## Nginx 설정을 바꿀 때
 

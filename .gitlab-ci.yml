@@ -45,7 +45,7 @@ deploy-backend:
   resource_group: server
   rules:
     - if: $CI_COMMIT_BRANCH == "dev"
-      changes: [backend/**/*, infra/compose.yaml, infra/server/deploy-backend.sh, .gitlab-ci.yml]
+      changes: [backend/**/*, infra/compose.yaml, infra/mosquitto/**/*, infra/server/deploy-backend.sh, .gitlab-ci.yml]
   script:
     - bash infra/server/deploy-backend.sh
   # 3 은 백엔드는 배포됐지만 fall-ai 에 경고가 있다는 뜻이다. 파이프라인에 경고(주황)로 남고 실패 알림은 보내지 않는다
@@ -68,7 +68,7 @@ notify-failure:
   stage: notify
   rules:
     - if: $CI_COMMIT_BRANCH == "dev"
-      changes: [backend/**/*, frontend/**/*, infra/compose.yaml, infra/server/deploy-backend.sh, infra/server/deploy-frontend.sh, .gitlab-ci.yml]
+      changes: [backend/**/*, frontend/**/*, infra/compose.yaml, infra/mosquitto/**/*, infra/server/deploy-backend.sh, infra/server/deploy-frontend.sh, .gitlab-ci.yml]
       when: on_failure
   script:
     - bash infra/server/notify-failure.sh
