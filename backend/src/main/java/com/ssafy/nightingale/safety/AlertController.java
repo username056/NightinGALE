@@ -1,12 +1,22 @@
 package com.ssafy.nightingale.safety;
 
+import com.ssafy.nightingale.global.exception.BusinessException;
+import com.ssafy.nightingale.global.exception.ErrorCode;
+import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.safety.dto.AlertConfirmRequest;
 import com.ssafy.nightingale.safety.dto.AlertConfirmResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -14,25 +24,84 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 경보 처리(앱·대시보드).
+ * 경보 처리(앱·대시보드)
  *
- * <p>상태 확인(OPEN 만), 유형별 결과값 검사, 낙상 후처리 초안 생성은 ERD 확정 후 구현한다(S15P31C101-424). 지금은 요청 검증 후 예시 형태의 응답만
- * 돌려준다.
+ * <ul>
+ *   <li>ALM-04 현장 확인(S15P31C101-596)
+ *   <li>역할 검사(NURSE)는 {@code SecurityConfig} 가 본문 검증보다 먼저
+ * </ul>
  */
 @Tag(name = "경보", description = "ALM 경보 확인")
 @RestController
 @RequestMapping("/api/alerts")
+@RequiredArgsConstructor
 public class AlertController {
+
+  private static final String PROBLEM_JSON = MediaType.APPLICATION_PROBLEM_JSON_VALUE;
+
+  private final AlertService alertService;
 
   @Operation(
       summary = "ALM-04 경보 현장 확인",
-      description = "권한: NURSE. result=FALL 이면 낙상 후처리 초안 ID 가 온다.")
-  @ApiResponse(responseCode = "200", description = "확인 처리됨")
+      description =
+          "권한: NURSE(다른 역할은 403). OPEN 경보를 CONFIRMED 로 바꾸고 결과·확인자·시각을 남긴다. "
+              + "같은 결과로 다시 보내면 처음 기록 그대로 200(재시도 안전). "
+              + "다른 결과로 다시 보내거나 닫힌 경보면 409. "
+              + "낙상 후처리 기록은 이 API 가 만들지 않고 앱이 FALL_FOLLOWUP 구술 접수(alertId 포함)로 만든다. "
+              + "오류: 400 COMMON_INVALID_REQUEST, 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN, "
+              + "404 ALERT_NOT_FOUND, 409 ALERT_NOT_OPEN",
+      security = @SecurityRequirement(name = "bearer"))
+  @ApiResponse(
+      responseCode = "200",
+      description = "확인됨(재확인이면 처음 기록)",
+      content =
+          @Content(
+              mediaType = MediaType.APPLICATION_JSON_VALUE,
+              examples =
+                  @ExampleObject(
+                      value =
+                          """
+                          {"alertId":"0f8e2c4a-6a7b-4c1d-9e2f-3b4a5c6d7e8f","status":"CONFIRMED",
+                           "result":"FALL","confirmedAt":"2026-11-06T00:12:30Z","confirmedBy":"N-0001"}
+                          """)))
   @ApiResponse(responseCode = "400", description = "요청 값 오류")
+  @ApiResponse(responseCode = "401", description = "토큰 없음·만료")
+  @ApiResponse(responseCode = "403", description = "NURSE 가 아님")
+  @ApiResponse(
+      responseCode = "404",
+      content =
+          @Content(
+              mediaType = PROBLEM_JSON,
+              examples =
+                  @ExampleObject(
+                      value =
+                          """
+                          {"type":"about:blank","title":"Not Found","status":404,
+                           "detail":"경보를 찾을 수 없습니다.","code":"ALERT_NOT_FOUND"}
+                          """)))
+  @ApiResponse(
+      responseCode = "409",
+      description = "다른 결과로 이미 확인함, 닫힌 경보",
+      content =
+          @Content(
+              mediaType = PROBLEM_JSON,
+              examples =
+                  @ExampleObject(
+                      value =
+                          """
+                          {"type":"about:blank","title":"Conflict","status":409,
+                           "detail":"열린 경보가 아니라 바꿀 수 없습니다.","code":"ALERT_NOT_OPEN"}
+                          """)))
   @PostMapping("/{alertId}/confirm")
   public AlertConfirmResponse confirm(
-      @PathVariable UUID alertId, @Valid @RequestBody AlertConfirmRequest request) {
-    UUID draftId = request.result() == ConfirmResult.FALL ? UUID.randomUUID() : null;
-    return new AlertConfirmResponse(alertId, AlertStatus.CONFIRMED, draftId);
+      @Parameter(hidden = true) @AuthenticationPrincipal NurseRef nurse,
+      @PathVariable UUID alertId,
+      @Valid @RequestBody AlertConfirmRequest request) {
+    // SecurityConfig 가 NURSE 만 통과시키므로 오지 않음. 설정이 빠졌을 때 500 대신 401
+    if (nurse == null) {
+      throw new BusinessException(ErrorCode.COMMON_UNAUTHORIZED);
+    }
+    return AlertConfirmResponse.from(
+        alertService.confirm(alertId, request.result(), nurse.staffId()));
   }
 }

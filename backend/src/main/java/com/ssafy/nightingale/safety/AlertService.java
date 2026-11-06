@@ -47,4 +47,18 @@ public interface AlertService {
    * </ul>
    */
   boolean exists(UUID alertId);
+
+  /**
+   * 현장 확인(ALM-04)
+   *
+   * <ul>
+   *   <li>OPEN → CONFIRMED, 결과·확인자·시각 저장
+   *   <li>같은 결과 재확인: 처음 기록 그대로 반환, 알림 다시 안 보냄
+   *   <li>커밋 후 경보 병동으로 {@code safety.event.updated}
+   * </ul>
+   *
+   * @throws com.ssafy.nightingale.global.exception.BusinessException 없는 경보면 {@code
+   *     ALERT_NOT_FOUND}, 다른 결과로 이미 확인했거나 닫힌 경보면 {@code ALERT_NOT_OPEN}
+   */
+  ConfirmedAlert confirm(UUID alertId, ConfirmResult result, String staffId);
 }

@@ -5,6 +5,7 @@ import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.realtime.RealtimePublisher;
 import com.ssafy.nightingale.safety.dto.SafetyEventPayload;
 import com.ssafy.nightingale.ward.service.WardService;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 경보 저장·생성 알림
  *
- * <p>{@link #createAlert} 는 부르는 쪽 트랜잭션과 따로 커밋(REQUIRES_NEW)
+ * <p>{@link #createAlert}·{@link #confirm} 은 부르는 쪽 트랜잭션과 따로 커밋(REQUIRES_NEW)
  *
  * <ul>
  *   <li>같은 eventId 동시 유입으로 유일 제약 위반이 나도 부르는 쪽 트랜잭션은 실패로 안 바뀜
@@ -82,6 +83,43 @@ public class AlertServiceImpl implements AlertService {
     return alertRepository.existsById(alertId);
   }
 
+  @Override
+  public ConfirmedAlert confirm(UUID alertId, ConfirmResult result, String staffId) {
+    Confirmation confirmation =
+        newTransaction.execute(status -> confirmInTransaction(alertId, result, staffId));
+    if (confirmation.changed()) {
+      publishUpdated(confirmation.alert());
+    }
+    return ConfirmedAlert.from(confirmation.alert());
+  }
+
+  /**
+   * 조건부 갱신 후 다시 읽어 판정
+   *
+   * <ul>
+   *   <li>1행: 이번 요청이 확인함
+   *   <li>0행 + 같은 결과로 CONFIRMED: 다른 요청이 먼저 확인함(재시도·동시 확인) → 그 기록 반환
+   *   <li>0행 + 그 외(다른 결과, CLOSED): 409
+   *   <li>READ COMMITTED: 동시 갱신은 앞 트랜잭션 커밋까지 대기 후 WHERE 재평가 → 이어지는 조회도 커밋된 값
+   * </ul>
+   */
+  private Confirmation confirmInTransaction(UUID alertId, ConfirmResult result, String staffId) {
+    int updated =
+        alertRepository.confirmIfOpen(
+            alertId, result, staffId, Instant.now(), AlertStatus.OPEN, AlertStatus.CONFIRMED);
+    Alert alert =
+        alertRepository
+            .findById(alertId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.ALERT_NOT_FOUND));
+    if (updated == 1) {
+      return new Confirmation(alert, true);
+    }
+    if (alert.getStatus() == AlertStatus.CONFIRMED && alert.getResult() == result) {
+      return new Confirmation(alert, false);
+    }
+    throw new BusinessException(ErrorCode.ALERT_NOT_OPEN);
+  }
+
   private Saved saveIfAbsent(AlertCreateCommand command) {
     return alertRepository
         .findByEventId(command.eventId())
@@ -103,17 +141,47 @@ public class AlertServiceImpl implements AlertService {
 
   /** 커밋 후 호출. 알림 실패해도 경보는 이미 저장됐으므로 로그만 남김 */
   private void publishCreated(String wardCode, Alert alert) {
+    publish(wardCode, SafetyMessageTypes.SAFETY_EVENT_CREATED, alert);
+  }
+
+  /**
+   * 커밋 후 호출
+   *
+   * <ul>
+   *   <li>병동은 저장된 ward_id 기준(모르는 병동으로 저장된 경보는 알림 없음)
+   *   <li>병동 조회 실패도 알림 실패로 취급: 확인은 이미 커밋됐으므로 로그만 남기고 API 는 성공
+   * </ul>
+   */
+  private void publishUpdated(Alert alert) {
+    String wardCode;
+    try {
+      wardCode =
+          alert.getWardId() == null ? null : wardService.codeOf(alert.getWardId()).orElse(null);
+    } catch (RuntimeException e) {
+      log.error("alert ward lookup failed, skipping realtime alertId={}", alert.getId(), e);
+      return;
+    }
+    publish(wardCode, SafetyMessageTypes.SAFETY_EVENT_UPDATED, alert);
+  }
+
+  private void publish(String wardCode, String type, Alert alert) {
     if (wardCode == null || wardCode.isBlank()) {
-      log.warn("alert has no ward code, skipping realtime alertId={}", alert.getId());
+      log.warn("alert has no ward code, skipping realtime alertId={} type={}", alert.getId(), type);
       return;
     }
     try {
-      realtimePublisher.broadcast(
-          wardCode, SafetyMessageTypes.SAFETY_EVENT_CREATED, SafetyEventPayload.from(alert));
+      realtimePublisher.broadcast(wardCode, type, SafetyEventPayload.from(alert));
     } catch (RuntimeException e) {
-      log.error("alert realtime publish failed alertId={} ward={}", alert.getId(), wardCode, e);
+      log.error(
+          "alert realtime publish failed alertId={} ward={} type={}",
+          alert.getId(),
+          wardCode,
+          type,
+          e);
     }
   }
 
   private record Saved(Alert alert, boolean created) {}
+
+  private record Confirmation(Alert alert, boolean changed) {}
 }

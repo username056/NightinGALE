@@ -8,5 +8,8 @@ public final class SafetyMessageTypes {
   /** 경보 새로 생김. payload 는 {@link com.ssafy.nightingale.safety.dto.SafetyEventPayload} */
   public static final String SAFETY_EVENT_CREATED = "safety.event.created";
 
+  /** 경보 상태 바뀜(현장 확인·종료). payload 는 {@link com.ssafy.nightingale.safety.dto.SafetyEventPayload} */
+  public static final String SAFETY_EVENT_UPDATED = "safety.event.updated";
+
   private SafetyMessageTypes() {}
 }
