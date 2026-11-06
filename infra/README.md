@@ -194,6 +194,7 @@ cd /srv/nightingale && mv frontend frontend.bad && mv frontend.prev frontend && 
 | `dev` 에 머지될 때 | `deploy-backend.sh`, `deploy-frontend.sh` 로 서버에 배포 | `backend/`·`infra/compose.yaml` 이 바뀌면 백엔드, `frontend/` 가 바뀌면 대시보드 |
 
 - Runner 는 이 서버의 shell executor 하나이고 한 번에 job 1개만 돈다. MR 이 몰리면 차례를 기다린다.
+- backend 검사는 Gradle 빌드 캐시(`backend/gradle.properties`)를 쓴다. job 마다 작업 폴더의 `build/` 는 지워지지만 `~/.gradle/caches/build-cache-1` 은 남아서, 바뀌지 않은 컴파일·포맷 검사·테스트를 건너뛴다. 7일 동안 안 쓴 항목은 Gradle 이 지운다. 캐시가 잘못된 것 같으면 서버에서 `rm -rf ~/.gradle/caches/build-cache-1` 로 비운다.
 - Runner 는 ubuntu 계정으로 돈다. 수동 배포와 같은 권한(docker, `/srv/nightingale`)이 필요해서다.
 - 배포 job 은 `dev` 에서만 돈다. 비밀값은 GitLab 변수에 두지 않고 서버 `.env` 를 그대로 쓴다.
 
@@ -283,5 +284,5 @@ SSAFY 서버는 SSH 차단·공개키 삭제·퍼미션 변경·해킹 시 복�
 
 | 단계 | 내용 |
 |---|---|
-| 3-2 | Dozzle (컨테이너 로그 웹 화면, 로그인) |
+| 3-2 | 보류. Dozzle(컨테이너 로그 웹 화면). 지금은 job 로그·MM 알림·로그 파일로 충분하다. 로그를 자주 보게 되면 127.0.0.1 에만 열고 SSH 터널로 본다 |
 | 5 | AI 추론 서버 |

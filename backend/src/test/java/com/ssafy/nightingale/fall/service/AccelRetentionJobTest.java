@@ -2,23 +2,17 @@ package com.ssafy.nightingale.fall.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 
 /** 보관 기간(기본 5분)이 지난 가속도 행만 지우는지. 태그는 V4 마이그레이션의 기본 태그, 부팅 ID 는 테스트마다 새로 만든다. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class AccelRetentionJobTest {
+class AccelRetentionJobTest extends AbstractIntegrationTest {
 
   private static final String TAG = "patient-tag-01";
 

@@ -175,8 +175,11 @@ new WebSocket(`wss://…/ws/wards/${wardId}`, ['bearer', accessToken])
 ./gradlew test
 ```
 
-- `@SpringBootTest` 는 `TestcontainersConfiguration` 을 `@Import` 하고 `@ActiveProfiles("test")` 를 붙인다. PostgreSQL 컨테이너가 자동으로 뜨고 Flyway 가 적용된다.
+- 통합 테스트는 `@SpringBootTest` 를 직접 붙이지 않고 `AbstractIntegrationTest` 를 상속한다. 운영 보안(permit-all=false)을 확인하는 테스트는 `AbstractProductionSecurityTest` 를 상속한다. PostgreSQL 컨테이너가 자동으로 뜨고 Flyway 가 적용된다.
+- Spring 은 설정(properties·`@Import`·`@MockitoBean`·`@MockitoSpyBean`)이 같은 테스트끼리만 컨텍스트를 같이 쓰고, 다르면 컨텍스트와 PostgreSQL 을 새로 띄운다(약 3초). 테스트에서 mock·spy 를 따로 선언하지 말고 기반 클래스의 필드를 쓰고, 새로 필요하면 기반 클래스에 더한다. 지금 따로 뜨는 것은 설정이 다른 `AudioUploadApiTest`, `UwbDebugRelayTest`, `WardSocketHandlerTest` 뿐이다.
+- 같은 컨텍스트의 테스트는 DB 를 같이 쓴다. 테스트가 만든 행은 고유한 접두사로 만들고 지우며, 개수를 셀 때는 그 테스트가 만든 것만 센다.
 - Docker 가 꺼져 있으면 DB 테스트가 실패한다. 순수 단위 테스트는 `@SpringBootTest` 없이 작성한다.
+- 빌드 캐시가 켜져 있다(`gradle.properties`). 코드가 그대로면 테스트를 다시 돌리지 않으니, 강제로 다시 돌릴 때는 `./gradlew test --rerun` 을 쓴다.
 - 들어 있는 테스트: 컨텍스트 기동(`NightingaleApplicationTests`), 헬스·OpenAPI(`HealthEndpointTest`), WebSocket 브로드캐스트·동시 전송 순서(`WardSocketHandlerTest`), 멈춘 연결 격리(`WardSocketHandlerSlowClientTest`, Docker 불필요), 실시간 연결 토큰 확인(`WardSocketAuthTest`), 토큰 만료 시 끊기(`WardSubscriberExpiryTest`, Docker 불필요), 낙상 가속도 수신·중복·ACK(`SensorBatchApiTest`), 수신부터 경보까지(`FallPipelineIntegrationTest`, AI 는 가짜), 낙상 판정 버퍼·연속 판정·묶기(`fall.detect` 아래, Docker 불필요), 장치 등록·목록(`DeviceApiTest`), 연결 상태 알림(`DeviceStatusMonitorTest`), 환자–태그 연결·해제(`PatientLinkApiTest`), EMR 명단 캐시·장애 시 마지막 명단·다시 읽기 비교와 patient.changed(`EmrPatientServiceTest`, Docker 불필요), 갱신 스케줄러 주기·정지(`EmrRosterRefresherTest`, Docker 불필요), 환자 한 명 조회(`PatientApiTest`), EMR 명단 즉시 다시 읽기 API-11(`DevEmrRefreshApiTest`), 가짜 위치 입구 API-09·건별 결과·모양 검사(`DevPositionApiTest`), 위치 수신·환자 연결·전송 간격·버리는 규칙·재생↔실제 전환·동시 수신(`PositionIngestServiceTest`), DB 장애 때 배열의 나머지 처리·조회 캐시·연결 동기화·수신 기록 간격(`PositionIngestServiceFailureTest`, Docker 불필요), 연결 동기화 스케줄러(`PatientLinkSyncTest`, Docker 불필요), 3초 stale·30초 unknown·병동별·전송 실패(`PositionStateMonitorTest`, Docker 불필요), 메시지 JSON 읽기·모양 검사(`PositionReportTest`, Docker 불필요), 태그별 마지막 위치 메모리(`LivePositionsTest`, Docker 불필요), Mosquitto 구독·한 건과 배열·깨진 메시지·대량 배열·처리 오류 뒤 계속 수신(`MqttPositionSubscriberTest`, Testcontainers Mosquitto), 브로커 없이 기동·브로커 재시작 재구독·아이디 비밀번호·종료 때 재시도 중단(`MqttPositionSubscriberResilienceTest`, 느림).
 
 ## 아직 없는 것

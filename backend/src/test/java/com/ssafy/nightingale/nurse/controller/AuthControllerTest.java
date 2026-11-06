@@ -8,9 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractProductionSecurityTest;
 import com.ssafy.nightingale.emr.client.EmrStaff;
-import com.ssafy.nightingale.emr.client.EmrStaffClient;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
@@ -22,26 +21,19 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 
 /** 운영과 같은 보안(permit-all=false)에서 로그인(API-01)과 내 정보(API-02). Mock EMR 은 가짜로 바꾼다. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "nightingale.security.permit-all=false")
-@ActiveProfiles("test")
-class AuthControllerTest {
+class AuthControllerTest extends AbstractProductionSecurityTest {
 
   private static final EmrStaff NURSE_A = new EmrStaff("N-001", "간호사 A", "NURSE", "ward-3");
 
@@ -49,7 +41,6 @@ class AuthControllerTest {
   @Autowired private ObjectMapper objectMapper;
   @Autowired private TokenService tokenService;
   @Autowired private JwtEncoder jwtEncoder;
-  @MockitoBean private EmrStaffClient emrStaffClient;
 
   private MockMvc mockMvc;
 

@@ -5,12 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.hivemq.client.mqtt.MqttClient;
 import com.hivemq.client.mqtt.datatypes.MqttQos;
 import com.hivemq.client.mqtt.mqtt3.Mqtt3BlockingClient;
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.common.config.NightingaleProperties;
 import com.ssafy.nightingale.device.service.DeviceService;
 import com.ssafy.nightingale.patient.service.PatientLinkService;
 import com.ssafy.nightingale.positioning.PositionTestSupport.Recorder;
-import com.ssafy.nightingale.ward.service.WardService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -24,9 +23,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.MountableFile;
@@ -37,10 +33,7 @@ import tools.jackson.databind.ObjectMapper;
  * 처리 중 오류가 난 메시지는 건너뛰고 다음 메시지를 계속 받는다. 시드 태그 {@code patient-tag-01~03}(ward-3)을 쓴다. 브로커 장애·인증은
  * {@link MqttPositionSubscriberResilienceTest}. Docker 필요(PostgreSQL + Mosquitto).
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class MqttPositionSubscriberTest {
+class MqttPositionSubscriberTest extends AbstractIntegrationTest {
 
   private static final GenericContainer<?> MOSQUITTO =
       new GenericContainer<>("eclipse-mosquitto:2")
@@ -51,7 +44,6 @@ class MqttPositionSubscriberTest {
           .waitingFor(Wait.forListeningPort());
 
   @Autowired private DeviceService deviceService;
-  @Autowired private WardService wardService;
   @Autowired private PatientLinkService patientLinkService;
   @Autowired private ObjectMapper objectMapper;
 

@@ -5,15 +5,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.common.security.servicekey.ConfiguredServiceKeyAuthenticator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -23,10 +20,7 @@ import org.springframework.web.context.WebApplicationContext;
  * 실제 SecurityFilterChain 을 거쳐 서비스 키 체인({@code /api/internal/**})의 인증·인가 결과를 확인한다. test 프로파일은
  * permit-all=true 라서, 사용자 체인이 열려 있어도 내부 API 는 키를 검사하는지도 함께 확인된다.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class InternalApiSecurityTest {
+class InternalApiSecurityTest extends AbstractIntegrationTest {
 
   private static final String DEV_POSITIONS = "/api/internal/dev/positions";
   private static final String REPLAY_KEY = "test-replay-service-key";

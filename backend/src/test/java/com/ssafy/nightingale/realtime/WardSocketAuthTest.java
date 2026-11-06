@@ -3,7 +3,7 @@ package com.ssafy.nightingale.realtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractProductionSecurityTest;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.nurse.domain.Shift;
 import com.ssafy.nightingale.nurse.service.TokenService;
@@ -20,8 +20,6 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.http.server.ServletServerHttpResponse;
@@ -32,7 +30,6 @@ import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.WebSocketSession;
@@ -43,12 +40,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * 운영과 같은 보안(permit-all=false)에서 실시간 연결의 토큰 확인(COM-02). 토큰은 서브프로토콜 {@code ["bearer", 토큰]} 으로 보낸다.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "nightingale.security.permit-all=false")
-@ActiveProfiles("test")
-class WardSocketAuthTest {
+class WardSocketAuthTest extends AbstractProductionSecurityTest {
 
   private static final String WARD_ID = "ward-auth";
 

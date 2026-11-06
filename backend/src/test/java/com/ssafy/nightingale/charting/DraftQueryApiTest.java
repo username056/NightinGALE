@@ -7,9 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.emr.client.EmrPatient;
-import com.ssafy.nightingale.emr.client.EmrPatientClient;
 import com.ssafy.nightingale.emr.client.EmrPatientStatus;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.nurse.domain.Shift;
@@ -23,12 +22,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -43,10 +38,7 @@ import org.springframework.web.context.WebApplicationContext;
  *   <li>permit-all 체인 역할 검사. 운영 체인은 {@link CaptureProductionSecurityTest}
  * </ul>
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class DraftQueryApiTest {
+class DraftQueryApiTest extends AbstractIntegrationTest {
 
   private static final String STAFF_PREFIX = "T595-";
   private static final String PATIENT_PREFIX = "P595-";
@@ -57,7 +49,6 @@ class DraftQueryApiTest {
   @Autowired private WebApplicationContext context;
   @Autowired private JdbcTemplate jdbcTemplate;
   @Autowired private TokenService tokenService;
-  @MockitoBean private EmrPatientClient emrPatientClient;
 
   private MockMvc mockMvc;
   private String staffId;

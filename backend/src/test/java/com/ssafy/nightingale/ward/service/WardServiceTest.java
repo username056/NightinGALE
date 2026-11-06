@@ -2,20 +2,11 @@ package com.ssafy.nightingale.ward.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 
 /** 병동 코드 → ID 변환. 기본 병동은 V2 마이그레이션이 넣는다. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class WardServiceTest {
-
-  @Autowired private WardService wardService;
+class WardServiceTest extends AbstractIntegrationTest {
 
   @Test
   void knownCodeFromTheMigrationResolvesToAnId() {

@@ -2,34 +2,26 @@ package com.ssafy.nightingale.device.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.device.domain.Device;
 import com.ssafy.nightingale.device.dto.DeviceRegisterRequest;
 import com.ssafy.nightingale.device.dto.DeviceStatus;
 import com.ssafy.nightingale.realtime.MessageTypes;
 import com.ssafy.nightingale.realtime.RealtimePublisher;
-import com.ssafy.nightingale.ward.service.WardService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
 
 /**
  * 장치 연결이 이어지거나 끊기면, 배터리가 바뀌면, 새 장치가 생기면 그 병동으로 device.status 를 보낸다. 시각을 직접 넣고, 스케줄러가 도는 빈과 따로 만든
  * 감시기로 보낸 메시지를 모은다.
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class DeviceStatusMonitorTest {
+class DeviceStatusMonitorTest extends AbstractIntegrationTest {
 
   @Autowired private DeviceService deviceService;
-  @Autowired private WardService wardService;
 
   private final List<Sent> sent = new ArrayList<>();
 

@@ -12,42 +12,33 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.device.domain.Device;
 import com.ssafy.nightingale.device.dto.DeviceRegisterRequest;
 import com.ssafy.nightingale.device.service.DeviceService;
 import com.ssafy.nightingale.patient.dto.PatientChangedPayload;
 import com.ssafy.nightingale.patient.service.PatientLinkService;
 import com.ssafy.nightingale.realtime.MessageTypes;
-import com.ssafy.nightingale.realtime.RealtimePublisher;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 /** 환자–태그 연결·해제와 태그 → 환자 찾기, 연결이 바뀌면 태그 병동으로 보내는 patient.changed. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class PatientLinkApiTest {
+class PatientLinkApiTest extends AbstractIntegrationTest {
 
   private static final String WARD = "ward-2";
 
   @Autowired private WebApplicationContext context;
   @Autowired private DeviceService deviceService;
   @Autowired private PatientLinkService patientLinkService;
-  @MockitoSpyBean private RealtimePublisher realtimePublisher;
 
   private MockMvc mockMvc;
 
