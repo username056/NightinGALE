@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -68,6 +69,7 @@ class UwbDebugRelayTest {
     ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
     verify(realtimePublisher).broadcast(anyString(), eq(MessageTypes.UWB_RANGE), payload.capture());
     UwbRangePayload p = (UwbRangePayload) payload.getValue();
+    assertThat(p.anchorId()).isEqualTo("c33-01");
     assertThat(p.tagId()).isEqualTo(TAG);
     assertThat(p.gatewayId()).isEqualTo("c33-01");
     assertThat(p.ranges())
@@ -86,5 +88,52 @@ class UwbDebugRelayTest {
         .andExpect(status().isOk());
 
     verify(realtimePublisher, never()).broadcast(anyString(), eq(MessageTypes.UWB_RANGE), any());
+  }
+
+  @Test
+  void anchorRangesAreSplitPerAnchorAndUnknownTagIsSkipped() throws Exception {
+    MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    String body =
+        """
+        {"gatewayId": "c33-anchor-b", "ranges": [
+          {"anchorId": "B", "tagId": "patient-tag-01", "ms": 1000, "status": 0, "distanceCm": 310},
+          {"anchorId": "C", "tagId": "patient-tag-01", "ms": 900, "status": 0, "distanceCm": 198},
+          {"anchorId": "B", "tagId": "patient-tag-01", "ms": 1200, "status": 0, "distanceCm": 312},
+          {"anchorId": "B", "tagId": "no-such-tag", "ms": 1200, "status": 0, "distanceCm": 1}]}
+        """;
+
+    mockMvc
+        .perform(
+            post("/api/internal/uwb-ranges")
+                .header("X-Service-Key", GATEWAY_KEY)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.accepted").value(4));
+
+    ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
+    verify(realtimePublisher, times(2))
+        .broadcast(eq("ward-3"), eq(MessageTypes.UWB_RANGE), payload.capture());
+    UwbRangePayload b = (UwbRangePayload) payload.getAllValues().get(0);
+    UwbRangePayload c = (UwbRangePayload) payload.getAllValues().get(1);
+    assertThat(b.anchorId()).isEqualTo("B");
+    assertThat(b.gatewayId()).isEqualTo("c33-anchor-b");
+    assertThat(b.ranges())
+        .containsExactly(new UwbRange(1000L, 0, 310), new UwbRange(1200L, 0, 312));
+    assertThat(c.anchorId()).isEqualTo("C");
+    assertThat(c.ranges()).containsExactly(new UwbRange(900L, 0, 198));
+  }
+
+  @Test
+  void anchorRangesNeedGatewayKey() throws Exception {
+    MockMvc mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    mockMvc
+        .perform(
+            post("/api/internal/uwb-ranges")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"gatewayId\": \"x\", \"ranges\": [{\"anchorId\": \"A\", \"tagId\":"
+                        + " \"patient-tag-01\", \"ms\": 1, \"status\": 0, \"distanceCm\": 1}]}"))
+        .andExpect(status().isUnauthorized());
   }
 }
