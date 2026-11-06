@@ -23,7 +23,7 @@ public class PatientController {
   @Operation(
       summary = "환자 한 명 (API-07)",
       description =
-          "EMR 정보 + 지금 단 태그. position·monitoring 은 위치 수신(POS-02)·감시 공백(POS-07)이 생기기 전까지 null. "
+          "EMR 정보 + 지금 단 태그 + 감시 상태(POS-07, 첫 판단 전이면 null). position 은 위치 수신(POS-02)이 채우기 전까지 null. "
               + "EMR 이 응답하지 않으면 마지막 명단으로 답하고 emrStale=true. "
               + "오류: 401 COMMON_UNAUTHORIZED, 404 PATIENT_NOT_FOUND, 503 EMR_UNAVAILABLE(마지막 명단에도 없을 때)")
   @SecurityRequirement(name = "bearer")
