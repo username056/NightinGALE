@@ -57,6 +57,8 @@ data class Position(
 data class SafetyEvent(
     val id: String,
     val kind: String,                // fall / fall_suspected / exit_approach / pattern_change
+    val status: String = "open",     // open / confirmed / closed
+    val result: String? = null,      // FALL / NOT_FALL (ALM-04와 같은 대문자). 현장 확인 전이면 null
     val emrPatientId: String,
     val occurredAt: String,
     val zoneId: String?,

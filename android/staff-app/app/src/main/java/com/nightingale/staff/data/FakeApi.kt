@@ -157,7 +157,7 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
         // 경보 기록이면 경보를 닫는다(차팅 계획서: 확정하면 경보 종료)
         if (d.source.kind == "event") {
             val i = events.indexOfFirst { it.id == d.source.id }
-            if (i >= 0) { events[i] = events[i].copy(closedAt = now(), draftId = d.id); emit("safety.event.updated", events[i]) }
+            if (i >= 0) { events[i] = events[i].copy(status = "closed", closedAt = now(), draftId = d.id); emit("safety.event.updated", events[i]) }
         }
         emit("pending.changed", emptyMap<String, String>())
         return n

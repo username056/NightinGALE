@@ -259,6 +259,7 @@ export class MockWard {
     if (draft.source.kind === 'event') {
       const event = this.data.events.find((e) => e.id === draft.source.id)
       if (event && !event.closedAt) {
+        event.status = 'closed'
         event.closedAt = this.iso()
         this.emit('safety.event.updated', structuredClone(event))
       }
@@ -323,6 +324,8 @@ export class MockWard {
     const event: SafetyEvent = {
       id: this.id('ev'),
       kind: request.kind,
+      status: 'open',
+      result: null,
       emrPatientId: patient.emrPatientId,
       occurredAt: this.iso(),
       zoneId: position?.zoneId ?? patient.zoneId,
