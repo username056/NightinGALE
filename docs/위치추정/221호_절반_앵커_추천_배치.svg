@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1185" height="915" viewBox="0 0 1185 915" font-family="Malgun Gothic, Noto Sans KR, sans-serif">
+<rect width="1185" height="915" fill="#f7f8f6"/>
+<text x="120" y="48" font-size="26" font-weight="700" fill="#14213d">221호 문 쪽 절반(13.5 m × 7.5 m) 앵커 3개 추천 배치 · 원점 = 앵커 A(문 쪽 모서리 천장)</text>
+<text x="120" y="80" font-size="17" fill="#4a5568">칸 숫자: 거리 노이즈 σ=10 cm일 때 예상 평면 오차(cm). x 오른쪽(긴 변), y 위(짧은 변), 단위 m 소수 둘째 자리.</text>
+<rect x="120.0" y="540.0" width="105.0" height="105.0" fill="rgb(168,121,80)" opacity="0.55"/>
+<text x="172.5" y="598.5" font-size="16" text-anchor="middle" fill="#14213d">16</text>
+<rect x="225.0" y="540.0" width="105.0" height="105.0" fill="rgb(152,131,80)" opacity="0.55"/>
+<text x="277.5" y="598.5" font-size="16" text-anchor="middle" fill="#14213d">15</text>
+<rect x="330.0" y="540.0" width="105.0" height="105.0" fill="rgb(123,150,80)" opacity="0.55"/>
+<text x="382.5" y="598.5" font-size="16" text-anchor="middle" fill="#14213d">12</text>
+<rect x="435.0" y="540.0" width="105.0" height="105.0" fill="rgb(143,137,80)" opacity="0.55"/>
+<text x="487.5" y="598.5" font-size="16" text-anchor="middle" fill="#14213d">14</text>
+<rect x="540.0" y="540.0" width="105.0" height="105.0" fill="rgb(118,152,80)" opacity="0.55"/>
+<text x="592.5" y="598.5" font-size="16" text-anchor="middle" fill="#14213d">11</text>
+<rect x="645.0" y="540.0" width="105.0" height="105.0" fill="rgb(129,145,80)" opacity="0.55"/>
+<text x="697.5" y="598.5" font-size="16" text-anchor="middle" fill="#14213d">12</text>
+<rect x="750.0" y="540.0" width="105.0" height="105.0" fill="rgb(140,138,80)" opacity="0.55"/>
+<text x="802.5" y="598.5" font-size="16" text-anchor="middle" fill="#14213d">14</text>
+<rect x="855.0" y="540.0" width="105.0" height="105.0" fill="rgb(136,141,80)" opacity="0.55"/>
+<text x="907.5" y="598.5" font-size="16" text-anchor="middle" fill="#14213d">13</text>
+<rect x="960.0" y="540.0" width="105.0" height="105.0" fill="rgb(145,136,80)" opacity="0.55"/>
+<text x="1012.5" y="598.5" font-size="16" text-anchor="middle" fill="#14213d">14</text>
+<rect x="120.0" y="435.0" width="105.0" height="105.0" fill="rgb(150,132,80)" opacity="0.55"/>
+<text x="172.5" y="493.5" font-size="16" text-anchor="middle" fill="#14213d">15</text>
+<rect x="225.0" y="435.0" width="105.0" height="105.0" fill="rgb(149,133,80)" opacity="0.55"/>
+<text x="277.5" y="493.5" font-size="16" text-anchor="middle" fill="#14213d">14</text>
+<rect x="330.0" y="435.0" width="105.0" height="105.0" fill="rgb(115,154,80)" opacity="0.55"/>
+<text x="382.5" y="493.5" font-size="16" text-anchor="middle" fill="#14213d">11</text>
+<rect x="435.0" y="435.0" width="105.0" height="105.0" fill="rgb(120,151,80)" opacity="0.55"/>
+<text x="487.5" y="493.5" font-size="16" text-anchor="middle" fill="#14213d">11</text>
+<rect x="540.0" y="435.0" width="105.0" height="105.0" fill="rgb(116,154,80)" opacity="0.55"/>
+<text x="592.5" y="493.5" font-size="16" text-anchor="middle" fill="#14213d">11</text>
+<rect x="645.0" y="435.0" width="105.0" height="105.0" fill="rgb(120,151,80)" opacity="0.55"/>
+<text x="697.5" y="493.5" font-size="16" text-anchor="middle" fill="#14213d">11</text>
+<rect x="750.0" y="435.0" width="105.0" height="105.0" fill="rgb(127,147,80)" opacity="0.55"/>
+<text x="802.5" y="493.5" font-size="16" text-anchor="middle" fill="#14213d">12</text>
+<rect x="855.0" y="435.0" width="105.0" height="105.0" fill="rgb(137,141,80)" opacity="0.55"/>
+<text x="907.5" y="493.5" font-size="16" text-anchor="middle" fill="#14213d">13</text>
+<rect x="960.0" y="435.0" width="105.0" height="105.0" fill="rgb(154,130,80)" opacity="0.55"/>
+<text x="1012.5" y="493.5" font-size="16" text-anchor="middle" fill="#14213d">15</text>
+<rect x="120.0" y="330.0" width="105.0" height="105.0" fill="rgb(148,133,80)" opacity="0.55"/>
+<text x="172.5" y="388.5" font-size="16" text-anchor="middle" fill="#14213d">14</text>
+<rect x="225.0" y="330.0" width="105.0" height="105.0" fill="rgb(150,133,80)" opacity="0.55"/>
+<text x="277.5" y="388.5" font-size="16" text-anchor="middle" fill="#14213d">14</text>
+<rect x="330.0" y="330.0" width="105.0" height="105.0" fill="rgb(136,141,80)" opacity="0.55"/>
+<text x="382.5" y="388.5" font-size="16" text-anchor="middle" fill="#14213d">13</text>
+<rect x="435.0" y="330.0" width="105.0" height="105.0" fill="rgb(115,155,80)" opacity="0.55"/>
+<text x="487.5" y="388.5" font-size="16" text-anchor="middle" fill="#14213d">11</text>
+<rect x="540.0" y="330.0" width="105.0" height="105.0" fill="rgb(125,148,80)" opacity="0.55"/>
+<text x="592.5" y="388.5" font-size="16" text-anchor="middle" fill="#14213d">12</text>
+<rect x="645.0" y="330.0" width="105.0" height="105.0" fill="rgb(115,154,80)" opacity="0.55"/>
+<text x="697.5" y="388.5" font-size="16" text-anchor="middle" fill="#14213d">11</text>
+<rect x="750.0" y="330.0" width="105.0" height="105.0" fill="rgb(129,146,80)" opacity="0.55"/>
+<text x="802.5" y="388.5" font-size="16" text-anchor="middle" fill="#14213d">12</text>
+<rect x="855.0" y="330.0" width="105.0" height="105.0" fill="rgb(142,137,80)" opacity="0.55"/>
+<text x="907.5" y="388.5" font-size="16" text-anchor="middle" fill="#14213d">14</text>
+<rect x="960.0" y="330.0" width="105.0" height="105.0" fill="rgb(152,131,80)" opacity="0.55"/>
+<text x="1012.5" y="388.5" font-size="16" text-anchor="middle" fill="#14213d">15</text>
+<rect x="120.0" y="225.0" width="105.0" height="105.0" fill="rgb(160,126,80)" opacity="0.55"/>
+<text x="172.5" y="283.5" font-size="16" text-anchor="middle" fill="#14213d">16</text>
+<rect x="225.0" y="225.0" width="105.0" height="105.0" fill="rgb(141,138,80)" opacity="0.55"/>
+<text x="277.5" y="283.5" font-size="16" text-anchor="middle" fill="#14213d">14</text>
+<rect x="330.0" y="225.0" width="105.0" height="105.0" fill="rgb(131,144,80)" opacity="0.55"/>
+<text x="382.5" y="283.5" font-size="16" text-anchor="middle" fill="#14213d">13</text>
+<rect x="435.0" y="225.0" width="105.0" height="105.0" fill="rgb(120,151,80)" opacity="0.55"/>
+<text x="487.5" y="283.5" font-size="16" text-anchor="middle" fill="#14213d">11</text>
+<rect x="540.0" y="225.0" width="105.0" height="105.0" fill="rgb(112,156,80)" opacity="0.55"/>
+<text x="592.5" y="283.5" font-size="16" text-anchor="middle" fill="#14213d">11</text>
+<rect x="645.0" y="225.0" width="105.0" height="105.0" fill="rgb(122,150,80)" opacity="0.55"/>
+<text x="697.5" y="283.5" font-size="16" text-anchor="middle" fill="#14213d">12</text>
+<rect x="750.0" y="225.0" width="105.0" height="105.0" fill="rgb(126,147,80)" opacity="0.55"/>
+<text x="802.5" y="283.5" font-size="16" text-anchor="middle" fill="#14213d">12</text>
+<rect x="855.0" y="225.0" width="105.0" height="105.0" fill="rgb(139,139,80)" opacity="0.55"/>
+<text x="907.5" y="283.5" font-size="16" text-anchor="middle" fill="#14213d">13</text>
+<rect x="960.0" y="225.0" width="105.0" height="105.0" fill="rgb(164,123,80)" opacity="0.55"/>
+<text x="1012.5" y="283.5" font-size="16" text-anchor="middle" fill="#14213d">16</text>
+<rect x="120.0" y="120.0" width="105.0" height="105.0" fill="rgb(182,112,80)" opacity="0.55"/>
+<text x="172.5" y="178.5" font-size="16" text-anchor="middle" fill="#14213d">18</text>
+<rect x="225.0" y="120.0" width="105.0" height="105.0" fill="rgb(164,123,80)" opacity="0.55"/>
+<text x="277.5" y="178.5" font-size="16" text-anchor="middle" fill="#14213d">16</text>
+<rect x="330.0" y="120.0" width="105.0" height="105.0" fill="rgb(133,143,80)" opacity="0.55"/>
+<text x="382.5" y="178.5" font-size="16" text-anchor="middle" fill="#14213d">13</text>
+<rect x="435.0" y="120.0" width="105.0" height="105.0" fill="rgb(133,143,80)" opacity="0.55"/>
+<text x="487.5" y="178.5" font-size="16" text-anchor="middle" fill="#14213d">13</text>
+<rect x="540.0" y="120.0" width="105.0" height="105.0" fill="rgb(123,149,80)" opacity="0.55"/>
+<text x="592.5" y="178.5" font-size="16" text-anchor="middle" fill="#14213d">12</text>
+<rect x="645.0" y="120.0" width="105.0" height="105.0" fill="rgb(139,139,80)" opacity="0.55"/>
+<text x="697.5" y="178.5" font-size="16" text-anchor="middle" fill="#14213d">13</text>
+<rect x="750.0" y="120.0" width="105.0" height="105.0" fill="rgb(144,136,80)" opacity="0.55"/>
+<text x="802.5" y="178.5" font-size="16" text-anchor="middle" fill="#14213d">14</text>
+<rect x="855.0" y="120.0" width="105.0" height="105.0" fill="rgb(146,135,80)" opacity="0.55"/>
+<text x="907.5" y="178.5" font-size="16" text-anchor="middle" fill="#14213d">14</text>
+<rect x="960.0" y="120.0" width="105.0" height="105.0" fill="rgb(160,126,80)" opacity="0.55"/>
+<text x="1012.5" y="178.5" font-size="16" text-anchor="middle" fill="#14213d">16</text>
+<rect x="120" y="120.0" width="945.0" height="525.0" fill="none" stroke="#14213d" stroke-width="4"/>
+<rect x="1065.0" y="120.0" width="210" height="525.0" fill="#e5e7eb" stroke="#9ca3af" stroke-width="2" stroke-dasharray="10 8"/>
+<text x="1170.0" y="382.5" font-size="16" text-anchor="middle" fill="#6b7280">안 쓰는 절반 →</text>
+<rect x="110" y="575.0" width="10" height="70.0" fill="#d97706"/>
+<text x="104" y="568.0" font-size="15" text-anchor="end" fill="#d97706">문</text>
+<text x="120.0" y="671.0" font-size="15" text-anchor="middle" fill="#4a5568">0 m</text>
+<line x1="120.0" y1="645.0" x2="120.0" y2="653.0" stroke="#4a5568" stroke-width="2"/>
+<text x="330.0" y="671.0" font-size="15" text-anchor="middle" fill="#4a5568">3 m</text>
+<line x1="330.0" y1="645.0" x2="330.0" y2="653.0" stroke="#4a5568" stroke-width="2"/>
+<text x="540.0" y="671.0" font-size="15" text-anchor="middle" fill="#4a5568">6 m</text>
+<line x1="540.0" y1="645.0" x2="540.0" y2="653.0" stroke="#4a5568" stroke-width="2"/>
+<text x="750.0" y="671.0" font-size="15" text-anchor="middle" fill="#4a5568">9 m</text>
+<line x1="750.0" y1="645.0" x2="750.0" y2="653.0" stroke="#4a5568" stroke-width="2"/>
+<text x="960.0" y="671.0" font-size="15" text-anchor="middle" fill="#4a5568">12 m</text>
+<line x1="960.0" y1="645.0" x2="960.0" y2="653.0" stroke="#4a5568" stroke-width="2"/>
+<text x="106" y="650.0" font-size="15" text-anchor="end" fill="#4a5568">0 m</text>
+<text x="106" y="475.0" font-size="15" text-anchor="end" fill="#4a5568">2.5 m</text>
+<text x="106" y="300.0" font-size="15" text-anchor="end" fill="#4a5568">5 m</text>
+<text x="106" y="125.0" font-size="15" text-anchor="end" fill="#4a5568">7.5 m</text>
+<circle cx="120.0" cy="645.0" r="18" fill="#2563eb" stroke="#f7f8f6" stroke-width="3"/>
+<text x="120.0" y="652.0" font-size="18" font-weight="700" text-anchor="middle" fill="#f7f8f6">A</text>
+<text x="146.0" y="619.0" font-size="16" font-weight="700" text-anchor="start" fill="#14213d">앵커 A (0.00, 0.00)</text>
+<circle cx="1044.0" cy="624.0" r="18" fill="#2563eb" stroke="#f7f8f6" stroke-width="3"/>
+<text x="1044.0" y="631.0" font-size="18" font-weight="700" text-anchor="middle" fill="#f7f8f6">B</text>
+<text x="1018.0" y="598.0" font-size="16" font-weight="700" text-anchor="end" fill="#14213d">앵커 B (13.20, 0.30)</text>
+<circle cx="592.5" cy="141.0" r="18" fill="#2563eb" stroke="#f7f8f6" stroke-width="3"/>
+<text x="592.5" y="148.0" font-size="18" font-weight="700" text-anchor="middle" fill="#f7f8f6">C</text>
+<text x="566.5" y="177.0" font-size="16" font-weight="700" text-anchor="end" fill="#14213d">앵커 C (6.75, 7.20)</text>
+<polygon points="120.0,645.0 1044.0,624.0 592.5,141.0" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="120" y="709.0" font-size="16" fill="#14213d">추천 P1 A(0,0) + 같은 벽 끝 + 맞은편 가운데: 평균 13 cm, 90% 지점 16 cm, 최대 18 cm (노이즈 10 cm 기준)</text>
+<text x="120" y="735.0" font-size="16" fill="#14213d">원점 = 앵커 A 안테나 중심. 다른 앵커 좌표는 A에서 줄자로 잰 값(0.01 m). 벽에서 0.3 m 안쪽은 설치 여유이고 실측값으로 바꾼다.</text>
+<text x="120" y="761.0" font-size="16" fill="#14213d">세 앵커 높이는 같게(천장 2.52 m). 안테나는 방 안쪽을 보게. 바이어스는 1·3·5 m 기준 측정으로 보정.</text>
+</svg>
