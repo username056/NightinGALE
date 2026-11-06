@@ -2,17 +2,18 @@ package com.ssafy.nightingale.safety;
 
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
-import com.ssafy.nightingale.realtime.RealtimePublisher;
-import com.ssafy.nightingale.safety.dto.SafetyEventPayload;
 import com.ssafy.nightingale.ward.service.WardService;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -32,17 +33,20 @@ public class AlertServiceImpl implements AlertService {
 
   private final AlertRepository alertRepository;
   private final WardService wardService;
-  private final RealtimePublisher realtimePublisher;
+  private final AlertRealtimeNotifier realtimeNotifier;
+  private final ApplicationEventPublisher eventPublisher;
   private final TransactionTemplate newTransaction;
 
   public AlertServiceImpl(
       AlertRepository alertRepository,
       WardService wardService,
-      RealtimePublisher realtimePublisher,
+      AlertRealtimeNotifier realtimeNotifier,
+      ApplicationEventPublisher eventPublisher,
       PlatformTransactionManager transactionManager) {
     this.alertRepository = alertRepository;
     this.wardService = wardService;
-    this.realtimePublisher = realtimePublisher;
+    this.realtimeNotifier = realtimeNotifier;
+    this.eventPublisher = eventPublisher;
     this.newTransaction = new TransactionTemplate(transactionManager);
     this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
   }
@@ -63,7 +67,7 @@ public class AlertServiceImpl implements AlertService {
       return new CreatedAlert(existing.getId(), true);
     }
     if (saved.created()) {
-      publishCreated(command.wardCode(), saved.alert());
+      realtimeNotifier.publishCreated(command.wardCode(), saved.alert());
     }
     return new CreatedAlert(saved.alert().getId(), !saved.created());
   }
@@ -88,9 +92,37 @@ public class AlertServiceImpl implements AlertService {
     Confirmation confirmation =
         newTransaction.execute(status -> confirmInTransaction(alertId, result, staffId));
     if (confirmation.changed()) {
-      publishUpdated(confirmation.alert());
+      realtimeNotifier.publishUpdated(confirmation.alert());
     }
     return ConfirmedAlert.from(confirmation.alert());
+  }
+
+  @Override
+  public Optional<AlertView> find(UUID alertId) {
+    return alertRepository.findById(alertId).map(AlertView::from);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public CloseOutcome closeForFollowup(UUID alertId, String draftPatientId) {
+    int updated =
+        alertRepository.closeIfConfirmed(
+            alertId, draftPatientId, Instant.now(), AlertStatus.CONFIRMED, AlertStatus.CLOSED);
+    if (updated == 1) {
+      eventPublisher.publishEvent(new AlertClosedEvent(alertId));
+      return CloseOutcome.CLOSED_NOW;
+    }
+    Alert alert = alertRepository.findById(alertId).orElse(null);
+    if (alert == null) {
+      return CloseOutcome.NOT_FOUND;
+    }
+    if (alert.getEmrPatientId() != null && !alert.getEmrPatientId().equals(draftPatientId)) {
+      return CloseOutcome.PATIENT_MISMATCH;
+    }
+    if (alert.getStatus() == AlertStatus.CLOSED) {
+      return CloseOutcome.ALREADY_CLOSED;
+    }
+    return CloseOutcome.NOT_CONFIRMED;
   }
 
   /**
@@ -137,48 +169,6 @@ public class AlertServiceImpl implements AlertService {
           command.wardCode());
     }
     return Alert.open(command, wardId);
-  }
-
-  /** 커밋 후 호출. 알림 실패해도 경보는 이미 저장됐으므로 로그만 남김 */
-  private void publishCreated(String wardCode, Alert alert) {
-    publish(wardCode, SafetyMessageTypes.SAFETY_EVENT_CREATED, alert);
-  }
-
-  /**
-   * 커밋 후 호출
-   *
-   * <ul>
-   *   <li>병동은 저장된 ward_id 기준(모르는 병동으로 저장된 경보는 알림 없음)
-   *   <li>병동 조회 실패도 알림 실패로 취급: 확인은 이미 커밋됐으므로 로그만 남기고 API 는 성공
-   * </ul>
-   */
-  private void publishUpdated(Alert alert) {
-    String wardCode;
-    try {
-      wardCode =
-          alert.getWardId() == null ? null : wardService.codeOf(alert.getWardId()).orElse(null);
-    } catch (RuntimeException e) {
-      log.error("alert ward lookup failed, skipping realtime alertId={}", alert.getId(), e);
-      return;
-    }
-    publish(wardCode, SafetyMessageTypes.SAFETY_EVENT_UPDATED, alert);
-  }
-
-  private void publish(String wardCode, String type, Alert alert) {
-    if (wardCode == null || wardCode.isBlank()) {
-      log.warn("alert has no ward code, skipping realtime alertId={} type={}", alert.getId(), type);
-      return;
-    }
-    try {
-      realtimePublisher.broadcast(wardCode, type, SafetyEventPayload.from(alert));
-    } catch (RuntimeException e) {
-      log.error(
-          "alert realtime publish failed alertId={} ward={} type={}",
-          alert.getId(),
-          wardCode,
-          type,
-          e);
-    }
   }
 
   private record Saved(Alert alert, boolean created) {}

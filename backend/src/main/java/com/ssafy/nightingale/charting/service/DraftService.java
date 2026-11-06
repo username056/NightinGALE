@@ -79,6 +79,8 @@ public class DraftService {
   private final PatientLinkService patientLinkService;
   private final EmrPatientService emrPatientService;
   private final TemplateCatalog templateCatalog;
+  private final PatientNameChecker patientNameChecker;
+  private final DraftCopyTextFormatter copyTextFormatter;
 
   /**
    * 초안 검토 조회
@@ -94,6 +96,7 @@ public class DraftService {
     Capture capture = context.capture();
     List<DraftField> storedFields = draftFieldRepository.findByDraftId(draftId);
     Map<UUID, List<DraftFieldEvidence>> evidence = evidenceByField(storedFields);
+    List<FieldView> fieldViews = fields(draftId, capture, storedFields, evidence);
 
     return new DraftReviewResponse(
         draft.getId(),
@@ -113,7 +116,9 @@ public class DraftService {
             patientCandidates(capture)),
         audio(capture),
         utterances(capture.getId()),
-        fields(draftId, capture, storedFields, evidence));
+        fieldViews,
+        patientNameChecker.warnings(draft, fieldViews),
+        copyTextFormatter.format(capture.getTemplateType(), draft.getStatus(), storedFields));
   }
 
   public DraftUpdateResponse assignPatient(UUID draftId, DraftPatientAssignRequest request) {

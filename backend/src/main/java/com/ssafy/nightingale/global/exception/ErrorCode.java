@@ -62,6 +62,12 @@ public enum ErrorCode {
   CHARTING_CAPTURE_NOT_FOUND(HttpStatus.NOT_FOUND, "구술 접수를 찾을 수 없습니다."),
   CHARTING_DRAFT_VERSION_CONFLICT(HttpStatus.CONFLICT, "초안이 다른 요청에서 수정되었습니다. 최신 초안을 다시 조회하세요."),
   CHARTING_DRAFT_NOT_EDITABLE(HttpStatus.CONFLICT, "DRAFT 상태의 초안만 수정할 수 있습니다."),
+  CHARTING_PATIENT_NOT_ASSIGNED(HttpStatus.CONFLICT, "환자를 지정한 뒤 초안을 확정하세요."),
+  CHARTING_FOCUS_REQUIRED(HttpStatus.BAD_REQUEST, "Focus 필드는 비워 둘 수 없습니다."),
+  CHARTING_ALERT_NOT_CONFIRMED(HttpStatus.CONFLICT, "현장 확인이 끝난 경보만 후처리 기록으로 확정할 수 있습니다."),
+  CHARTING_ALERT_PATIENT_MISMATCH(HttpStatus.CONFLICT, "경보 환자와 초안 환자가 다릅니다."),
+  CHARTING_DRAFT_ALREADY_SENT(HttpStatus.CONFLICT, "이미 EMR로 전송된 초안입니다."),
+  CHARTING_DRAFT_NOT_COPYABLE(HttpStatus.CONFLICT, "전송 실패가 확정된 초안만 복사 완료로 기록할 수 있습니다."),
 
   // EMR
   EMR_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "EMR 이 응답하지 않아 처리할 수 없습니다.");

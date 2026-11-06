@@ -1,14 +1,20 @@
 package com.ssafy.nightingale.charting;
 
+import com.ssafy.nightingale.charting.dto.DraftConfirmRequest;
+import com.ssafy.nightingale.charting.dto.DraftConfirmResponse;
+import com.ssafy.nightingale.charting.dto.DraftCopyCompleteResponse;
 import com.ssafy.nightingale.charting.dto.DraftFieldsUpdateRequest;
 import com.ssafy.nightingale.charting.dto.DraftPatientAssignRequest;
 import com.ssafy.nightingale.charting.dto.DraftReviewResponse;
 import com.ssafy.nightingale.charting.dto.DraftSummaryResponse;
 import com.ssafy.nightingale.charting.dto.DraftUpdateResponse;
+import com.ssafy.nightingale.charting.service.DraftConfirmService;
+import com.ssafy.nightingale.charting.service.DraftCopyService;
 import com.ssafy.nightingale.charting.service.DraftQueryService;
 import com.ssafy.nightingale.charting.service.DraftService;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
+import com.ssafy.nightingale.nurse.domain.NurseRef;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -26,9 +32,11 @@ import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -45,12 +53,14 @@ public class DraftController {
 
   private final DraftService draftService;
   private final DraftQueryService draftQueryService;
+  private final DraftConfirmService draftConfirmService;
+  private final DraftCopyService draftCopyService;
 
   @Operation(
       summary = "환자별 차팅 초안 목록",
       description =
           "권한: NURSE(다른 역할은 403). 현재 지정 환자 기준이며 수동 교정한 초안은 바뀐 환자 목록에 나온다. "
-              + "아직 EMR 로 넘기지 않은 DRAFT·CONFIRMED 만 포함하고 COPIED·환자 미지정(REVIEW_REQUIRED) 초안은 뺀다. "
+              + "SENT·COPIED를 제외한 DRAFT·CONFIRMED·SENDING·SEND_FAILED·SEND_UNKNOWN을 포함하고 환자 미지정 초안은 뺀다. "
               + "date 는 구술 시각을 Asia/Seoul 로 바꾼 날짜이고 생략하면 오늘. 정렬은 구술 시각 최신순. "
               + "항목에는 필드 현재 값만 있고 발화·근거·음성은 상세 조회로 본다. 없는 환자는 빈 목록. "
               + "오류: 400 COMMON_INVALID_REQUEST, 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN",
@@ -223,6 +233,58 @@ public class DraftController {
   public DraftUpdateResponse updateFields(
       @PathVariable UUID draftId, @Valid @RequestBody DraftFieldsUpdateRequest request) {
     return draftService.updateFields(draftId, request);
+  }
+
+  @Operation(
+      summary = "차팅 초안 확정",
+      description =
+          "권한: NURSE. DRAFT·현재 버전·환자 지정·필수 필드를 검사하고 확정한다. "
+              + "FALL_FOLLOWUP이면 현장 확인된 같은 환자 경보를 함께 닫는다.",
+      security = @SecurityRequirement(name = "bearer"))
+  @ApiResponse(
+      responseCode = "200",
+      content =
+          @Content(
+              schema = @Schema(implementation = DraftConfirmResponse.class),
+              examples = @ExampleObject(value = DraftApiExamples.CONFIRMED)))
+  @ApiResponse(responseCode = "400", description = "Focus 등 필수 필드 누락")
+  @ApiResponse(responseCode = "401", description = "토큰 없음·만료")
+  @ApiResponse(responseCode = "403", description = "NURSE가 아님")
+  @ApiResponse(responseCode = "404", description = "초안 또는 경보 없음")
+  @ApiResponse(responseCode = "409", description = "버전·상태·환자·경보 조건 충돌")
+  @PostMapping("/{draftId}/confirm")
+  public DraftConfirmResponse confirm(
+      @Parameter(hidden = true) @AuthenticationPrincipal NurseRef nurse,
+      @PathVariable UUID draftId,
+      @Valid @RequestBody DraftConfirmRequest request) {
+    if (nurse == null) {
+      throw new BusinessException(ErrorCode.COMMON_UNAUTHORIZED);
+    }
+    return draftConfirmService.confirm(draftId, request.version(), nurse.staffId());
+  }
+
+  @Operation(
+      summary = "차팅 초안 복사 완료",
+      description = "권한: NURSE. SEND_FAILED 상태에서만 COPIED로 기록하며 재호출은 멱등이다.",
+      security = @SecurityRequirement(name = "bearer"))
+  @ApiResponse(
+      responseCode = "200",
+      content =
+          @Content(
+              schema = @Schema(implementation = DraftCopyCompleteResponse.class),
+              examples = @ExampleObject(value = DraftApiExamples.COPIED)))
+  @ApiResponse(responseCode = "401", description = "토큰 없음·만료")
+  @ApiResponse(responseCode = "403", description = "NURSE가 아님")
+  @ApiResponse(responseCode = "404", description = "초안 없음")
+  @ApiResponse(responseCode = "409", description = "전송 완료 또는 복사 불가 상태")
+  @PostMapping("/{draftId}/copied")
+  public DraftCopyCompleteResponse copied(
+      @Parameter(hidden = true) @AuthenticationPrincipal NurseRef nurse,
+      @PathVariable UUID draftId) {
+    if (nurse == null) {
+      throw new BusinessException(ErrorCode.COMMON_UNAUTHORIZED);
+    }
+    return draftCopyService.copied(draftId, nurse.staffId());
   }
 
   /** 생략: 병원 시간대 오늘 / 형식 오류: 400 */
