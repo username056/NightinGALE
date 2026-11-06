@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * 판정 창 하나(과거 2초).
+ * 판정 창 하나(기본 과거 5초, {@code nightingale.fall.window}).
  *
  * @param samples 창 안 샘플, 순번 오름차순
  * @param endSeq 마지막 샘플 순번. 경보 eventId 에 쓴다

@@ -48,6 +48,9 @@ deploy-backend:
       changes: [backend/**/*, infra/compose.yaml, infra/server/deploy-backend.sh, .gitlab-ci.yml]
   script:
     - bash infra/server/deploy-backend.sh
+  # 3 은 백엔드는 배포됐지만 fall-ai 에 경고가 있다는 뜻이다. 파이프라인에 경고(주황)로 남고 실패 알림은 보내지 않는다
+  allow_failure:
+    exit_codes: [3]
 
 deploy-frontend:
   stage: deploy
