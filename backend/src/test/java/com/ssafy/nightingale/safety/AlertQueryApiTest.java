@@ -5,13 +5,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ssafy.nightingale.TestcontainersConfiguration;
+import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.common.model.Source;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.nurse.domain.Shift;
 import com.ssafy.nightingale.nurse.service.TokenService;
-import com.ssafy.nightingale.realtime.RealtimePublisher;
-import com.ssafy.nightingale.ward.service.WardService;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -19,20 +17,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 /** 병동 전체·환자별 경보 목록의 범위, 정렬, 페이징, 권한 계약. */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@ActiveProfiles("test")
-class AlertQueryApiTest {
+class AlertQueryApiTest extends AbstractIntegrationTest {
 
   private static final String EVENT_PREFIX = "T-ALERT-QUERY-";
   private static final String STAFF_ID = "T-ALERT-QUERY-NURSE";
@@ -42,27 +33,29 @@ class AlertQueryApiTest {
   @Autowired private AlertService alertService;
   @Autowired private JdbcTemplate jdbcTemplate;
   @Autowired private TokenService tokenService;
-  @MockitoSpyBean private RealtimePublisher realtimePublisher;
-  @MockitoSpyBean private WardService wardService;
 
   private MockMvc mockMvc;
+  private String wardCode;
 
   @BeforeEach
   void setUp() {
     mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    wardCode = "T-ALERT-QUERY-WARD-" + UUID.randomUUID();
+    jdbcTemplate.update("INSERT INTO ward (code, name) VALUES (?, '경보 조회 테스트 병동')", wardCode);
   }
 
   @AfterEach
   void cleanUp() {
     jdbcTemplate.update("DELETE FROM alert WHERE event_id LIKE ?", EVENT_PREFIX + "%");
+    jdbcTemplate.update("DELETE FROM ward WHERE code=?", wardCode);
   }
 
   @Test
   void listsOnlyTheNursesWardNewestFirstWithStablePageMetadata() throws Exception {
-    UUID oldest = alert("ward-3", "P-A", BASE.plusSeconds(1));
-    UUID confirmed = alert("ward-3", "P-B", BASE.plusSeconds(2));
+    UUID oldest = alert(wardCode, "P-A", BASE.plusSeconds(1));
+    UUID confirmed = alert(wardCode, "P-B", BASE.plusSeconds(2));
     alertService.confirm(confirmed, ConfirmResult.FALL, STAFF_ID);
-    UUID closed = alert("ward-3", "P-A", BASE.plusSeconds(3));
+    UUID closed = alert(wardCode, "P-A", BASE.plusSeconds(3));
     alertService.confirm(closed, ConfirmResult.NOT_FALL, STAFF_ID);
     jdbcTemplate.update(
         "UPDATE alert SET status='CLOSED', closed_at=now(), version=version+1 WHERE id=?", closed);
@@ -71,7 +64,7 @@ class AlertQueryApiTest {
     mockMvc
         .perform(
             get("/api/alerts")
-                .header("Authorization", bearer(token("NURSE", "ward-3")))
+                .header("Authorization", bearer(token("NURSE", wardCode)))
                 .param("page", "0")
                 .param("size", "2"))
         .andExpect(status().isOk())
@@ -89,7 +82,7 @@ class AlertQueryApiTest {
     mockMvc
         .perform(
             get("/api/alerts")
-                .header("Authorization", bearer(token("NURSE", "ward-3")))
+                .header("Authorization", bearer(token("NURSE", wardCode)))
                 .param("page", "1")
                 .param("size", "2"))
         .andExpect(status().isOk())
@@ -99,15 +92,15 @@ class AlertQueryApiTest {
 
   @Test
   void filtersByPatientInsideTheSameWard() throws Exception {
-    UUID first = alert("ward-3", "P-A", BASE.plusSeconds(1));
-    alert("ward-3", "P-B", BASE.plusSeconds(2));
-    UUID latest = alert("ward-3", "P-A", BASE.plusSeconds(3));
+    UUID first = alert(wardCode, "P-A", BASE.plusSeconds(1));
+    alert(wardCode, "P-B", BASE.plusSeconds(2));
+    UUID latest = alert(wardCode, "P-A", BASE.plusSeconds(3));
     alert("ward-2", "P-A", BASE.plusSeconds(4));
 
     mockMvc
         .perform(
             get("/api/alerts")
-                .header("Authorization", bearer(token("NURSE", "ward-3")))
+                .header("Authorization", bearer(token("NURSE", wardCode)))
                 .param("emrPatientId", "P-A"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items.length()").value(2))
@@ -118,7 +111,7 @@ class AlertQueryApiTest {
 
   @Test
   void rejectsInvalidQueryAndUnknownWard() throws Exception {
-    String nurse = bearer(token("NURSE", "ward-3"));
+    String nurse = bearer(token("NURSE", wardCode));
     mockMvc
         .perform(get("/api/alerts").header("Authorization", nurse).param("size", "101"))
         .andExpect(status().isBadRequest())
@@ -137,7 +130,7 @@ class AlertQueryApiTest {
   void permitAllChainStillRequiresNurseRole() throws Exception {
     mockMvc.perform(get("/api/alerts")).andExpect(status().isUnauthorized());
     mockMvc
-        .perform(get("/api/alerts").header("Authorization", bearer(token("HEAD_NURSE", "ward-3"))))
+        .perform(get("/api/alerts").header("Authorization", bearer(token("HEAD_NURSE", wardCode))))
         .andExpect(status().isForbidden());
   }
 

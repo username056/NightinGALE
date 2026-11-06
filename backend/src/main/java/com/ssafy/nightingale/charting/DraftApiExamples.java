@@ -48,7 +48,9 @@ final class DraftApiExamples {
           {"fieldKey":"data","label":"D (Data)","value":"오늘 아침부터 두통을 호소함.","required":false,"source":"LLM","evidence":[{"utteranceId":"44444444-4444-4444-4444-444444444444","startMs":0,"endMs":3200}]},
           {"fieldKey":"action","label":"A (Action)","value":null,"required":false,"source":null,"evidence":[]},
           {"fieldKey":"response","label":"R (Response)","value":null,"required":false,"source":null,"evidence":[]}
-        ]
+        ],
+        "warnings": [],
+        "copyText": null
       }
       """;
 
@@ -65,6 +67,16 @@ final class DraftApiExamples {
   static final String UPDATED =
       """
       {"draftId":"11111111-1111-1111-1111-111111111111","version":4,"status":"DRAFT","updatedAt":"2026-11-04T02:00:00Z"}
+      """;
+
+  static final String CONFIRMED =
+      """
+      {"draftId":"11111111-1111-1111-1111-111111111111","status":"CONFIRMED","confirmedAt":"2026-11-06T02:00:00Z","confirmedBy":"N-0001"}
+      """;
+
+  static final String COPIED =
+      """
+      {"draftId":"11111111-1111-1111-1111-111111111111","status":"COPIED","copiedAt":"2026-11-06T02:10:00Z","copiedBy":"N-0001"}
       """;
 
   static final String INVALID_FIELD =

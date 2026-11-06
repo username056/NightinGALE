@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <ul>
  *   <li>Capture 기준: 접수 후 앱이 생성된 초안의 draftId 를 찾는 폴링 경로
- *   <li>환자·날짜 기준: 아직 EMR 로 넘기지 않은 초안(DRAFT·CONFIRMED) 목록. COPIED 는 일반 목록에서 숨김
+ *   <li>환자·날짜 기준: 전송 완료(SENT)·수동 복사 완료(COPIED)를 제외한 작업 중 초안 목록
  *   <li>권한: NURSE 전체(작성자·병동 제한 없음). 초안 상세 조회와 같은 정책
  * </ul>
  */
@@ -42,9 +42,14 @@ public class DraftQueryService {
   /** 날짜 기준 시간대. Capture 시각(UTC 저장)을 병원 현지 날짜로 자름 */
   public static final ZoneId HOSPITAL_ZONE = ZoneId.of("Asia/Seoul");
 
-  /** 목록 노출 상태. COPIED 제외, SENT·SEND_FAILED 는 2차 직접 전송 때 다시 결정 */
+  /** 목록 노출 상태. 자동 전송 완료(SENT)와 수동 복사 완료(COPIED)만 제외 */
   private static final List<DraftStatus> LISTED_STATUSES =
-      List.of(DraftStatus.DRAFT, DraftStatus.CONFIRMED);
+      List.of(
+          DraftStatus.DRAFT,
+          DraftStatus.CONFIRMED,
+          DraftStatus.SENDING,
+          DraftStatus.SEND_FAILED,
+          DraftStatus.SEND_UNKNOWN);
 
   private final CaptureRepository captureRepository;
   private final DraftRepository draftRepository;

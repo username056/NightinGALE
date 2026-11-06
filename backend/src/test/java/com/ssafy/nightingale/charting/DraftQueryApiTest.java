@@ -34,7 +34,7 @@ import org.springframework.web.context.WebApplicationContext;
  *
  * <ul>
  *   <li>Capture 기준 draftId 조회(생성 전 null, 생성 후 ID, 없는 Capture 404)
- *   <li>환자·날짜 기준 목록(현재 지정 환자, Asia/Seoul 날짜, DRAFT·CONFIRMED 만, 발화·근거 미포함)
+ *   <li>환자·날짜 기준 목록(현재 지정 환자, Asia/Seoul 날짜, 전송 전 상태, 발화·근거 미포함)
  *   <li>permit-all 체인 역할 검사. 운영 체인은 {@link CaptureProductionSecurityTest}
  * </ul>
  */
@@ -140,21 +140,33 @@ class DraftQueryApiTest extends AbstractIntegrationTest {
   }
 
   @Test
-  void patientListKeepsDraftAndConfirmedButHidesCopiedAndUnassigned() throws Exception {
+  void patientListKeepsFiveWorkingStatusesButHidesSentCopiedAndUnassigned() throws Exception {
     Instant at = SEOUL_DAY_START.plusSeconds(3600);
     UUID draft = insertMatchedDraft(insertCapture(at), "DRAFT", patientId);
     UUID confirmed = insertMatchedDraft(insertCapture(at.plusSeconds(60)), "CONFIRMED", patientId);
-    insertMatchedDraft(insertCapture(at.plusSeconds(120)), "COPIED", patientId);
-    insertReviewRequiredDraft(insertCapture(at.plusSeconds(180)));
+    UUID sending = insertMatchedDraft(insertCapture(at.plusSeconds(120)), "SENDING", patientId);
+    UUID sendFailed =
+        insertMatchedDraft(insertCapture(at.plusSeconds(180)), "SEND_FAILED", patientId);
+    UUID sendUnknown =
+        insertMatchedDraft(insertCapture(at.plusSeconds(240)), "SEND_UNKNOWN", patientId);
+    insertMatchedDraft(insertCapture(at.plusSeconds(300)), "SENT", patientId);
+    insertMatchedDraft(insertCapture(at.plusSeconds(360)), "COPIED", patientId);
+    insertReviewRequiredDraft(insertCapture(at.plusSeconds(420)));
 
     listAsNurse(patientId, "2026-11-05")
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.length()").value(2))
-        .andExpect(jsonPath("$[0].draftId").value(confirmed.toString()))
-        .andExpect(jsonPath("$[0].status").value("CONFIRMED"))
+        .andExpect(jsonPath("$.length()").value(5))
+        .andExpect(jsonPath("$[0].draftId").value(sendUnknown.toString()))
+        .andExpect(jsonPath("$[0].status").value("SEND_UNKNOWN"))
         .andExpect(jsonPath("$[0].confirmedAt").exists())
-        .andExpect(jsonPath("$[1].draftId").value(draft.toString()))
-        .andExpect(jsonPath("$[1].status").value("DRAFT"));
+        .andExpect(jsonPath("$[1].draftId").value(sendFailed.toString()))
+        .andExpect(jsonPath("$[1].status").value("SEND_FAILED"))
+        .andExpect(jsonPath("$[2].draftId").value(sending.toString()))
+        .andExpect(jsonPath("$[2].status").value("SENDING"))
+        .andExpect(jsonPath("$[3].draftId").value(confirmed.toString()))
+        .andExpect(jsonPath("$[3].status").value("CONFIRMED"))
+        .andExpect(jsonPath("$[4].draftId").value(draft.toString()))
+        .andExpect(jsonPath("$[4].status").value("DRAFT"));
   }
 
   /** 실제 교정 API(PATCH /patient) 결과가 목록 쿼리와 맞물리는지 */

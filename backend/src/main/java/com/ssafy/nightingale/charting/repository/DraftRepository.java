@@ -48,6 +48,48 @@ public interface DraftRepository extends JpaRepository<Draft, UUID> {
       @Param("from") Instant from,
       @Param("to") Instant to);
 
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query(
+      """
+      update Draft d
+         set d.status = :confirmed,
+             d.confirmedBy = :staffId,
+             d.confirmedAt = :now,
+             d.updatedAt = :now,
+             d.version = d.version + 1
+       where d.id = :draftId
+         and d.status = :draft
+         and d.version = :expectedVersion
+         and d.patientMatchStatus = :matched
+      """)
+  int confirmIfDraft(
+      @Param("draftId") UUID draftId,
+      @Param("expectedVersion") int expectedVersion,
+      @Param("staffId") String staffId,
+      @Param("now") Instant now,
+      @Param("draft") DraftStatus draft,
+      @Param("confirmed") DraftStatus confirmed,
+      @Param("matched") PatientMatchStatus matched);
+
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query(
+      """
+      update Draft d
+         set d.status = :copied,
+             d.copiedBy = :staffId,
+             d.copiedAt = :now,
+             d.updatedAt = :now,
+             d.version = d.version + 1
+       where d.id = :draftId
+         and d.status = :sendFailed
+      """)
+  int copyIfSendFailed(
+      @Param("draftId") UUID draftId,
+      @Param("staffId") String staffId,
+      @Param("now") Instant now,
+      @Param("sendFailed") DraftStatus sendFailed,
+      @Param("copied") DraftStatus copied);
+
   @Transactional
   @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(

@@ -122,7 +122,9 @@ class DraftApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.fields[0].evidence[0].utteranceId").value(utteranceId.toString()))
         .andExpect(jsonPath("$.fields[1].fieldKey").value("data"))
         .andExpect(jsonPath("$.fields[1].value").doesNotExist())
-        .andExpect(jsonPath("$.fields[3].fieldKey").value("response"));
+        .andExpect(jsonPath("$.fields[3].fieldKey").value("response"))
+        .andExpect(jsonPath("$.warnings").isEmpty())
+        .andExpect(jsonPath("$.copyText").doesNotExist());
   }
 
   @Test
@@ -140,7 +142,8 @@ class DraftApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.patientMatch.candidates[0].patientId").value("P-emr-down"))
         .andExpect(jsonPath("$.patientMatch.candidates[0].displayName").doesNotExist())
         .andExpect(jsonPath("$.patientMatch.candidates[0].roomName").doesNotExist())
-        .andExpect(jsonPath("$.patientMatch.candidates[1].patientId").value("P-skipped"));
+        .andExpect(jsonPath("$.patientMatch.candidates[1].patientId").value("P-skipped"))
+        .andExpect(jsonPath("$.warnings[0].code").value("NAME_CHECK_UNAVAILABLE"));
 
     verify(emrPatientClient, never()).find("P-skipped");
   }
@@ -161,6 +164,151 @@ class DraftApiTest extends AbstractIntegrationTest {
                 .content("{\"version\":0,\"fields\":[{\"fieldKey\":\"focus\",\"value\":\"통증\"}]}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.version").value(1));
+  }
+
+  @Test
+  void reviewWarnsAboutAnotherPatientNameAndBuildsCopyTextOnlyWhenCopyable() throws Exception {
+    String currentId = "P-CURRENT-" + UUID.randomUUID();
+    Seed seed = seedMatchedDraft(staffId, currentId);
+    insertField(seed.draftId(), "focus", "낙상 후 관찰", "LLM");
+    insertField(seed.draftId(), "data", "김다른 환자와 혼동 가능", "LLM");
+    insertField(seed.draftId(), "response", "안정", "LLM");
+    EmrPatient current = patient(currentId, EmrPatientStatus.ADMITTED);
+    EmrPatient other =
+        new EmrPatient(
+            "P-OTHER-" + UUID.randomUUID(),
+            current.wardId(),
+            "김다른",
+            LocalDate.of(1941, 1, 1),
+            "F",
+            "306호",
+            1,
+            false,
+            "고혈압",
+            LocalDate.of(2026, 10, 1),
+            EmrPatientStatus.ADMITTED,
+            Instant.now());
+    given(emrPatientClient.find(currentId)).willReturn(Optional.of(current));
+    given(emrPatientClient.listAdmitted(current.wardId())).willReturn(List.of(current, other));
+
+    mockMvc
+        .perform(get("/api/drafts/" + seed.draftId()).header("Authorization", bearer(nurseToken)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.warnings[0].code").value("OTHER_PATIENT_NAME"))
+        .andExpect(jsonPath("$.warnings[0].fieldKey").value("data"))
+        .andExpect(jsonPath("$.warnings[0].name").value("김다른"))
+        .andExpect(jsonPath("$.copyText").doesNotExist());
+
+    jdbcTemplate.update(
+        "UPDATE draft SET status='SEND_FAILED', confirmed_at=now(), confirmed_by=?, version=1 WHERE id=?",
+        staffId,
+        seed.draftId());
+    mockMvc
+        .perform(get("/api/drafts/" + seed.draftId()).header("Authorization", bearer(nurseToken)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.copyText").value("Focus: 낙상 후 관찰\nD: 김다른 환자와 혼동 가능\nR: 안정"));
+  }
+
+  @Test
+  void currentPatientNameDoesNotTriggerAWarningForAShorterOtherPatientName() throws Exception {
+    String currentId = "P-CURRENT-NAME-" + UUID.randomUUID();
+    Seed seed = seedMatchedDraft(staffId, currentId);
+    insertField(seed.draftId(), "data", "김민수 환자 상태 안정", "LLM");
+    EmrPatient current =
+        new EmrPatient(
+            currentId,
+            "ward-name-check",
+            "김민수",
+            LocalDate.of(1940, 1, 1),
+            "M",
+            "305호",
+            1,
+            false,
+            null,
+            LocalDate.of(2026, 10, 1),
+            EmrPatientStatus.ADMITTED,
+            Instant.now());
+    EmrPatient shorterOtherName =
+        new EmrPatient(
+            "P-SHORT-NAME-" + UUID.randomUUID(),
+            current.wardId(),
+            "김민",
+            LocalDate.of(1941, 1, 1),
+            "M",
+            "306호",
+            1,
+            false,
+            null,
+            LocalDate.of(2026, 10, 1),
+            EmrPatientStatus.ADMITTED,
+            Instant.now());
+    given(emrPatientClient.find(currentId)).willReturn(Optional.of(current));
+    given(emrPatientClient.listAdmitted(current.wardId()))
+        .willReturn(List.of(current, shorterOtherName));
+
+    mockMvc
+        .perform(get("/api/drafts/" + seed.draftId()).header("Authorization", bearer(nurseToken)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.warnings").isEmpty());
+  }
+
+  @Test
+  void longerOtherPatientNameStillTriggersAWarningWhenItContainsCurrentPatientName()
+      throws Exception {
+    String currentId = "P-SHORT-CURRENT-NAME-" + UUID.randomUUID();
+    Seed seed = seedMatchedDraft(staffId, currentId);
+    insertField(seed.draftId(), "data", "김민수 환자 상태 확인", "LLM");
+    EmrPatient current =
+        new EmrPatient(
+            currentId,
+            "ward-reverse-name-check",
+            "김민",
+            LocalDate.of(1940, 1, 1),
+            "M",
+            "305호",
+            1,
+            false,
+            null,
+            LocalDate.of(2026, 10, 1),
+            EmrPatientStatus.ADMITTED,
+            Instant.now());
+    EmrPatient longerOtherName =
+        new EmrPatient(
+            "P-LONGER-NAME-" + UUID.randomUUID(),
+            current.wardId(),
+            "김민수",
+            LocalDate.of(1941, 1, 1),
+            "M",
+            "306호",
+            1,
+            false,
+            null,
+            LocalDate.of(2026, 10, 1),
+            EmrPatientStatus.ADMITTED,
+            Instant.now());
+    given(emrPatientClient.find(currentId)).willReturn(Optional.of(current));
+    given(emrPatientClient.listAdmitted(current.wardId()))
+        .willReturn(List.of(current, longerOtherName));
+
+    mockMvc
+        .perform(get("/api/drafts/" + seed.draftId()).header("Authorization", bearer(nurseToken)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.warnings[0].code").value("OTHER_PATIENT_NAME"))
+        .andExpect(jsonPath("$.warnings[0].fieldKey").value("data"))
+        .andExpect(jsonPath("$.warnings[0].name").value("김민수"));
+  }
+
+  @Test
+  void missingCurrentPatientDoesNotPretendThatEmrIsUnavailable() throws Exception {
+    String patientId = "P-MISSING-NAME-CHECK-" + UUID.randomUUID();
+    Seed seed = seedMatchedDraft(staffId, patientId);
+    insertField(seed.draftId(), "data", "이름 검사 대상", "LLM");
+    given(emrPatientClient.find(patientId)).willReturn(Optional.empty());
+
+    mockMvc
+        .perform(get("/api/drafts/" + seed.draftId()).header("Authorization", bearer(nurseToken)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.warnings").isEmpty());
   }
 
   @Test

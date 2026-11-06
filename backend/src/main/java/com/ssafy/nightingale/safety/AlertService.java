@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.safety;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -61,4 +62,8 @@ public interface AlertService {
    *     ALERT_NOT_FOUND}, 다른 결과로 이미 확인했거나 닫힌 경보면 {@code ALERT_NOT_OPEN}
    */
   ConfirmedAlert confirm(UUID alertId, ConfirmResult result, String staffId);
+
+  Optional<AlertView> find(UUID alertId);
+
+  CloseOutcome closeForFollowup(UUID alertId, String draftPatientId);
 }

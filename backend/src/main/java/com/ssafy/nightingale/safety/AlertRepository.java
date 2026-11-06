@@ -48,4 +48,23 @@ interface AlertRepository extends JpaRepository<Alert, UUID> {
       @Param("now") Instant now,
       @Param("open") AlertStatus open,
       @Param("confirmed") AlertStatus confirmed);
+
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query(
+      """
+      update Alert a
+         set a.status = :closed,
+             a.closedAt = :now,
+             a.updatedAt = :now,
+             a.version = a.version + 1
+       where a.id = :alertId
+         and a.status = :confirmed
+         and (a.emrPatientId is null or a.emrPatientId = :patientId)
+      """)
+  int closeIfConfirmed(
+      @Param("alertId") UUID alertId,
+      @Param("patientId") String patientId,
+      @Param("now") Instant now,
+      @Param("confirmed") AlertStatus confirmed,
+      @Param("closed") AlertStatus closed);
 }

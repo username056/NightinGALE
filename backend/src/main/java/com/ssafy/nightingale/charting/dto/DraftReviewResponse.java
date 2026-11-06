@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.charting.dto;
 
 import com.ssafy.nightingale.charting.DraftStatus;
+import com.ssafy.nightingale.charting.DraftWarningCode;
 import com.ssafy.nightingale.charting.FieldSource;
 import com.ssafy.nightingale.charting.PatientMatchMethod;
 import com.ssafy.nightingale.charting.PatientMatchStatus;
@@ -25,7 +26,10 @@ public record DraftReviewResponse(
     PatientMatchView patientMatch,
     @Schema(nullable = true) AudioView audio,
     List<UtteranceView> utterances,
-    List<FieldView> fields) {
+    List<FieldView> fields,
+    List<WarningView> warnings,
+    @Schema(nullable = true, description = "EMR 입력용 복사 텍스트. SEND_FAILED·COPIED만 값이 있음")
+        String copyText) {
 
   /**
    * 원본 음성 메타데이터
@@ -73,6 +77,11 @@ public record DraftReviewResponse(
       boolean required,
       @Schema(nullable = true, description = "값의 출처. 아직 값이 없는 필드는 null") FieldSource source,
       List<FieldEvidenceView> evidence) {}
+
+  public record WarningView(
+      DraftWarningCode code,
+      @Schema(nullable = true) String fieldKey,
+      @Schema(nullable = true) String name) {}
 
   /** 필드 값의 근거 발화와 실제로 재생할 원본 음성 구간. */
   public record FieldEvidenceView(UUID utteranceId, long startMs, long endMs) {}
