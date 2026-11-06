@@ -65,6 +65,16 @@ public class EmrPatientService {
     return cached != null ? cached : refresh(wardId, Instant.now()).roster();
   }
 
+  /**
+   * 메모리에 명단이 있는 병동 전부(병동 코드 → 입원 환자). EMR 에는 가지 않으므로 1초마다 도는 감시 공백 판단(POS-07)이 쓴다. 아무도 조회한 적 없는 병동은
+   * 볼 화면도 없으니 빠진다. 다시 읽기에 실패해 stale 인 명단도 그대로 준다.
+   */
+  public Map<String, List<EmrPatient>> cachedRosters() {
+    Map<String, List<EmrPatient>> result = new LinkedHashMap<>();
+    rosters.forEach((wardId, roster) -> result.put(wardId, roster.patients()));
+    return Map.copyOf(result);
+  }
+
   /** 환자 한 명. 차팅이 초안에 환자 정보를 넣을 때(CHT-04) 쓴다. 찾는 순서는 {@link #lookup}. */
   public Optional<EmrPatient> find(String emrPatientId) {
     return lookup(emrPatientId).map(EmrPatientLookup::patient);

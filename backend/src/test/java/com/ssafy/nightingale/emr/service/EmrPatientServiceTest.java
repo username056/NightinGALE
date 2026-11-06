@@ -164,6 +164,24 @@ class EmrPatientServiceTest {
   }
 
   @Test
+  void cachedRostersGiveOnlyWardsAlreadyInMemoryWithoutCallingEmr() {
+    assertThat(service.cachedRosters()).isEmpty();
+    emr.patients.add(patient("P-0001", 1));
+    service.refresh(WARD, T0);
+    int calls = emr.listCalls;
+
+    assertThat(service.cachedRosters()).containsOnlyKeys(WARD);
+    assertThat(service.cachedRosters().get(WARD))
+        .extracting(EmrPatient::emrPatientId)
+        .containsExactly("P-0001");
+    assertThat(emr.listCalls).as("EMR 에 가지 않는다").isEqualTo(calls);
+
+    emr.down = true;
+    service.refresh(WARD, T1);
+    assertThat(service.cachedRosters().get(WARD)).as("stale 명단도 그대로 준다").hasSize(1);
+  }
+
+  @Test
   void cacheMissAsksEmrOnceAndPutsAdmittedPatientsInTheirWardRoster() {
     emr.patients.add(patient("P-0001", 1));
     emr.ward2Patients.add(patient("P-0201", 1, "ward-2"));
