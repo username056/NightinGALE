@@ -4,6 +4,7 @@ import com.ssafy.nightingale.charting.service.CaptureService;
 import com.ssafy.nightingale.charting.service.DraftQueryService;
 import com.ssafy.nightingale.charting.service.DraftService;
 import com.ssafy.nightingale.emr.client.EmrStaffClient;
+import com.ssafy.nightingale.safety.AlertQueryService;
 import com.ssafy.nightingale.safety.AlertService;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -22,6 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 public abstract class AbstractProductionSecurityTest {
 
   @MockitoBean protected AlertService alertService;
+  @MockitoBean protected AlertQueryService alertQueryService;
   @MockitoBean protected CaptureService captureService;
   @MockitoBean protected DraftService draftService;
   @MockitoBean protected DraftQueryService draftQueryService;

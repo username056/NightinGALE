@@ -5,10 +5,12 @@ import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.safety.dto.AlertConfirmRequest;
 import com.ssafy.nightingale.safety.dto.AlertConfirmResponse;
+import com.ssafy.nightingale.safety.dto.AlertPageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,10 +19,12 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -40,6 +44,36 @@ public class AlertController {
   private static final String PROBLEM_JSON = MediaType.APPLICATION_PROBLEM_JSON_VALUE;
 
   private final AlertService alertService;
+  private final AlertQueryService alertQueryService;
+
+  @Operation(
+      summary = "병동 경보 목록 조회",
+      description =
+          "권한: NURSE. 로그인 간호사의 병동 경보를 발생 시각 최신순으로 조회한다. "
+              + "emrPatientId를 주면 그 환자 경보만 조회한다. OPEN·CONFIRMED·CLOSED를 모두 포함한다. "
+              + "page는 0부터, size는 1~100(기본 50).",
+      security = @SecurityRequirement(name = "bearer"))
+  @ApiResponse(
+      responseCode = "200",
+      content =
+          @Content(
+              mediaType = MediaType.APPLICATION_JSON_VALUE,
+              schema = @Schema(implementation = AlertPageResponse.class)))
+  @ApiResponse(responseCode = "400", description = "빈 환자 ID 또는 잘못된 page·size")
+  @ApiResponse(responseCode = "401", description = "토큰 없음·만료")
+  @ApiResponse(responseCode = "403", description = "NURSE가 아님")
+  @ApiResponse(responseCode = "404", description = "토큰의 병동을 찾을 수 없음")
+  @GetMapping
+  public AlertPageResponse list(
+      @Parameter(hidden = true) @AuthenticationPrincipal NurseRef nurse,
+      @RequestParam(required = false) String emrPatientId,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "50") int size) {
+    if (nurse == null) {
+      throw new BusinessException(ErrorCode.COMMON_UNAUTHORIZED);
+    }
+    return alertQueryService.find(nurse.wardId(), emrPatientId, page, size);
+  }
 
   @Operation(
       summary = "ALM-04 경보 현장 확인",

@@ -90,6 +90,9 @@ public class SecurityConfig {
   /** ALM-04 경보 현장 확인(S15P31C101-596). 간호사(NURSE)만 */
   private static final String ALERT_CONFIRM_PATH = "/api/alerts/*/confirm";
 
+  /** 병동 전체·환자별 경보 목록. 간호사(NURSE)만 */
+  private static final String ALERTS_PATH = "/api/alerts";
+
   private static final String NURSE_ROLE = "NURSE";
 
   /** 사용자 체인에서 인증 없이 열어 두는 경로. */
@@ -155,6 +158,8 @@ public class SecurityConfig {
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, ALERT_CONFIRM_PATH)
                     .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.GET, ALERTS_PATH)
+                    .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(DRAFTS_PATH)
@@ -190,6 +195,8 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, CAPTURE_DRAFT_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, ALERT_CONFIRM_PATH)
+                    .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.GET, ALERTS_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)
                     .hasRole(NURSE_ROLE)
