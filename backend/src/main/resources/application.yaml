@@ -113,7 +113,7 @@ nightingale:
   positioning:
     # 위치 팀 프로그램이 MQTT 로 보내는 계산된 위치(POS-02). 메모리에 태그별 마지막 위치만 두고 position.updated 로 보낸다
     mqtt:
-      enabled: ${POSITION_MQTT_ENABLED:false} # local 은 true. 서버는 infra compose 에 Mosquitto 를 넣은 뒤 켠다
+      enabled: ${POSITION_MQTT_ENABLED:false} # local 은 true. 서버는 infra compose 가 켠다(mosquitto, 계정 backend)
       url: ${POSITION_MQTT_URL:tcp://localhost:1883} # compose 의 mosquitto. 서버는 tcp://mosquitto:1883
       topic: ${POSITION_MQTT_TOPIC:nightingale/positions}
       client-id: ${POSITION_MQTT_CLIENT_ID:nightingale-backend} # 앞부분. 기동할 때마다 뒤에 무작위 접미어가 붙는다
