@@ -118,6 +118,8 @@ class CaptureApiTest extends AbstractIntegrationTest {
     assertThat(capture.getTemplateType()).isEqualTo(TemplateType.ROUNDING);
     assertThat(capture.getCapturedAt()).isEqualTo(Instant.parse("2026-11-03T05:12:30Z"));
     assertThat(capture.getAlertId()).isNull();
+    // - 접수 간호사 병동은 JWT 값 그대로(초안 알림·미처리 목록 기준)
+    assertThat(capture.getWardId()).isEqualTo("ward-3");
     assertThat(candidateTagRepository.findByCaptureIdOrderByCandidateOrder(captureId))
         .extracting(CaptureCandidateTag::getCandidateOrder, CaptureCandidateTag::getTagId)
         .containsExactly(tuple(1, "patient-tag-01"), tuple(2, "patient-tag-02"));
@@ -193,9 +195,13 @@ class CaptureApiTest extends AbstractIntegrationTest {
     ObjectNode changed = body.deepCopy();
     tags(changed, "patient-tag-09");
     UUID third = captureIdOf(postCapture(changed, nurseToken).andExpect(status().isAccepted()));
+    // - 다른 병동 토큰으로 재전송해도 처음 병동 유지
+    UUID fourth = captureService.accept(staffId, "ward-9", toRequest(body));
 
     assertThat(second).isEqualTo(first);
     assertThat(third).isEqualTo(first);
+    assertThat(fourth).isEqualTo(first);
+    assertThat(captureRepository.findById(first).orElseThrow().getWardId()).isEqualTo("ward-3");
     assertThat(captureCountOf(staffId)).isEqualTo(1);
     assertThat(candidateTagRepository.findByCaptureIdOrderByCandidateOrder(first))
         .extracting(CaptureCandidateTag::getTagId)
@@ -224,7 +230,8 @@ class CaptureApiTest extends AbstractIntegrationTest {
   void concurrentRetransmissionsMakeOneCapture() throws Exception {
     CaptureCreateRequest request = toRequest(request(readyAudio(staffId)));
 
-    List<Outcome> outcomes = runTogether(8, () -> captureService.accept(staffId, request));
+    List<Outcome> outcomes =
+        runTogether(8, () -> captureService.accept(staffId, "ward-3", request));
 
     assertThat(outcomes).allSatisfy(o -> assertThat(o.error()).isNull());
     UUID captureId = outcomes.get(0).captureId();
@@ -250,7 +257,7 @@ class CaptureApiTest extends AbstractIntegrationTest {
     UUID audioId = readyAudio(staffId);
 
     List<Outcome> outcomes =
-        runTogether(8, () -> captureService.accept(staffId, toRequest(request(audioId))));
+        runTogether(8, () -> captureService.accept(staffId, "ward-3", toRequest(request(audioId))));
 
     assertThat(outcomes).filteredOn(o -> o.error() == null).hasSize(1);
     assertThat(outcomes)
@@ -274,7 +281,7 @@ class CaptureApiTest extends AbstractIntegrationTest {
     tags(body, "patient-tag-01", "patient-tag-01");
     int eventsBefore = acceptedCaptures.total();
 
-    assertThatThrownBy(() -> captureService.accept(staffId, toRequest(body)))
+    assertThatThrownBy(() -> captureService.accept(staffId, "ward-3", toRequest(body)))
         .isInstanceOf(DataIntegrityViolationException.class);
 
     assertThat(captureCountOf(staffId)).isZero();

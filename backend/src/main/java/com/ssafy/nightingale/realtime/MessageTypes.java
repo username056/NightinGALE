@@ -5,7 +5,7 @@ package com.ssafy.nightingale.realtime;
  * 메시지' 절을 따르고, 웹 대시보드({@code frontend/src/realtime/envelope.ts})와 이름·필드를 맞춘다.
  *
  * <p>경보·방문·차팅·미처리({@code safety.event.*}, {@code visit.changed}, {@code charting.*}, {@code
- * pending.changed})는 차팅 쪽이 같은 규칙으로 정의한다.
+ * pending.changed})는 차팅 쪽이 같은 규칙으로 정의한다. 차팅 메시지는 {@code charting.ChartingMessageTypes}.
  */
 public final class MessageTypes {
 

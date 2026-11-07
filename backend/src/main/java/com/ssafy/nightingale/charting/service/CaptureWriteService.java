@@ -52,13 +52,14 @@ public class CaptureWriteService {
   /**
    * 새 Capture 를 만든다.
    *
+   * @param wardId 접수 간호사 병동(JWT). 없으면 null
    * @return 새 접수 ID
    * @throws BusinessException 음성이 없으면 404, 다른 직원 음성이면 403, READY 가 아니거나 이미 다른 접수에 쓰였으면 409, 발화가 음성
    *     길이를 넘으면 400, 경보가 없으면 404
    * @throws org.springframework.dao.DataIntegrityViolationException 동시 요청이 먼저 같은 키나 음성으로 커밋한 경우
    */
   @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public UUID create(String staffId, CaptureCreateRequest request) {
+  public UUID create(String staffId, String wardId, CaptureCreateRequest request) {
     AudioAsset audio = usableAudio(staffId, request.audio().audioAssetId());
     requireWithinAudio(request.utterances(), audio.getDurationMs());
     if (request.alertId() != null && !alertService.exists(request.alertId())) {
@@ -74,7 +75,8 @@ public class CaptureWriteService {
                 audio.getId(),
                 request.templateType(),
                 request.capturedAt(),
-                request.alertId()));
+                request.alertId(),
+                wardId));
     candidateTagRepository.saveAll(candidatesOf(capture.getId(), request.candidateTagIds()));
     utteranceRepository.saveAll(utterancesOf(capture.getId(), request.utterances()));
     utteranceRepository.flush();

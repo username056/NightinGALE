@@ -4,7 +4,9 @@ import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.safety.dto.AlertPageResponse;
 import com.ssafy.nightingale.safety.dto.AlertSummaryResponse;
+import com.ssafy.nightingale.safety.dto.SafetyEventPayload;
 import com.ssafy.nightingale.ward.service.WardService;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -45,6 +47,29 @@ public class AlertQueryService {
         result.getSize(),
         result.getTotalElements(),
         result.getTotalPages());
+  }
+
+  /**
+   * 병동의 현장 확인 전(OPEN) 경보. 최신순
+   *
+   * @throws BusinessException 없는 병동이면 {@code WARD_NOT_FOUND}
+   */
+  public List<OpenAlertSummary> openInWard(String wardCode) {
+    UUID wardId =
+        wardService
+            .idOf(wardCode)
+            .orElseThrow(() -> new BusinessException(ErrorCode.WARD_NOT_FOUND));
+    return alertRepository
+        .findByWardIdAndStatusOrderByOccurredAtDescIdDesc(wardId, AlertStatus.OPEN)
+        .stream()
+        .map(
+            alert ->
+                new OpenAlertSummary(
+                    alert.getId(),
+                    SafetyEventPayload.kindOf(alert.getType()),
+                    alert.getEmrPatientId(),
+                    alert.getOccurredAt()))
+        .toList();
   }
 
   private static void validate(String emrPatientId, int pageNumber, int pageSize) {

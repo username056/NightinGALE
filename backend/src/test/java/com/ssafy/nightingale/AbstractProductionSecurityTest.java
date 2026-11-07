@@ -6,6 +6,7 @@ import com.ssafy.nightingale.charting.service.DraftService;
 import com.ssafy.nightingale.emr.client.EmrStaffClient;
 import com.ssafy.nightingale.safety.AlertQueryService;
 import com.ssafy.nightingale.safety.AlertService;
+import com.ssafy.nightingale.task.service.PendingService;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
@@ -28,4 +29,5 @@ public abstract class AbstractProductionSecurityTest {
   @MockitoBean protected DraftService draftService;
   @MockitoBean protected DraftQueryService draftQueryService;
   @MockitoBean protected EmrStaffClient emrStaffClient;
+  @MockitoBean protected PendingService pendingService;
 }

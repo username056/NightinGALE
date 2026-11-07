@@ -62,7 +62,8 @@ class ChartingSchemaIntegrationTest extends AbstractIntegrationTest {
                 audio.getId(),
                 TemplateType.ROUNDING,
                 Instant.now(),
-                null));
+                null,
+                "ward-3"));
     candidateTagRepository.saveAndFlush(
         CaptureCandidateTag.candidate(capture.getId(), 1, "patient-tag-01"));
     Utterance utterance =

@@ -19,6 +19,40 @@ public interface DraftRepository extends JpaRepository<Draft, UUID> {
 
   Optional<Draft> findByCaptureId(UUID captureId);
 
+  /** 미처리 목록: 접수 병동 기준 초안(환자 미정 초안용). 최신순 */
+  @Query(
+      """
+      select new com.ssafy.nightingale.charting.repository.PendingDraftRow(
+             d.id, d.captureId, d.emrPatientId, c.staffId, d.createdAt, d.confirmedAt)
+        from Draft d
+        join Capture c on c.id = d.captureId
+       where c.wardId = :wardId
+         and d.status = :status
+         and d.patientMatchStatus = :matchStatus
+       order by d.createdAt desc, d.id
+      """)
+  List<PendingDraftRow> findPendingByCaptureWard(
+      @Param("wardId") String wardId,
+      @Param("status") DraftStatus status,
+      @Param("matchStatus") PatientMatchStatus matchStatus);
+
+  /** 미처리 목록: 지정 환자 기준 초안(병동 입원 환자). 최신순. {@code patientIds} 는 비어 있지 않아야 함 */
+  @Query(
+      """
+      select new com.ssafy.nightingale.charting.repository.PendingDraftRow(
+             d.id, d.captureId, d.emrPatientId, c.staffId, d.createdAt, d.confirmedAt)
+        from Draft d
+        join Capture c on c.id = d.captureId
+       where d.emrPatientId in :patientIds
+         and d.status = :status
+         and d.patientMatchStatus = :matchStatus
+       order by d.createdAt desc, d.id
+      """)
+  List<PendingDraftRow> findPendingByPatients(
+      @Param("patientIds") Collection<String> patientIds,
+      @Param("status") DraftStatus status,
+      @Param("matchStatus") PatientMatchStatus matchStatus);
+
   /**
    * 환자·기간 기준 초안 목록
    *

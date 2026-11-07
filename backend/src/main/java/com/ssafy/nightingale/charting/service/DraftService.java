@@ -8,7 +8,6 @@ import com.ssafy.nightingale.charting.PatientMatchStatus;
 import com.ssafy.nightingale.charting.TemplateCatalog;
 import com.ssafy.nightingale.charting.TemplateCatalog.FieldDefinition;
 import com.ssafy.nightingale.charting.domain.Capture;
-import com.ssafy.nightingale.charting.domain.CaptureCandidateTag;
 import com.ssafy.nightingale.charting.domain.Draft;
 import com.ssafy.nightingale.charting.domain.DraftField;
 import com.ssafy.nightingale.charting.domain.DraftFieldEvidence;
@@ -19,25 +18,18 @@ import com.ssafy.nightingale.charting.dto.DraftReviewResponse;
 import com.ssafy.nightingale.charting.dto.DraftReviewResponse.AudioView;
 import com.ssafy.nightingale.charting.dto.DraftReviewResponse.FieldEvidenceView;
 import com.ssafy.nightingale.charting.dto.DraftReviewResponse.FieldView;
-import com.ssafy.nightingale.charting.dto.DraftReviewResponse.PatientCandidateView;
 import com.ssafy.nightingale.charting.dto.DraftReviewResponse.PatientMatchView;
 import com.ssafy.nightingale.charting.dto.DraftReviewResponse.UtteranceView;
 import com.ssafy.nightingale.charting.dto.DraftUpdateResponse;
 import com.ssafy.nightingale.charting.repository.AudioAssetRepository;
-import com.ssafy.nightingale.charting.repository.CaptureCandidateTagRepository;
 import com.ssafy.nightingale.charting.repository.CaptureRepository;
 import com.ssafy.nightingale.charting.repository.DraftFieldEvidenceRepository;
 import com.ssafy.nightingale.charting.repository.DraftFieldRepository;
 import com.ssafy.nightingale.charting.repository.DraftRepository;
 import com.ssafy.nightingale.charting.repository.UtteranceRepository;
-import com.ssafy.nightingale.device.domain.Device;
-import com.ssafy.nightingale.device.service.DeviceService;
-import com.ssafy.nightingale.emr.client.EmrPatient;
-import com.ssafy.nightingale.emr.client.EmrUnavailableException;
 import com.ssafy.nightingale.emr.service.EmrPatientService;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
-import com.ssafy.nightingale.patient.service.PatientLinkService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,7 +38,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -72,12 +63,11 @@ public class DraftService {
   private final CaptureRepository captureRepository;
   private final AudioAssetRepository audioAssetRepository;
   private final UtteranceRepository utteranceRepository;
-  private final CaptureCandidateTagRepository candidateTagRepository;
   private final DraftFieldRepository draftFieldRepository;
   private final DraftFieldEvidenceRepository evidenceRepository;
-  private final DeviceService deviceService;
-  private final PatientLinkService patientLinkService;
   private final EmrPatientService emrPatientService;
+  private final PatientCandidateResolver candidateResolver;
+  private final DraftReadyNotifier readyNotifier;
   private final TemplateCatalog templateCatalog;
   private final PatientNameChecker patientNameChecker;
   private final DraftCopyTextFormatter copyTextFormatter;
@@ -113,12 +103,49 @@ public class DraftService {
             draft.getPatientMatchMethod(),
             draft.getEmrPatientId(),
             draft.getPatientMatchReason(),
-            patientCandidates(capture)),
+            candidateResolver.resolve(capture)),
         audio(capture),
         utterances(capture.getId()),
         fieldViews,
         patientNameChecker.warnings(draft, fieldViews),
         copyTextFormatter.format(capture.getTemplateType(), draft.getStatus(), storedFields));
+  }
+
+  /**
+   * 웹 미처리 목록의 환자 미정 항목에서 환자 선택({@code POST /api/dictations/{captureId}/resolve}, S15P31C101-593)
+   *
+   * <ul>
+   *   <li>접수의 초안이 DRAFT·환자 미정(REVIEW_REQUIRED)일 때만. 이미 환자가 정해졌거나 확정됐으면 409
+   *   <li>지정은 {@link #assignPatient} 와 같은 규칙. 읽은 version 으로 조건부 갱신 → 동시 선택은 하나만 반영, 나머지 409
+   *   <li>트랜잭션 없음: 환자 확인(EMR)을 트랜잭션 밖에서 하는 {@link #assignPatient} 를 그대로 씀
+   *   <li>지정 뒤 {@code charting.draft.ready}(환자 병동 + 접수 간호사 병동) → 웹은 미처리 목록을 다시 불러 같은 초안을 {@code
+   *       draft_review} 로 받아 엶
+   * </ul>
+   *
+   * @throws BusinessException 초안이 아직 없거나 없는 접수면 404, 이미 처리됐으면 409
+   */
+  public void resolveDictation(UUID captureId, String emrPatientId) {
+    Draft draft =
+        draftRepository
+            .findByCaptureId(captureId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.CHARTING_DRAFT_NOT_FOUND));
+    if (draft.getStatus() != DraftStatus.DRAFT
+        || draft.getPatientMatchStatus() != PatientMatchStatus.REVIEW_REQUIRED) {
+      throw new BusinessException(ErrorCode.CHARTING_DICTATION_ALREADY_RESOLVED);
+    }
+    assignPatient(draft.getId(), new DraftPatientAssignRequest(draft.getVersion(), emrPatientId));
+    Capture capture =
+        captureRepository
+            .findById(captureId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.CHARTING_DRAFT_NOT_FOUND));
+    readyNotifier.draftSaved(
+        capture,
+        new PatientMatch(
+            PatientMatchStatus.MATCHED,
+            emrPatientId,
+            PatientMatchMethod.MANUAL,
+            MANUAL_MATCH_REASON),
+        draft.getId());
   }
 
   public DraftUpdateResponse assignPatient(UUID draftId, DraftPatientAssignRequest request) {
@@ -277,63 +304,6 @@ public class DraftService {
         utterance.getText(),
         utterance.getConfidence(),
         List.of());
-  }
-
-  private List<PatientCandidateView> patientCandidates(Capture capture) {
-    List<PatientCandidateView> result = new ArrayList<>();
-    Set<String> seenPatients = new HashSet<>();
-    boolean emrAvailable = true;
-    for (CaptureCandidateTag candidate :
-        candidateTagRepository.findByCaptureIdOrderByCandidateOrder(capture.getId())) {
-      Optional<Device> device = deviceService.findByCode(candidate.getTagId());
-      if (device.isEmpty()) {
-        result.add(unresolvedCandidate(candidate.getTagId()));
-        continue;
-      }
-      if (!device.get().isPatientTag()) {
-        // 간호사 폰·앵커 등 등록된 다른 장치: 환자 후보 아님 → 제외
-        continue;
-      }
-      Optional<String> patientId =
-          patientLinkService.patientAt(device.get().getId(), capture.getCapturedAt());
-      if (patientId.isEmpty()) {
-        result.add(unresolvedCandidate(candidate.getTagId()));
-        continue;
-      }
-      if (!seenPatients.add(patientId.get())) {
-        continue;
-      }
-      if (!emrAvailable) {
-        result.add(candidateWithoutEmrDetails(candidate.getTagId(), patientId.get()));
-        continue;
-      }
-      try {
-        result.add(resolvedCandidate(candidate.getTagId(), patientId.get()));
-      } catch (EmrUnavailableException ignored) {
-        // EMR 장애 시 나머지 후보 조회 생략
-        emrAvailable = false;
-        result.add(candidateWithoutEmrDetails(candidate.getTagId(), patientId.get()));
-      }
-    }
-    return result;
-  }
-
-  private PatientCandidateView resolvedCandidate(String tagId, String patientId) {
-    Optional<EmrPatient> patient = emrPatientService.find(patientId);
-    if (patient.isPresent()) {
-      EmrPatient found = patient.get();
-      return new PatientCandidateView(
-          tagId, patientId, found.name(), found.roomName(), found.bedNo());
-    }
-    return candidateWithoutEmrDetails(tagId, patientId);
-  }
-
-  private static PatientCandidateView candidateWithoutEmrDetails(String tagId, String patientId) {
-    return new PatientCandidateView(tagId, patientId, null, null, null);
-  }
-
-  private static PatientCandidateView unresolvedCandidate(String tagId) {
-    return new PatientCandidateView(tagId, null, null, null, null);
   }
 
   private List<FieldView> fields(

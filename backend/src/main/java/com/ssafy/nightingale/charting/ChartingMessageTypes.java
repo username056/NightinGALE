@@ -1,0 +1,16 @@
+package com.ssafy.nightingale.charting;
+
+/**
+ * 차팅 실시간 메시지 종류({@code realtime.Envelope#type()}). 웹 {@code frontend/src/realtime/envelope.ts} 와
+ * 이름·필드 일치
+ */
+public final class ChartingMessageTypes {
+
+  /** 환자가 매칭된 초안 저장 완료. payload {@code {draftId, emrPatientId}} */
+  public static final String DRAFT_READY = "charting.draft.ready";
+
+  /** 환자 미정(REVIEW_REQUIRED) 초안 저장 완료. payload {@code {dictationId(=captureId), draftId}} */
+  public static final String BINDING_NEEDED = "charting.binding.needed";
+
+  private ChartingMessageTypes() {}
+}

@@ -1,9 +1,14 @@
 package com.ssafy.nightingale.charting;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -15,9 +20,12 @@ import com.ssafy.nightingale.charting.ai.ConversationLine;
 import com.ssafy.nightingale.charting.ai.FdarExtractionException;
 import com.ssafy.nightingale.charting.ai.FdarExtractionFailure;
 import com.ssafy.nightingale.charting.ai.FdarModelOutput;
+import com.ssafy.nightingale.charting.dto.BindingNeededMessage;
+import com.ssafy.nightingale.charting.dto.DraftReadyMessage;
 import com.ssafy.nightingale.charting.service.DraftGenerationService;
 import com.ssafy.nightingale.emr.client.EmrPatient;
 import com.ssafy.nightingale.emr.client.EmrPatientStatus;
+import com.ssafy.nightingale.emr.client.EmrUnavailableException;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.nurse.domain.Shift;
 import com.ssafy.nightingale.nurse.service.TokenService;
@@ -32,6 +40,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatcher;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -250,6 +259,139 @@ class DraftGenerationIntegrationTest extends AbstractIntegrationTest {
         .isEqualTo(1);
   }
 
+  @Test
+  void matchedDraftIsAnnouncedToThePatientWardAndTheNurseWardOnceEach() {
+    String patientId = "P320-" + UUID.randomUUID();
+    givenEmrPatient(patientId);
+    UUID captureId = seedCapture("ward-3");
+    insertCandidate(captureId, 1, linkedTag(patientId));
+    insertUtterance(captureId, 1, "PATIENT", "머리가 아파요.", 0, 2000);
+    modelDown();
+
+    UUID draftId = generationService.generate(captureId).orElseThrow();
+
+    DraftReadyMessage expected = new DraftReadyMessage(draftId, patientId);
+    verify(realtimePublisher).broadcast("W320", ChartingMessageTypes.DRAFT_READY, expected);
+    verify(realtimePublisher).broadcast("ward-3", ChartingMessageTypes.DRAFT_READY, expected);
+    verify(realtimePublisher, times(2))
+        .broadcast(any(), eq(ChartingMessageTypes.DRAFT_READY), argThat(forDraft(draftId)));
+  }
+
+  @Test
+  void sameWardForPatientAndNurseIsAnnouncedOnce() {
+    String patientId = "P320-" + UUID.randomUUID();
+    givenEmrPatient(patientId);
+    UUID captureId = seedCapture("W320");
+    insertCandidate(captureId, 1, linkedTag(patientId));
+    insertUtterance(captureId, 1, "PATIENT", "머리가 아파요.", 0, 2000);
+    modelDown();
+
+    UUID draftId = generationService.generate(captureId).orElseThrow();
+
+    verify(realtimePublisher, times(1))
+        .broadcast(any(), eq(ChartingMessageTypes.DRAFT_READY), argThat(forDraft(draftId)));
+  }
+
+  @Test
+  void draftWithoutPatientIsAnnouncedToTheNurseWardAsBindingNeeded() {
+    UUID captureId = seedCapture("ward-3");
+    insertUtterance(captureId, 1, "PATIENT", "머리가 아파요.", 0, 2000);
+
+    UUID draftId = generationService.generate(captureId).orElseThrow();
+
+    verify(realtimePublisher)
+        .broadcast(
+            "ward-3",
+            ChartingMessageTypes.BINDING_NEEDED,
+            new BindingNeededMessage(captureId, draftId));
+    verify(realtimePublisher, times(1))
+        .broadcast(any(), eq(ChartingMessageTypes.BINDING_NEEDED), argThat(forDraft(draftId)));
+    verify(realtimePublisher, never())
+        .broadcast(any(), eq(ChartingMessageTypes.DRAFT_READY), argThat(forDraft(draftId)));
+  }
+
+  @Test
+  void aFailingFirstWardDoesNotStopTheSecondWardOrTheDraft() {
+    String patientId = "P320-" + UUID.randomUUID();
+    givenEmrPatient(patientId);
+    UUID captureId = seedCapture("ward-3");
+    insertCandidate(captureId, 1, linkedTag(patientId));
+    insertUtterance(captureId, 1, "PATIENT", "머리가 아파요.", 0, 2000);
+    modelDown();
+    // - 환자 병동(W320)이 먼저 전송됨. 그 병동만 실패
+    willThrow(new IllegalStateException("socket down"))
+        .given(realtimePublisher)
+        .broadcast(eq("W320"), eq(ChartingMessageTypes.DRAFT_READY), any());
+
+    Optional<UUID> draftId = generationService.generate(captureId);
+
+    assertThat(draftId).isPresent();
+    verify(realtimePublisher)
+        .broadcast(
+            "ward-3",
+            ChartingMessageTypes.DRAFT_READY,
+            new DraftReadyMessage(draftId.get(), patientId));
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM draft WHERE capture_id = ?", Integer.class, captureId))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void emrOutageStillAnnouncesToTheNurseWard() {
+    String patientId = "P320-" + UUID.randomUUID();
+    given(emrPatientClient.find(patientId)).willThrow(new EmrUnavailableException());
+    UUID captureId = seedCapture("ward-3");
+    insertCandidate(captureId, 1, linkedTag(patientId));
+    insertUtterance(captureId, 1, "PATIENT", "머리가 아파요.", 0, 2000);
+
+    UUID draftId = generationService.generate(captureId).orElseThrow();
+
+    verify(realtimePublisher)
+        .broadcast(
+            "ward-3", ChartingMessageTypes.DRAFT_READY, new DraftReadyMessage(draftId, patientId));
+    verify(realtimePublisher, times(1))
+        .broadcast(any(), eq(ChartingMessageTypes.DRAFT_READY), argThat(forDraft(draftId)));
+  }
+
+  @Test
+  void captureWithoutWardSkipsTheNurseWard() {
+    UUID captureId = seedCapture();
+    insertUtterance(captureId, 1, "PATIENT", "머리가 아파요.", 0, 2000);
+
+    UUID draftId = generationService.generate(captureId).orElseThrow();
+
+    // - 환자 미정 + 접수 병동 없음 → 보낼 병동 없음
+    verify(realtimePublisher, never())
+        .broadcast(any(), eq(ChartingMessageTypes.BINDING_NEEDED), argThat(forDraft(draftId)));
+  }
+
+  @Test
+  void secondGenerationForTheSameCaptureIsNotAnnouncedAgain() {
+    UUID captureId = seedCapture("ward-3");
+    insertUtterance(captureId, 1, "PATIENT", "머리가 아파요.", 0, 2000);
+
+    UUID draftId = generationService.generate(captureId).orElseThrow();
+    assertThat(generationService.generate(captureId)).isEmpty();
+
+    verify(realtimePublisher, times(1))
+        .broadcast(any(), eq(ChartingMessageTypes.BINDING_NEEDED), argThat(forDraft(draftId)));
+  }
+
+  /** 차팅 알림 payload 가 이 초안 것인지(같은 spy 에 다른 메시지·다른 초안 알림도 잡힘) */
+  private static ArgumentMatcher<Object> forDraft(UUID draftId) {
+    return payload ->
+        (payload instanceof DraftReadyMessage ready && draftId.equals(ready.draftId()))
+            || (payload instanceof BindingNeededMessage binding
+                && draftId.equals(binding.draftId()));
+  }
+
+  /** 매칭 초안을 GMS 없이 저장(필드는 비지만 매칭은 남음) */
+  private void modelDown() {
+    given(fdarModelClient.generate(anyList()))
+        .willThrow(new FdarExtractionException(FdarExtractionFailure.TIMEOUT));
+  }
+
   private void givenEmrPatient(String patientId) {
     EmrPatient patient =
         new EmrPatient(
@@ -293,6 +435,11 @@ class DraftGenerationIntegrationTest extends AbstractIntegrationTest {
   }
 
   private UUID seedCapture() {
+    return seedCapture(null);
+  }
+
+  /** {@code wardId}: 접수 간호사 병동. null 이면 이전 접수처럼 병동 없음 */
+  private UUID seedCapture(String wardId) {
     String owner = STAFF_PREFIX + UUID.randomUUID();
     UUID audioId = UUID.randomUUID();
     jdbcTemplate.update(
@@ -311,14 +458,16 @@ class DraftGenerationIntegrationTest extends AbstractIntegrationTest {
     jdbcTemplate.update(
         """
         INSERT INTO capture
-            (id, staff_id, client_capture_id, audio_asset_id, template_type, captured_at)
-        VALUES (?, ?, ?, ?, 'ROUNDING', ?)
+            (id, staff_id, client_capture_id, audio_asset_id, template_type, captured_at,
+             ward_id)
+        VALUES (?, ?, ?, ?, 'ROUNDING', ?, ?)
         """,
         captureId,
         owner,
         UUID.randomUUID(),
         audioId,
-        Timestamp.from(CAPTURED_AT));
+        Timestamp.from(CAPTURED_AT),
+        wardId);
     return captureId;
   }
 

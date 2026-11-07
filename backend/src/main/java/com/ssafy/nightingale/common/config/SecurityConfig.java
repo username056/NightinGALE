@@ -93,6 +93,12 @@ public class SecurityConfig {
   /** 병동 전체·환자별 경보 목록. 간호사(NURSE)만 */
   private static final String ALERTS_PATH = "/api/alerts";
 
+  /** 병동 미처리 목록(S15P31C101-593). 간호사(NURSE)만 */
+  private static final String PENDING_PATH = "/api/wards/*/pending";
+
+  /** 환자 미정 구술의 환자 선택(S15P31C101-593). 간호사(NURSE)만 */
+  private static final String DICTATION_RESOLVE_PATH = "/api/dictations/*/resolve";
+
   private static final String NURSE_ROLE = "NURSE";
 
   /** 사용자 체인에서 인증 없이 열어 두는 경로. */
@@ -160,6 +166,10 @@ public class SecurityConfig {
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.GET, ALERTS_PATH)
                     .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.GET, PENDING_PATH)
+                    .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.POST, DICTATION_RESOLVE_PATH)
+                    .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(DRAFTS_PATH)
@@ -197,6 +207,10 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, ALERT_CONFIRM_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.GET, ALERTS_PATH)
+                    .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.GET, PENDING_PATH)
+                    .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.POST, DICTATION_RESOLVE_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)
                     .hasRole(NURSE_ROLE)

@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.safety;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -17,6 +18,9 @@ interface AlertRepository extends JpaRepository<Alert, UUID> {
   Page<Alert> findByWardId(UUID wardId, Pageable pageable);
 
   Page<Alert> findByWardIdAndEmrPatientId(UUID wardId, String emrPatientId, Pageable pageable);
+
+  /** 미처리 목록용 병동·상태별 경보, 최신순 */
+  List<Alert> findByWardIdAndStatusOrderByOccurredAtDescIdDesc(UUID wardId, AlertStatus status);
 
   /**
    * 현장 확인(ALM-04). OPEN 일 때만 CONFIRMED 로
