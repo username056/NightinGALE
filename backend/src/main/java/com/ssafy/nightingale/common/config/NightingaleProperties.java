@@ -72,15 +72,49 @@ public record NightingaleProperties(
    * EMR 연동. baseUrl 은 Mock EMR(backend/mock-emr) 주소, timeout 은 연결·응답 대기 한도다.
    *
    * @param mockApiKey Mock EMR 간호기록 저장(MEMR-05)에 보내는 {@code X-API-KEY}. Mock EMR 의 {@code
-   *     mock-emr.api-key} 와 같은 값이어야 한다. 아직 운영 설정에는 없다(보내는 기능을 올릴 때 추가)
+   *     mock-emr.api-key} 와 같은 값이어야 함. 운영은 서버 {@code .env} 의 {@code MOCK_EMR_API_KEY}. 전송이 켜져 있는데
+   *     비어 있으면 기동 실패
    * @param refreshInterval 메모리에 둔 병동 명단을 EMR 에서 다시 읽는 간격(EMR-03). 기본 30초. 시연에서 더 빨리 보고 싶으면 {@code
    *     EMR_REFRESH_INTERVAL=10s}
+   * @param send 확정 초안의 자동 전송(S15P31C101-332)
    */
   public record Emr(
       String baseUrl,
       @DefaultValue("3s") Duration timeout,
       String mockApiKey,
-      @DefaultValue("30s") Duration refreshInterval) {}
+      @DefaultValue("30s") Duration refreshInterval,
+      @DefaultValue Send send) {}
+
+  /**
+   * 확정 초안을 EMR 간호기록으로 자동 전송(S15P31C101-332). 확정 커밋 직후 worker 가 보내고, 남은 건은 회수 스케줄러가 다시 넣음
+   *
+   * @param enabled false 면 확정해도 보내지 않고 회수도 안 함. 초안은 CONFIRMED 로 남고 다시 보내기는 503
+   * @param recoveryInterval 회수 스케줄러가 남은 건을 찾는 간격
+   * @param lease 결과가 반영되지 않은 시도를 회수하기까지 기다리는 시간. HTTP 최악 시간(연결 + 읽기 한도)보다 넉넉해야 함. 커밋 뒤 전송이 시작되지 않은
+   *     CONFIRMED 건도 이 시간이 지나면 회수
+   * @param maxAttempts 최초 전송을 포함한 총 HTTP 호출 상한
+   * @param maxPrepareAttempts EMR 본문 생성 연속 실패 상한. HTTP 호출 횟수와 별도. 상한이면 이전 HTTP 결과의 불확실성에 따라
+   *     SEND_FAILED 또는 SEND_UNKNOWN 으로 종료
+   * @param prepareRetryDelay 본문 생성 n 번째 실패 뒤 재시도 대기 기본 시간. n 배로 늘어남
+   * @param retryDelay 재시도 가능한 실패 뒤 다음 시도까지 기다리는 기본 시간. n 번째 시도 뒤에는 n 배. EMR 이 Retry-After 를 주면 더 긴
+   *     쪽
+   * @param recoveryBatchSize 회수 한 번에 가져오는 최대 건수. 네 종류(최초·재시도·결과 미반영·다시 보내기)를 처리 예정 시각 순서로 합친 합계
+   * @param workerCoreSize 전송 worker 기본 스레드 수
+   * @param workerMaxSize 큐가 찼을 때 늘릴 수 있는 최대 스레드 수
+   * @param queueCapacity 전송 대기 큐 크기. 넘치면 버리고 경고 로그를 남김(DB 상태가 남아 회수됨)
+   */
+  public record Send(
+      @DefaultValue("true") boolean enabled,
+      @DefaultValue("15s") Duration recoveryInterval,
+      @DefaultValue("30s") Duration lease,
+      @DefaultValue("5") int maxAttempts,
+      @DefaultValue("5") int maxPrepareAttempts,
+      @DefaultValue("15s") Duration prepareRetryDelay,
+      @DefaultValue("10s") Duration retryDelay,
+      @DefaultValue("20") int recoveryBatchSize,
+      @DefaultValue("2") int workerCoreSize,
+      @DefaultValue("4") int workerMaxSize,
+      @DefaultValue("100") int queueCapacity) {}
 
   /** 개발·시연 전용 기능. enabled 가 true 일 때만 {@code dev} 패키지의 빈을 만든다. local·test 에서만 켠다. */
   public record Dev(@DefaultValue("false") boolean enabled) {}

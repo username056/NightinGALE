@@ -91,6 +91,20 @@ nightingale:
     base-url: ${EMR_BASE_URL:http://localhost:8091} # Mock EMR (compose 의 mock-emr)
     timeout: 3s
     refresh-interval: ${EMR_REFRESH_INTERVAL:30s} # 메모리에 둔 병동 명단을 다시 읽는 간격(EMR-03). 바뀐 환자는 patient.changed 로 알린다
+    # Mock EMR 간호기록 저장(MEMR-05) 키. 운영은 서버 .env 의 MOCK_EMR_API_KEY. 비어 있으면 기동 실패(로컬 기본값은 application-local.yaml)
+    mock-api-key: ${MOCK_EMR_API_KEY:}
+    send: # 확정 초안 자동 전송(S15P31C101-332)
+      enabled: ${NIGHTINGALE_EMR_SEND_ENABLED:true}
+      recovery-interval: 15s # 남은 CONFIRMED·SENDING·다시 보내기 요청을 찾는 간격
+      lease: 30s # 결과가 반영되지 않은 시도를 회수하기까지. HTTP 최악(연결 3s + 읽기 3s)보다 넉넉하게
+      max-attempts: 5 # 최초 전송 포함 총 HTTP 호출 상한
+      max-prepare-attempts: 5 # EMR 본문 생성 연속 실패 상한. HTTP 시도와 별도로 세며, 불명 이력이 있으면 SEND_UNKNOWN으로 종료
+      prepare-retry-delay: 15s # 본문 생성 n번째 실패 뒤 15s × n 대기(15·30·45·60초 뒤, 5번째 실패에서 종료)
+      retry-delay: 10s # n 번째 시도 뒤 n 배 대기. Retry-After 가 더 길면 그쪽
+      recovery-batch-size: 20
+      worker-core-size: 2
+      worker-max-size: 4
+      queue-capacity: 100
   nurse:
     # EMR staffId → 간호사 폰 장비 ID. device 테이블(TOOL-01)이 생기면 그쪽으로 옮긴다. 키에 '-' 가 있어 [] 로 감싼다
     phone-devices:

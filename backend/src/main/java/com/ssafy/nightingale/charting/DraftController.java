@@ -5,9 +5,11 @@ import com.ssafy.nightingale.charting.dto.DraftConfirmResponse;
 import com.ssafy.nightingale.charting.dto.DraftCopyCompleteResponse;
 import com.ssafy.nightingale.charting.dto.DraftFieldsUpdateRequest;
 import com.ssafy.nightingale.charting.dto.DraftPatientAssignRequest;
+import com.ssafy.nightingale.charting.dto.DraftResendResponse;
 import com.ssafy.nightingale.charting.dto.DraftReviewResponse;
 import com.ssafy.nightingale.charting.dto.DraftSummaryResponse;
 import com.ssafy.nightingale.charting.dto.DraftUpdateResponse;
+import com.ssafy.nightingale.charting.send.DraftResendService;
 import com.ssafy.nightingale.charting.service.DraftConfirmService;
 import com.ssafy.nightingale.charting.service.DraftCopyService;
 import com.ssafy.nightingale.charting.service.DraftQueryService;
@@ -31,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,6 +43,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 간호사(NURSE)의 초안 검토: 환자별 목록, 원문·근거 조회, 확정 전 환자·필드 수정 */
@@ -55,6 +59,7 @@ public class DraftController {
   private final DraftQueryService draftQueryService;
   private final DraftConfirmService draftConfirmService;
   private final DraftCopyService draftCopyService;
+  private final DraftResendService draftResendService;
 
   @Operation(
       summary = "환자별 차팅 초안 목록",
@@ -285,6 +290,40 @@ public class DraftController {
       throw new BusinessException(ErrorCode.COMMON_UNAUTHORIZED);
     }
     return draftCopyService.copied(draftId, nurse.staffId());
+  }
+
+  @Operation(
+      summary = "차팅 초안 EMR 다시 보내기",
+      description =
+          "권한: NURSE. 저장 여부를 모르는 SEND_UNKNOWN 초안을 같은 externalId 로 한 번 더 보낸다. "
+              + "EMR 에 이미 있으면 그 기록으로 SENT 가 되고 없으면 새로 저장되므로 중복이 생기지 않는다. "
+              + "요청만 받고 202 로 바로 돌아오며, 결과는 초안 조회의 status(SENDING → SENT 또는 SEND_UNKNOWN)로 본다. "
+              + "대기 중인 요청이 있으면 새로 만들지 않고 그 요청을 돌려준다. SEND_FAILED 는 수동 복사 대상이라 받지 않는다.",
+      security = @SecurityRequirement(name = "bearer"))
+  @ApiResponse(
+      responseCode = "202",
+      content =
+          @Content(
+              schema = @Schema(implementation = DraftResendResponse.class),
+              examples = @ExampleObject(value = DraftApiExamples.RESEND_REQUESTED)))
+  @ApiResponse(responseCode = "401", description = "토큰 없음·만료")
+  @ApiResponse(responseCode = "403", description = "NURSE가 아님")
+  @ApiResponse(responseCode = "404", description = "초안 없음")
+  @ApiResponse(
+      responseCode = "409",
+      description =
+          "이미 전송됨(CHARTING_DRAFT_ALREADY_SENT), 보내는 중(CHARTING_DRAFT_SENDING), "
+              + "그 밖의 상태(CHARTING_DRAFT_NOT_RESENDABLE)")
+  @ApiResponse(responseCode = "503", description = "EMR 자동 전송 꺼짐(CHARTING_DRAFT_SEND_DISABLED)")
+  @PostMapping("/{draftId}/resend")
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  public DraftResendResponse resend(
+      @Parameter(hidden = true) @AuthenticationPrincipal NurseRef nurse,
+      @PathVariable UUID draftId) {
+    if (nurse == null) {
+      throw new BusinessException(ErrorCode.COMMON_UNAUTHORIZED);
+    }
+    return draftResendService.request(draftId, nurse.staffId());
   }
 
   /** 생략: 병원 시간대 오늘 / 형식 오류: 400 */

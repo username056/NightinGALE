@@ -68,6 +68,9 @@ public enum ErrorCode {
   CHARTING_ALERT_PATIENT_MISMATCH(HttpStatus.CONFLICT, "경보 환자와 초안 환자가 다릅니다."),
   CHARTING_DRAFT_ALREADY_SENT(HttpStatus.CONFLICT, "이미 EMR로 전송된 초안입니다."),
   CHARTING_DRAFT_NOT_COPYABLE(HttpStatus.CONFLICT, "전송 실패가 확정된 초안만 복사 완료로 기록할 수 있습니다."),
+  CHARTING_DRAFT_NOT_RESENDABLE(HttpStatus.CONFLICT, "저장 여부를 모르는(SEND_UNKNOWN) 초안만 다시 보낼 수 있습니다."),
+  CHARTING_DRAFT_SENDING(HttpStatus.CONFLICT, "EMR 로 보내는 중입니다. 잠시 뒤 초안을 다시 조회하세요."),
+  CHARTING_DRAFT_SEND_DISABLED(HttpStatus.SERVICE_UNAVAILABLE, "EMR 자동 전송이 꺼져 있어 다시 보낼 수 없습니다."),
 
   // EMR
   EMR_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "EMR 이 응답하지 않아 처리할 수 없습니다.");

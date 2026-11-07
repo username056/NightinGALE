@@ -181,13 +181,14 @@ new WebSocket(`wss://…/ws/wards/${wardId}`, ['bearer', accessToken])
 - Docker 가 꺼져 있으면 DB 테스트가 실패한다. 순수 단위 테스트는 `@SpringBootTest` 없이 작성한다.
 - 빌드 캐시가 켜져 있다(`gradle.properties`). 코드가 그대로면 테스트를 다시 돌리지 않으니, 강제로 다시 돌릴 때는 `./gradlew test --rerun` 을 쓴다.
 - 들어 있는 테스트: 컨텍스트 기동(`NightingaleApplicationTests`), 헬스·OpenAPI(`HealthEndpointTest`), WebSocket 브로드캐스트·동시 전송 순서(`WardSocketHandlerTest`), 멈춘 연결 격리(`WardSocketHandlerSlowClientTest`, Docker 불필요), 실시간 연결 토큰 확인(`WardSocketAuthTest`), 토큰 만료 시 끊기(`WardSubscriberExpiryTest`, Docker 불필요), 낙상 가속도 수신·중복·ACK(`SensorBatchApiTest`), 수신부터 경보까지(`FallPipelineIntegrationTest`, AI 는 가짜), 낙상 판정 버퍼·연속 판정·묶기(`fall.detect` 아래, Docker 불필요), 장치 등록·목록(`DeviceApiTest`), 연결 상태 알림(`DeviceStatusMonitorTest`), 환자–태그 연결·해제(`PatientLinkApiTest`), EMR 명단 캐시·장애 시 마지막 명단·다시 읽기 비교와 patient.changed(`EmrPatientServiceTest`, Docker 불필요), 갱신 스케줄러 주기·정지(`EmrRosterRefresherTest`, Docker 불필요), 환자 한 명 조회(`PatientApiTest`), EMR 명단 즉시 다시 읽기 API-11(`DevEmrRefreshApiTest`), 가짜 위치 입구 API-09·건별 결과·모양 검사(`DevPositionApiTest`), 위치 수신·환자 연결·전송 간격·버리는 규칙·재생↔실제 전환·동시 수신(`PositionIngestServiceTest`), DB 장애 때 배열의 나머지 처리·조회 캐시·연결 동기화·수신 기록 간격(`PositionIngestServiceFailureTest`, Docker 불필요), 연결 동기화 스케줄러(`PatientLinkSyncTest`, Docker 불필요), 3초 stale·30초 unknown·병동별·전송 실패(`PositionStateMonitorTest`, Docker 불필요), 감시 공백 판단·바뀐 것만 전송·위치 없는 환자만 DB 조회·퇴원·전동·전송 실패 재시도(`MonitoringMonitorTest`, Docker 불필요), `monitoring.changed` 값이 웹과 같은 소문자인지(`MonitoringChangedTest`, Docker 불필요), 메시지 JSON 읽기·모양 검사(`PositionReportTest`, Docker 불필요), 태그별 마지막 위치 메모리(`LivePositionsTest`, Docker 불필요), Mosquitto 구독·한 건과 배열·깨진 메시지·대량 배열·처리 오류 뒤 계속 수신(`MqttPositionSubscriberTest`, Testcontainers Mosquitto), 브로커 없이 기동·브로커 재시작 재구독·아이디 비밀번호·종료 때 재시도 중단(`MqttPositionSubscriberResilienceTest`, 느림).
+- EMR 전송 관련 테스트: 확정 초안 자동 전송의 선점·attempt fencing·불명 이력·회수·상한·연결 거부 재시도·다시 보내기(`DraftSendIntegrationTest`), Mock EMR 간호기록 응답·예외 분류(`MockEmrNursingRecordClientTest`, Docker 불필요).
 
 ## 아직 없는 것
 
 | 항목 | 언제 |
 |---|---|
 | 역할별 권한, REST API 의 병동 권한 확인 | 로그인·WebSocket 토큰 확인(COM-02)은 있음. 간호사 폰 장비 ID 는 `nightingale.nurse.phone-devices` 설정(device 테이블 전까지) |
-| 간호기록 전송 `EmrPort` | 직원 확인·환자 명단 읽기·30초 갱신은 있음. 전송은 `charting` 착수 시 |
+| `SEND_UNKNOWN` 알림 수신 | 확정 초안의 EMR 자동 전송(`charting.send`, S15P31C101-332)과 간호사 다시 보내기(`POST /api/drafts/{id}/resend`)는 있음. `DraftSendUnknownEvent` 를 받을 대상(해당 간호사 / 병동 관리자)이 정해지면 붙인다 |
 | 도메인 테이블(V2~) 과 엔티티 | 각 기능 브랜치 |
 | STT 연동 | 차팅 계획서대로 서비스 선정 후 |
 | 위치 이력 저장(`position` 테이블) | 이상(패턴) 탐지 설계가 정해지면 저장 형식을 맞춘다 |
