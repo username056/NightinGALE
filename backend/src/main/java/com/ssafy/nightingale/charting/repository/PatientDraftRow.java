@@ -1,6 +1,8 @@
 package com.ssafy.nightingale.charting.repository;
 
 import com.ssafy.nightingale.charting.DraftStatus;
+import com.ssafy.nightingale.charting.GenerationOutcome;
+import com.ssafy.nightingale.charting.PatientMatchStatus;
 import com.ssafy.nightingale.charting.TemplateType;
 import java.time.Instant;
 import java.util.UUID;
@@ -13,4 +15,8 @@ public record PatientDraftRow(
     DraftStatus status,
     Instant confirmedAt,
     TemplateType templateType,
-    Instant capturedAt) {}
+    Instant capturedAt,
+    PatientMatchStatus patientMatchStatus,
+    GenerationOutcome generationOutcome,
+    Instant nextGenerationAt,
+    int generationRevision) {}

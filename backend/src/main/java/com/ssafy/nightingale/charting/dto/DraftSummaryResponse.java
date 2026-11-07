@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.charting.dto;
 
 import com.ssafy.nightingale.charting.DraftStatus;
+import com.ssafy.nightingale.charting.GenerationState;
 import com.ssafy.nightingale.charting.TemplateType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -22,7 +23,11 @@ public record DraftSummaryResponse(
     TemplateType templateType,
     @Schema(description = "구술 시각") Instant capturedAt,
     @Schema(nullable = true) Instant confirmedAt,
-    @Schema(description = "양식 순서의 필드 현재 값. 값이 없으면 null") List<FieldValueView> fields) {
+    @Schema(description = "양식 순서의 필드 현재 값. 값이 없으면 null") List<FieldValueView> fields,
+    @Schema(description = "READY, WAITING_PATIENT, GENERATING, FAILED")
+        GenerationState generationState,
+    @Schema(description = "AI 참고본 값. 간호사 작성 fields와 별도") List<FieldValueView> aiFields,
+    int generationRevision) {
 
   public record FieldValueView(String fieldKey, @Schema(nullable = true) String value) {}
 }

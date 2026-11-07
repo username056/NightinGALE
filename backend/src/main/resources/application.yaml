@@ -73,7 +73,16 @@ nightingale:
     draft-generation:
       enabled: true # 접수 후 초안 자동 생성(#320). 테스트 프로파일은 false(실제 GMS 호출 방지)
       threads: 4 # GMS 응답 대기(I/O)라 가벼움. 건당 약 5초 기준 분당 약 48건. 늘릴 때는 GMS 호출 제한(429) 확인
-      queue-capacity: 50 # 넘치면 그 접수는 초안 없이 남음(경고 로그)
+      queue-capacity: 50 # 넘치면 요청은 성공시키고 DB 예약을 회수
+      recovery:
+        interval: 60s
+        grace: 2m # 최초 접수 유예·실행 선점 유효 시간. GMS 제한시간(20s)보다 길게
+        window: 24h
+        batch-size: 20
+        max-attempts: 5 # 누락 접수 실행 횟수. 큐 제출·거절은 소모하지 않음
+      regeneration:
+        max-attempts: 3 # 환자 미정은 0회. 생성 결과 반영마다 증가
+        retry-delay: 1m # 실패 시 attempt 배수로 대기
   storage:
     enabled: true
     endpoint: ${S3_ENDPOINT:http://localhost:9000}

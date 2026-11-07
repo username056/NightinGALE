@@ -119,7 +119,7 @@ class DraftApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.utterances[0].annotations").isEmpty())
         .andExpect(jsonPath("$.fields[0].fieldKey").value("focus"))
         .andExpect(jsonPath("$.fields[0].required").value(true))
-        .andExpect(jsonPath("$.fields[0].evidence[0].utteranceId").value(utteranceId.toString()))
+        .andExpect(jsonPath("$.aiFields[0].evidence[0].utteranceId").value(utteranceId.toString()))
         .andExpect(jsonPath("$.fields[1].fieldKey").value("data"))
         .andExpect(jsonPath("$.fields[1].value").doesNotExist())
         .andExpect(jsonPath("$.fields[3].fieldKey").value("response"))

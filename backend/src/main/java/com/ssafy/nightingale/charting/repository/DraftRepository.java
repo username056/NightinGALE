@@ -1,23 +1,28 @@
 package com.ssafy.nightingale.charting.repository;
 
 import com.ssafy.nightingale.charting.DraftStatus;
-import com.ssafy.nightingale.charting.PatientMatchMethod;
+import com.ssafy.nightingale.charting.GenerationOutcome;
 import com.ssafy.nightingale.charting.PatientMatchStatus;
 import com.ssafy.nightingale.charting.domain.Draft;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.transaction.annotation.Transactional;
 
 public interface DraftRepository extends JpaRepository<Draft, UUID> {
 
   Optional<Draft> findByCaptureId(UUID captureId);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select d from Draft d where d.id = :id")
+  Optional<Draft> lockById(@Param("id") UUID id);
 
   /** 미처리 목록: 접수 병동 기준 초안(환자 미정 초안용). 최신순 */
   @Query(
@@ -65,7 +70,8 @@ public interface DraftRepository extends JpaRepository<Draft, UUID> {
   @Query(
       """
       select new com.ssafy.nightingale.charting.repository.PatientDraftRow(
-             d.id, d.captureId, d.version, d.status, d.confirmedAt, c.templateType, c.capturedAt)
+             d.id, d.captureId, d.version, d.status, d.confirmedAt, c.templateType, c.capturedAt,
+             d.patientMatchStatus, d.generationOutcome, d.nextGenerationAt, d.generationRevision)
         from Draft d
         join Capture c on c.id = d.captureId
        where d.emrPatientId = :patientId
@@ -87,6 +93,7 @@ public interface DraftRepository extends JpaRepository<Draft, UUID> {
       """
       update Draft d
          set d.status = :confirmed,
+             d.nextGenerationAt = null,
              d.confirmedBy = :staffId,
              d.confirmedAt = :now,
              d.updatedAt = :now,
@@ -124,31 +131,6 @@ public interface DraftRepository extends JpaRepository<Draft, UUID> {
       @Param("sendFailed") DraftStatus sendFailed,
       @Param("copied") DraftStatus copied);
 
-  @Transactional
-  @Modifying(clearAutomatically = true, flushAutomatically = true)
-  @Query(
-      """
-      update Draft d
-         set d.emrPatientId = :patientId,
-             d.patientMatchStatus = :matchStatus,
-             d.patientMatchMethod = :matchMethod,
-             d.patientMatchReason = :reason,
-             d.updatedAt = :now,
-             d.version = d.version + 1
-       where d.id = :draftId
-         and d.status = :status
-         and d.version = :expectedVersion
-      """)
-  int assignPatientIfEditable(
-      @Param("draftId") UUID draftId,
-      @Param("expectedVersion") int expectedVersion,
-      @Param("patientId") String patientId,
-      @Param("matchStatus") PatientMatchStatus matchStatus,
-      @Param("matchMethod") PatientMatchMethod matchMethod,
-      @Param("reason") String reason,
-      @Param("status") DraftStatus status,
-      @Param("now") Instant now);
-
   @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(
       """
@@ -164,4 +146,19 @@ public interface DraftRepository extends JpaRepository<Draft, UUID> {
       @Param("expectedVersion") int expectedVersion,
       @Param("status") DraftStatus status,
       @Param("now") Instant now);
+
+  /** AI 메타데이터만 갱신. 간호사 편집 version·updatedAt은 유지한다. 호출자는 초안 잠금을 보유한다. */
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query(
+      """
+      update Draft d set d.generationOutcome = :outcome, d.generationAttempt = :attempt,
+        d.nextGenerationAt = :next, d.generationRevision = d.generationRevision + 1
+       where d.id = :id and d.generationRevision = :revision
+      """)
+  int recordGeneration(
+      @Param("id") UUID id,
+      @Param("revision") int revision,
+      @Param("outcome") GenerationOutcome outcome,
+      @Param("attempt") int attempt,
+      @Param("next") Instant next);
 }

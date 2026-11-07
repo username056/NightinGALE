@@ -128,9 +128,9 @@ class DraftGenerationIntegrationTest extends AbstractIntegrationTest {
     Map<String, Map<String, Object>> fields = fieldsOf(draftId.get());
     assertThat(fields).containsOnlyKeys("focus", "data", "action", "response");
     assertThat(fields.get("data"))
-        .containsEntry("value", "아침부터 두통 호소함.")
+        .containsEntry("value", null)
         .containsEntry("initial_value", "아침부터 두통 호소함.")
-        .containsEntry("source", "LLM");
+        .containsEntry("source", null);
     assertThat(fields.get("action").get("value")).isNull();
     assertThat(fields.get("response").get("value")).isNull();
 
@@ -197,7 +197,7 @@ class DraftGenerationIntegrationTest extends AbstractIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.captureId").value(captureId.toString()))
         .andExpect(jsonPath("$.fields[0].fieldKey").value("focus"))
-        .andExpect(jsonPath("$.fields[0].value").value("두통"));
+        .andExpect(jsonPath("$.aiFields[0].value").value("두통"));
     // CAPTURED_AT 2026-11-05T01:00Z = 서울 11-05 10:00
     mockMvc
         .perform(
@@ -208,7 +208,7 @@ class DraftGenerationIntegrationTest extends AbstractIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].draftId").value(draftId.toString()))
-        .andExpect(jsonPath("$[0].fields[0].value").value("두통"));
+        .andExpect(jsonPath("$[0].aiFields[0].value").value("두통"));
   }
 
   @Test
