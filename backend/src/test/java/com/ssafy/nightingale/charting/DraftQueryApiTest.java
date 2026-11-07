@@ -343,13 +343,32 @@ class DraftQueryApiTest extends AbstractIntegrationTest {
         """,
         draftId,
         captureId,
-        status,
+        confirmed ? "CONFIRMED" : "DRAFT",
         patient,
         patient,
         confirmed ? now : null,
         confirmed ? staffId : null,
         copied ? now : null,
         copied ? staffId : null);
+    if (confirmed && !"CONFIRMED".equals(status)) {
+      // - 전송 상태마다 V9 제약이 요구하는 칸을 같은 UPDATE 에서 채움
+      jdbcTemplate.update(
+          """
+          UPDATE draft
+             SET status = ?,
+                 sending_started_at = CASE WHEN ? = 'SENDING' THEN now() END,
+                 sent_at = CASE WHEN ? = 'SENT' THEN now() END,
+                 emr_record_id = CASE WHEN ? = 'SENT' THEN 'EMR-' || id END,
+                 send_error = CASE WHEN ? IN ('SEND_FAILED', 'SEND_UNKNOWN') THEN 'CONNECTION_REFUSED' END
+           WHERE id = ?
+          """,
+          status,
+          status,
+          status,
+          status,
+          status,
+          draftId);
+    }
     return draftId;
   }
 

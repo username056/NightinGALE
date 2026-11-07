@@ -86,7 +86,9 @@ class DraftConfirmApiTest extends AbstractIntegrationTest {
   }
 
   @AfterEach
-  void cleanUp() {
+  void cleanUp() throws InterruptedException {
+    // - 확정하면 전송 worker 가 다른 스레드에서 초안을 갱신 → 끝난 뒤에 지움
+    awaitEmrSendIdle();
     jdbcTemplate.update(
         "DELETE FROM draft_field WHERE draft_id IN (SELECT d.id FROM draft d JOIN capture c ON c.id=d.capture_id WHERE c.staff_id LIKE ?)",
         STAFF_PREFIX + "%");
@@ -110,7 +112,8 @@ class DraftConfirmApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.confirmedBy").value(staffId));
 
     Map<String, Object> row = draftRow(seed.draftId());
-    assertThat(row).containsEntry("status", "CONFIRMED").containsEntry("version", 1);
+    // - 상태는 전송 worker 가 곧바로 SENDING 등으로 바꿔서 확정 감사 정보로 확인. 전송은 version 을 올리지 않음
+    assertThat(row).containsEntry("confirmed_by", staffId).containsEntry("version", 1);
     assertThat(row.get("confirmed_at")).isNotNull();
     assertThat(((Timestamp) row.get("updated_at")).toInstant()).isAfter(before);
 
@@ -268,8 +271,8 @@ class DraftConfirmApiTest extends AbstractIntegrationTest {
             argThat(
                 payload ->
                     payload instanceof SafetyEventPayload event && alertId.equals(event.id())));
-    assertThat(draftRow(first.draftId())).containsEntry("status", "CONFIRMED");
-    assertThat(draftRow(second.draftId())).containsEntry("status", "CONFIRMED");
+    assertThat(draftRow(first.draftId())).containsEntry("confirmed_by", staffId);
+    assertThat(draftRow(second.draftId())).containsEntry("confirmed_by", staffId);
   }
 
   @Test
@@ -371,7 +374,7 @@ class DraftConfirmApiTest extends AbstractIntegrationTest {
     Map<String, Object> row = draftRow(seed.draftId());
     if (statuses.get(0) == 200) {
       assertThat(row)
-          .containsEntry("status", "CONFIRMED")
+          .containsEntry("confirmed_by", staffId)
           .containsEntry("emr_patient_id", "P-OLD")
           .containsEntry("version", 1);
     } else {
@@ -480,11 +483,25 @@ class DraftConfirmApiTest extends AbstractIntegrationTest {
         draftId);
   }
 
+  /** 확정 뒤 상태를 직접 넣음. 전송 상태마다 V9 제약이 요구하는 칸도 채움 */
   private void setPostConfirmStatus(UUID draftId, DraftStatus status) {
     jdbcTemplate.update(
-        "UPDATE draft SET status=?, confirmed_at=now(), confirmed_by=?, updated_at=now() - interval '1 minute', version=1 WHERE id=?",
+        """
+        UPDATE draft
+           SET status = ?, confirmed_at = now(), confirmed_by = ?,
+               updated_at = now() - interval '1 minute', version = 1,
+               sending_started_at = CASE WHEN ? = 'SENDING' THEN now() END,
+               sent_at = CASE WHEN ? = 'SENT' THEN now() END,
+               emr_record_id = CASE WHEN ? = 'SENT' THEN 'EMR-' || id END,
+               send_error = CASE WHEN ? IN ('SEND_FAILED', 'SEND_UNKNOWN') THEN 'CONNECTION_REFUSED' END
+         WHERE id = ?
+        """,
         status.name(),
         staffId,
+        status.name(),
+        status.name(),
+        status.name(),
+        status.name(),
         draftId);
   }
 

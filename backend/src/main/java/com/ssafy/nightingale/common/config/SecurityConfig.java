@@ -73,7 +73,7 @@ public class SecurityConfig {
   /** CHT 접수로 초안 찾기(S15P31C101-595). 간호사(NURSE)만. 접수 경로는 POST 만 걸려 있어 GET 을 따로 둠 */
   private static final String CAPTURE_DRAFT_PATH = "/api/captures/*/draft";
 
-  /** 초안 목록·조회·수정·확정·복사. 간호사(NURSE)만. {@code /**} 가 목록 경로 {@code /api/drafts} 도 포함 */
+  /** 초안 목록·조회·수정·확정·복사·다시 보내기. 간호사(NURSE)만. {@code /**} 가 목록 경로 {@code /api/drafts} 도 포함 */
   private static final String DRAFTS_PATH = "/api/drafts/**";
 
   /**

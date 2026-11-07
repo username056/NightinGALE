@@ -200,7 +200,7 @@ class DraftApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.copyText").doesNotExist());
 
     jdbcTemplate.update(
-        "UPDATE draft SET status='SEND_FAILED', confirmed_at=now(), confirmed_by=?, version=1 WHERE id=?",
+        "UPDATE draft SET status='SEND_FAILED', send_error='CONNECTION_REFUSED', confirmed_at=now(), confirmed_by=?, version=1 WHERE id=?",
         staffId,
         seed.draftId());
     mockMvc

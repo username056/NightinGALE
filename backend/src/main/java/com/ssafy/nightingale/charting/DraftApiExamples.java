@@ -79,6 +79,11 @@ final class DraftApiExamples {
       {"draftId":"11111111-1111-1111-1111-111111111111","status":"COPIED","copiedAt":"2026-11-06T02:10:00Z","copiedBy":"N-0001"}
       """;
 
+  static final String RESEND_REQUESTED =
+      """
+      {"draftId":"11111111-1111-1111-1111-111111111111","status":"SEND_UNKNOWN","resendRequestedAt":"2026-11-07T02:10:00Z","resendRequestedBy":"N-0001"}
+      """;
+
   static final String INVALID_FIELD =
       """
       {"type":"about:blank","title":"Bad Request","status":400,"detail":"차팅 양식에 없는 필드입니다.","code":"CHARTING_DRAFT_FIELD_UNKNOWN","details":{"fieldKey":"unknown"}}

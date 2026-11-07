@@ -1,12 +1,25 @@
 package com.ssafy.nightingale;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+
 import com.ssafy.nightingale.charting.CaptureEventRecorder;
 import com.ssafy.nightingale.charting.TemplateCatalog;
 import com.ssafy.nightingale.charting.ai.FdarModelClient;
+import com.ssafy.nightingale.charting.send.DraftSendEventRecorder;
+import com.ssafy.nightingale.charting.send.DraftSendWorker;
+import com.ssafy.nightingale.emr.client.EmrNursingRecordClient;
 import com.ssafy.nightingale.emr.client.EmrPatientClient;
+import com.ssafy.nightingale.emr.client.NursingRecordSendError;
+import com.ssafy.nightingale.emr.client.NursingRecordSendResult;
 import com.ssafy.nightingale.fall.scoring.FallScorer;
 import com.ssafy.nightingale.realtime.RealtimePublisher;
 import com.ssafy.nightingale.ward.service.WardService;
+import java.time.Duration;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
@@ -28,9 +41,16 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  *   <li>DB 는 상속한 테스트 모두가 같이 쓴다. 다른 테스트가 남긴 행이 보일 수 있다.
  *   <li>장치 상태 감시(5초마다)가 앞 테스트가 만든 장치의 device.status 를 보낼 수 있다. {@link #realtimePublisher} 호출을 셀 때는
  *       메시지 종류를 지정한다.
+ *   <li>확정하면 EMR 전송 worker 가 다른 스레드에서 {@link #emrNursingRecordClient} 호출. 기본 응답은 "타임아웃(저장 여부 불명,
+ *       재시도)"이라 초안은 SENDING 으로 남음(회수 스케줄러는 test 프로파일에서 멈춰 있음). 확정한 테스트는 DB 를 지우기 전에 {@link
+ *       #awaitEmrSendIdle()} 호출
  * </ul>
  */
-@Import({TestcontainersConfiguration.class, CaptureEventRecorder.class})
+@Import({
+  TestcontainersConfiguration.class,
+  CaptureEventRecorder.class,
+  DraftSendEventRecorder.class
+})
 @SpringBootTest
 @ActiveProfiles("test")
 public abstract class AbstractIntegrationTest {
@@ -41,4 +61,27 @@ public abstract class AbstractIntegrationTest {
   @MockitoSpyBean protected RealtimePublisher realtimePublisher;
   @MockitoSpyBean protected WardService wardService;
   @MockitoSpyBean protected TemplateCatalog templateCatalog;
+  @MockitoBean protected EmrNursingRecordClient emrNursingRecordClient;
+
+  @Autowired private DraftSendWorker draftSendWorker;
+
+  /** 전송 worker 가 mock 을 부를 때 null 이 나오지 않게. 필요한 테스트는 다시 stub */
+  @BeforeEach
+  void stubEmrNursingRecordDefault() {
+    given(emrNursingRecordClient.send(any()))
+        .willReturn(
+            new NursingRecordSendResult.Failure(
+                NursingRecordSendError.TIMEOUT, NursingRecordSendResult.Certainty.UNKNOWN, true));
+  }
+
+  /** stub·호출 기록을 지우기 전에(테스트 메서드 뒤 Mockito reset) 전송이 끝나 있게 */
+  @AfterEach
+  void awaitEmrSendBeforeMockReset() throws InterruptedException {
+    awaitEmrSendIdle();
+  }
+
+  /** EMR 전송 worker 의 큐가 비고 실행 중인 전송이 끝날 때까지 대기 */
+  protected void awaitEmrSendIdle() throws InterruptedException {
+    assertThat(draftSendWorker.awaitIdle(Duration.ofSeconds(15))).as("EMR 전송 worker 대기").isTrue();
+  }
 }
