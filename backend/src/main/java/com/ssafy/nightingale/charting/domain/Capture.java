@@ -46,6 +46,10 @@ public class Capture {
   @Column(name = "alert_id", updatable = false)
   private UUID alertId;
 
+  /** 접수 간호사 병동(JWT, EMR 병동 코드). 이전 행은 null */
+  @Column(name = "ward_id", updatable = false)
+  private String wardId;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -57,7 +61,8 @@ public class Capture {
       UUID audioAssetId,
       TemplateType templateType,
       Instant capturedAt,
-      UUID alertId) {
+      UUID alertId,
+      String wardId) {
     Capture capture = new Capture();
     capture.staffId = staffId;
     capture.clientCaptureId = clientCaptureId;
@@ -65,6 +70,7 @@ public class Capture {
     capture.templateType = templateType;
     capture.capturedAt = capturedAt;
     capture.alertId = alertId;
+    capture.wardId = wardId;
     return capture;
   }
 }

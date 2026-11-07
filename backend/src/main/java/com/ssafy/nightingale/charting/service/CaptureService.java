@@ -36,16 +36,17 @@ public class CaptureService {
   /**
    * 접수하고 접수 ID 를 돌려준다. 새 접수든 재전송이든 같은 응답(202)이다.
    *
+   * @param wardId 접수 간호사 병동(JWT). 재전송이면 처음 저장한 값 유지
    * @throws BusinessException {@link CaptureWriteService#create} 의 오류, 동시 요청이 같은 음성을 다른 키로 먼저 커밋했으면
    *     {@code CHARTING_AUDIO_ALREADY_USED}
    */
-  public UUID accept(String staffId, CaptureCreateRequest request) {
+  public UUID accept(String staffId, String wardId, CaptureCreateRequest request) {
     Optional<UUID> existing = existingCaptureId(staffId, request.clientCaptureId());
     if (existing.isPresent()) {
       return existing.get();
     }
     try {
-      return writeService.create(staffId, request);
+      return writeService.create(staffId, wardId, request);
     } catch (DataIntegrityViolationException conflict) {
       return recover(staffId, request, conflict);
     } catch (BusinessException exception) {

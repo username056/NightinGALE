@@ -149,7 +149,8 @@ public class CaptureController {
     if (nurse == null) {
       throw new BusinessException(ErrorCode.COMMON_UNAUTHORIZED);
     }
-    return new CaptureCreateResponse(captureService.accept(nurse.staffId(), request));
+    return new CaptureCreateResponse(
+        captureService.accept(nurse.staffId(), nurse.wardId(), request));
   }
 
   @Operation(

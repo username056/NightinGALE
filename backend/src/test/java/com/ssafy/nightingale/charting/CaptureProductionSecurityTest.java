@@ -67,7 +67,7 @@ class CaptureProductionSecurityTest extends AbstractProductionSecurityTest {
   @Test
   void productionChainLetsANurseReachTheController() throws Exception {
     UUID captureId = UUID.randomUUID();
-    given(captureService.accept(eq(STAFF_ID), any())).willReturn(captureId);
+    given(captureService.accept(eq(STAFF_ID), any(), any())).willReturn(captureId);
 
     mockMvc
         .perform(
@@ -78,7 +78,7 @@ class CaptureProductionSecurityTest extends AbstractProductionSecurityTest {
         .andExpect(status().isAccepted())
         .andExpect(jsonPath("$.captureId").value(captureId.toString()));
 
-    verify(captureService).accept(eq(STAFF_ID), any());
+    verify(captureService).accept(eq(STAFF_ID), any(), any());
   }
 
   @Test

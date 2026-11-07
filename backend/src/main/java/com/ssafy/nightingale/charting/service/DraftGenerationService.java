@@ -26,6 +26,8 @@ import org.springframework.stereotype.Service;
  *
  * <ul>
  *   <li>트랜잭션 없음: EMR 조회·GMS 호출 동안 DB 커넥션 미점유. 저장만 {@link DraftGenerationWriter} 트랜잭션
+ *   <li>새 초안 저장 뒤 {@link DraftReadyNotifier} 로 병동 알림(S15P31C101-593). 외부 트랜잭션 없이 부르는 전제(트랜잭션 안에서
+ *       부르면 알림은 커밋 뒤로 미뤄짐)
  *   <li>REVIEW_REQUIRED: 마스킹할 환자를 모르므로 GMS 미호출, FDAR 전부 null 초안
  *   <li>이름·병동 명단 조회·GMS 실패, 추출 단계의 예상 밖 예외: 매칭 결과는 그대로, FDAR 전부 null 초안. 규칙 기반 대체 문장 없음, 자동 재시도 없음
  *   <li>알려진 한계: 장애로 생긴 빈 초안과 내용이 없어 생긴 빈 초안을 DB 에서 구분하지 않음(결과 유형은 로그에만)
@@ -50,6 +52,7 @@ public class DraftGenerationService {
   private final FdarExtractionService extractionService;
   private final DraftGenerationWriter writer;
   private final TemplateCatalog templateCatalog;
+  private final DraftReadyNotifier readyNotifier;
 
   /**
    * @return 새로 만든 초안 ID. 이미 초안이 있거나 접수가 없으면 빈 값
@@ -106,6 +109,8 @@ public class DraftGenerationService {
       }
       throw e;
     }
+    // - 저장(Writer 트랜잭션) 커밋 뒤에만 도달. 경쟁에서 진 실행·저장 실패는 위에서 반환·예외로 빠짐
+    readyNotifier.draftSaved(capture, match, draftId);
     log.info(
         "Draft generated: captureId={}, draftId={}, match={}, outcome={}, httpStatus={},"
             + " elapsedMs={}, nulledFields={}",

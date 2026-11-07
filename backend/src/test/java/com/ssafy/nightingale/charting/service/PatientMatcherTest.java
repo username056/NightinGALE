@@ -119,6 +119,7 @@ class PatientMatcherTest {
             UUID.randomUUID(),
             TemplateType.ROUNDING,
             CAPTURED_AT,
+            null,
             null);
     ReflectionTestUtils.setField(capture, "id", UUID.randomUUID());
     return capture;

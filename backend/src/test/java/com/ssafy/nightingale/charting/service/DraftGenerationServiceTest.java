@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.charting.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -49,6 +50,7 @@ class DraftGenerationServiceTest {
   @Mock private EmrPatientService emrPatientService;
   @Mock private FdarExtractionService extractionService;
   @Mock private DraftGenerationWriter writer;
+  @Mock private DraftReadyNotifier readyNotifier;
 
   private DraftGenerationService service;
   private Capture capture;
@@ -63,7 +65,8 @@ class DraftGenerationServiceTest {
             emrPatientService,
             extractionService,
             writer,
-            new TemplateCatalog());
+            new TemplateCatalog(),
+            readyNotifier);
     capture =
         Capture.record(
             "N-001",
@@ -71,7 +74,8 @@ class DraftGenerationServiceTest {
             UUID.randomUUID(),
             TemplateType.ROUNDING,
             Instant.parse("2026-11-05T01:00:00Z"),
-            null);
+            null,
+            "W-1");
     ReflectionTestUtils.setField(capture, "id", UUID.randomUUID());
   }
 
@@ -83,6 +87,7 @@ class DraftGenerationServiceTest {
     assertThat(service.generate(capture.getId())).isEmpty();
     verify(patientMatcher, never()).match(any());
     verify(writer, never()).save(any(), any(), any(), anyList());
+    verify(readyNotifier, never()).draftSaved(any(), any(), any());
   }
 
   @Test
@@ -97,6 +102,8 @@ class DraftGenerationServiceTest {
     assertThat(service.generate(capture.getId())).contains(draftId);
     verify(emrPatientService, never()).find(any());
     verify(extractionService, never()).extract(any());
+    // - 저장한 실행에서 알림 한 번
+    verify(readyNotifier).draftSaved(capture, match, draftId);
   }
 
   @Test
@@ -201,6 +208,37 @@ class DraftGenerationServiceTest {
         .willThrow(new DataIntegrityViolationException("uk_draft_capture"));
 
     assertThat(service.generate(capture.getId())).isEmpty();
+    // - 경쟁에서 진 실행은 알림 없음(이긴 실행이 보냄)
+    verify(readyNotifier, never()).draftSaved(any(), any(), any());
+  }
+
+  @Test
+  void saveFailureSendsNoNotification() {
+    readyCapture();
+    given(patientMatcher.match(capture))
+        .willReturn(PatientMatch.reviewRequired(PatientMatcher.REASON_NO_CANDIDATE));
+    // - 필드·근거 저장이나 커밋 실패(유일 제약 경쟁이 아닌 예외)
+    given(writer.save(any(), any(), any(), anyList()))
+        .willThrow(new IllegalStateException("commit failed"));
+
+    assertThatThrownBy(() -> service.generate(capture.getId()))
+        .isInstanceOf(IllegalStateException.class);
+    verify(readyNotifier, never()).draftSaved(any(), any(), any());
+  }
+
+  @Test
+  void integrityFailureWithoutAnExistingDraftSendsNoNotification() {
+    given(draftRepository.findByCaptureId(capture.getId())).willReturn(Optional.empty());
+    given(captureRepository.findById(capture.getId())).willReturn(Optional.of(capture));
+    given(patientMatcher.match(capture))
+        .willReturn(PatientMatch.reviewRequired(PatientMatcher.REASON_NO_CANDIDATE));
+    // - 경쟁이 아닌 제약 위반(근거·필드 제약 등): 다시 읽어도 초안 없음 → 예외 그대로
+    given(writer.save(any(), any(), any(), anyList()))
+        .willThrow(new DataIntegrityViolationException("fk_draft_field_evidence"));
+
+    assertThatThrownBy(() -> service.generate(capture.getId()))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    verify(readyNotifier, never()).draftSaved(any(), any(), any());
   }
 
   /** 매칭 환자 P-001(김영희)과 같은 병동 W-1 의 다른 환자 박순자 */

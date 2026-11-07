@@ -51,8 +51,8 @@ class CaptureServiceTest {
     given(captureRepository.findByStaffIdAndClientCaptureId(STAFF_ID, CLIENT_CAPTURE_ID))
         .willReturn(Optional.of(existingCapture()));
 
-    assertThat(captureService.accept(STAFF_ID, request())).isEqualTo(EXISTING_ID);
-    verify(writeService, never()).create(anyString(), any());
+    assertThat(captureService.accept(STAFF_ID, "ward-3", request())).isEqualTo(EXISTING_ID);
+    verify(writeService, never()).create(anyString(), any(), any());
   }
 
   @Test
@@ -60,19 +60,19 @@ class CaptureServiceTest {
     UUID created = UUID.randomUUID();
     given(captureRepository.findByStaffIdAndClientCaptureId(STAFF_ID, CLIENT_CAPTURE_ID))
         .willReturn(Optional.empty());
-    given(writeService.create(anyString(), any())).willReturn(created);
+    given(writeService.create(anyString(), any(), any())).willReturn(created);
 
-    assertThat(captureService.accept(STAFF_ID, request())).isEqualTo(created);
+    assertThat(captureService.accept(STAFF_ID, "ward-3", request())).isEqualTo(created);
   }
 
   @Test
   void keyConflictReturnsTheCaptureThatWon() {
     given(captureRepository.findByStaffIdAndClientCaptureId(STAFF_ID, CLIENT_CAPTURE_ID))
         .willReturn(Optional.empty(), Optional.of(existingCapture()));
-    given(writeService.create(anyString(), any()))
+    given(writeService.create(anyString(), any(), any()))
         .willThrow(new DataIntegrityViolationException("uk_capture_staff_client"));
 
-    assertThat(captureService.accept(STAFF_ID, request())).isEqualTo(EXISTING_ID);
+    assertThat(captureService.accept(STAFF_ID, "ward-3", request())).isEqualTo(EXISTING_ID);
   }
 
   /** 같은 요청 둘이 겹쳐도 PostgreSQL 이 음성 유일성을 먼저 보고할 수 있다. 제약 이름이 아니라 재조회로 판정한다. */
@@ -80,10 +80,10 @@ class CaptureServiceTest {
   void audioConstraintReportedForASameKeyRaceStillReturnsTheWinner() {
     given(captureRepository.findByStaffIdAndClientCaptureId(STAFF_ID, CLIENT_CAPTURE_ID))
         .willReturn(Optional.empty(), Optional.of(existingCapture()));
-    given(writeService.create(anyString(), any()))
+    given(writeService.create(anyString(), any(), any()))
         .willThrow(new DataIntegrityViolationException("uk_capture_audio_asset"));
 
-    assertThat(captureService.accept(STAFF_ID, request())).isEqualTo(EXISTING_ID);
+    assertThat(captureService.accept(STAFF_ID, "ward-3", request())).isEqualTo(EXISTING_ID);
     verify(captureRepository, never()).existsByAudioAssetId(any());
   }
 
@@ -91,11 +91,11 @@ class CaptureServiceTest {
   void audioTakenByAnotherKeyIsAlreadyUsed() {
     given(captureRepository.findByStaffIdAndClientCaptureId(STAFF_ID, CLIENT_CAPTURE_ID))
         .willReturn(Optional.empty());
-    given(writeService.create(anyString(), any()))
+    given(writeService.create(anyString(), any(), any()))
         .willThrow(new DataIntegrityViolationException("uk_capture_audio_asset"));
     given(captureRepository.existsByAudioAssetId(AUDIO_ID)).willReturn(true);
 
-    assertThatThrownBy(() -> captureService.accept(STAFF_ID, request()))
+    assertThatThrownBy(() -> captureService.accept(STAFF_ID, "ward-3", request()))
         .isInstanceOfSatisfying(
             BusinessException.class,
             e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CHARTING_AUDIO_ALREADY_USED));
@@ -105,10 +105,10 @@ class CaptureServiceTest {
   void alreadyUsedAudioFromASameKeyRaceReturnsTheWinner() {
     given(captureRepository.findByStaffIdAndClientCaptureId(STAFF_ID, CLIENT_CAPTURE_ID))
         .willReturn(Optional.empty(), Optional.of(existingCapture()));
-    given(writeService.create(anyString(), any()))
+    given(writeService.create(anyString(), any(), any()))
         .willThrow(new BusinessException(ErrorCode.CHARTING_AUDIO_ALREADY_USED));
 
-    assertThat(captureService.accept(STAFF_ID, request())).isEqualTo(EXISTING_ID);
+    assertThat(captureService.accept(STAFF_ID, "ward-3", request())).isEqualTo(EXISTING_ID);
   }
 
   @Test
@@ -116,9 +116,10 @@ class CaptureServiceTest {
     given(captureRepository.findByStaffIdAndClientCaptureId(STAFF_ID, CLIENT_CAPTURE_ID))
         .willReturn(Optional.empty());
     BusinessException conflict = new BusinessException(ErrorCode.CHARTING_AUDIO_ALREADY_USED);
-    given(writeService.create(anyString(), any())).willThrow(conflict);
+    given(writeService.create(anyString(), any(), any())).willThrow(conflict);
 
-    assertThatThrownBy(() -> captureService.accept(STAFF_ID, request())).isSameAs(conflict);
+    assertThatThrownBy(() -> captureService.accept(STAFF_ID, "ward-3", request()))
+        .isSameAs(conflict);
   }
 
   @Test
@@ -126,20 +127,21 @@ class CaptureServiceTest {
     DataIntegrityViolationException conflict = new DataIntegrityViolationException("other");
     given(captureRepository.findByStaffIdAndClientCaptureId(STAFF_ID, CLIENT_CAPTURE_ID))
         .willReturn(Optional.empty());
-    given(writeService.create(anyString(), any())).willThrow(conflict);
+    given(writeService.create(anyString(), any(), any())).willThrow(conflict);
     given(captureRepository.existsByAudioAssetId(AUDIO_ID)).willReturn(false);
 
-    assertThatThrownBy(() -> captureService.accept(STAFF_ID, request())).isSameAs(conflict);
+    assertThatThrownBy(() -> captureService.accept(STAFF_ID, "ward-3", request()))
+        .isSameAs(conflict);
   }
 
   @Test
   void validationErrorsFromTheWriterPassThroughWithoutRecovery() {
     given(captureRepository.findByStaffIdAndClientCaptureId(STAFF_ID, CLIENT_CAPTURE_ID))
         .willReturn(Optional.empty());
-    given(writeService.create(anyString(), any()))
+    given(writeService.create(anyString(), any(), any()))
         .willThrow(new BusinessException(ErrorCode.CHARTING_AUDIO_NOT_READY));
 
-    assertThatThrownBy(() -> captureService.accept(STAFF_ID, request()))
+    assertThatThrownBy(() -> captureService.accept(STAFF_ID, "ward-3", request()))
         .isInstanceOfSatisfying(
             BusinessException.class,
             e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CHARTING_AUDIO_NOT_READY));
@@ -151,7 +153,13 @@ class CaptureServiceTest {
   private static Capture existingCapture() {
     Capture capture =
         Capture.record(
-            STAFF_ID, CLIENT_CAPTURE_ID, AUDIO_ID, TemplateType.ROUNDING, Instant.now(), null);
+            STAFF_ID,
+            CLIENT_CAPTURE_ID,
+            AUDIO_ID,
+            TemplateType.ROUNDING,
+            Instant.now(),
+            null,
+            "ward-3");
     ReflectionTestUtils.setField(capture, "id", EXISTING_ID);
     return capture;
   }

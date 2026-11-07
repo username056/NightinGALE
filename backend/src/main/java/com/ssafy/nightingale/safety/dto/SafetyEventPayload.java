@@ -68,7 +68,7 @@ public record SafetyEventPayload(
   }
 
   /** 웹 kind 값. 유형 추가 시 여기도 추가해야 컴파일됨(이상 패턴은 pattern_change) */
-  static String kindOf(AlertType type) {
+  public static String kindOf(AlertType type) {
     return switch (type) {
       case FALL -> "fall";
       case FALL_SUSPECT -> "fall_suspected";
