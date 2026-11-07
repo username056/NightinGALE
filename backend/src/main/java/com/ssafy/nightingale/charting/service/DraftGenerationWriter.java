@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.charting.service;
 
-import com.ssafy.nightingale.charting.FieldSource;
+import com.ssafy.nightingale.charting.ChartingProperties;
+import com.ssafy.nightingale.charting.GenerationOutcome;
 import com.ssafy.nightingale.charting.ai.FdarExtractionResult;
 import com.ssafy.nightingale.charting.ai.FdarExtractionResult.EvidenceRef;
 import com.ssafy.nightingale.charting.ai.FdarExtractionResult.ExtractedField;
@@ -12,6 +13,7 @@ import com.ssafy.nightingale.charting.repository.DraftFieldEvidenceRepository;
 import com.ssafy.nightingale.charting.repository.DraftFieldRepository;
 import com.ssafy.nightingale.charting.repository.DraftRepository;
 import com.ssafy.nightingale.charting.repository.UtteranceRepository;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -41,6 +43,7 @@ public class DraftGenerationWriter {
   private final DraftFieldRepository draftFieldRepository;
   private final DraftFieldEvidenceRepository evidenceRepository;
   private final UtteranceRepository utteranceRepository;
+  private final ChartingProperties properties;
 
   /**
    * @param fieldKeys 접수 양식의 템플릿 필드 키(표시 순서)
@@ -49,24 +52,52 @@ public class DraftGenerationWriter {
    */
   @Transactional
   public UUID save(
-      UUID captureId, PatientMatch match, FdarExtractionResult extraction, List<String> fieldKeys) {
+      UUID captureId,
+      PatientMatch match,
+      FdarExtractionResult extraction,
+      List<String> fieldKeys,
+      GenerationOutcome outcome) {
     Draft draft =
         match.isMatched()
             ? Draft.matched(captureId, match.emrPatientId(), match.method(), match.reason())
             : Draft.reviewRequired(captureId, match.reason());
+    int attempt = outcome == GenerationOutcome.SKIPPED_NO_MATCH ? 0 : 1;
+    var settings = properties.draftGeneration().regeneration();
+    Instant next =
+        match.isMatched()
+                && outcome.retryable()
+                && attempt < settings.maxAttempts()
+                && extraction.fields().isEmpty()
+            ? Instant.now().plus(settings.retryDelay())
+            : null;
+    draft.recordGeneration(outcome, attempt, next);
     draftRepository.saveAndFlush(draft);
+    writeFields(draft, extraction, fieldKeys, false);
+    return draft.getId();
+  }
+
+  /** AI 참고값·근거만 교체. 호출자가 초안 잠금을 보장하며 간호사 value/source는 보존한다. */
+  void writeFields(
+      Draft draft, FdarExtractionResult extraction, List<String> fieldKeys, boolean replace) {
+    Map<String, DraftField> stored = new HashMap<>();
+    if (replace) {
+      for (DraftField field : draftFieldRepository.findByDraftId(draft.getId()))
+        stored.put(field.getFieldKey(), field);
+      if (!stored.isEmpty()) {
+        evidenceRepository.deleteByDraftFieldIdIn(
+            stored.values().stream().map(DraftField::getId).toList());
+      }
+    }
 
     List<DraftField> fields = new ArrayList<>(fieldKeys.size());
     Map<DraftField, ExtractedField> valued = new HashMap<>();
     for (String key : fieldKeys) {
       ExtractedField extracted = extraction.fields().get(key);
-      if (extracted == null) {
-        fields.add(DraftField.empty(draft, key));
-        continue;
-      }
-      DraftField field = DraftField.valued(draft, key, extracted.value(), FieldSource.LLM);
+      DraftField field = stored.get(key);
+      if (field == null) field = DraftField.empty(draft, key);
+      field.regenerate(extracted == null ? null : extracted.value());
       fields.add(field);
-      valued.put(field, extracted);
+      if (extracted != null) valued.put(field, extracted);
     }
     draftFieldRepository.saveAll(fields);
 
@@ -81,7 +112,6 @@ public class DraftGenerationWriter {
     }
     evidenceRepository.saveAll(evidence);
     evidenceRepository.flush();
-    return draft.getId();
   }
 
   private Map<UUID, Utterance> utterancesOf(Iterable<ExtractedField> fields) {

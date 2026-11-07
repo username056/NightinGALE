@@ -1,5 +1,6 @@
 package com.ssafy.nightingale.charting.service;
 
+import com.ssafy.nightingale.charting.GenerationOutcome;
 import com.ssafy.nightingale.charting.TemplateCatalog;
 import com.ssafy.nightingale.charting.TemplateCatalog.FieldDefinition;
 import com.ssafy.nightingale.charting.ai.FdarExtractionCommand;
@@ -29,8 +30,8 @@ import org.springframework.stereotype.Service;
  *   <li>새 초안 저장 뒤 {@link DraftReadyNotifier} 로 병동 알림(S15P31C101-593). 외부 트랜잭션 없이 부르는 전제(트랜잭션 안에서
  *       부르면 알림은 커밋 뒤로 미뤄짐)
  *   <li>REVIEW_REQUIRED: 마스킹할 환자를 모르므로 GMS 미호출, FDAR 전부 null 초안
- *   <li>이름·병동 명단 조회·GMS 실패, 추출 단계의 예상 밖 예외: 매칭 결과는 그대로, FDAR 전부 null 초안. 규칙 기반 대체 문장 없음, 자동 재시도 없음
- *   <li>알려진 한계: 장애로 생긴 빈 초안과 내용이 없어 생긴 빈 초안을 DB 에서 구분하지 않음(결과 유형은 로그에만)
+ *   <li>이름·병동 명단 조회·GMS 실패: 매칭 결과는 그대로, FDAR 전부 null 초안. 결과·재시도 예약을 DB에 기록(#594)
+ *   <li>AI 참고본이 빈 일시 실패는 재생성. 간호사 작성은 독립적이며 설정·검증·예상 밖 오류는 자동 재시도하지 않음
  *   <li>멱등: 사전 조회로 이미 있는 초안은 건너뜀(빠른 경로). 최종 보장은 uk_draft_capture
  *   <li>동시에 시작된 같은 접수 처리는 GMS 를 두 번 부를 수 있으나 저장은 하나만 성공
  *   <li>로그: captureId·결과 유형·HTTP 상태·처리시간·null 처리 필드만. 발화·이름·GMS 요청/응답 미기록
@@ -100,7 +101,9 @@ public class DraftGenerationService {
             .toList();
     UUID draftId;
     try {
-      draftId = writer.save(capture.getId(), match, extraction, fieldKeys);
+      draftId =
+          writer.save(
+              capture.getId(), match, extraction, fieldKeys, GenerationOutcome.valueOf(outcome));
     } catch (DataIntegrityViolationException e) {
       // 트랜잭션 밖에서 재조회: 실패한 트랜잭션 안에서는 PostgreSQL 이 조회도 막음
       if (draftRepository.findByCaptureId(captureId).isPresent()) {
@@ -155,6 +158,13 @@ public class DraftGenerationService {
     } catch (EmrUnavailableException e) {
       throw new FdarExtractionException(FdarExtractionFailure.PRIVACY_CONTEXT_UNAVAILABLE, null, e);
     }
+  }
+
+  /** 환자 교정 뒤 재생성도 현재 환자의 이름·병동으로 같은 마스킹·검증 경로를 사용한다. */
+  FdarExtractionResult extract(UUID captureId, String patientId) {
+    MaskingNames names = maskingNames(patientId);
+    return extractionService.extract(
+        new FdarExtractionCommand(captureId, names.patient(), names.others()));
   }
 
   private record MaskingNames(String patient, List<String> others) {}

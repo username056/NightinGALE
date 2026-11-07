@@ -136,8 +136,8 @@ class ChartingSchemaIntegrationTest extends AbstractIntegrationTest {
               assertThat(f.getId()).isEqualTo(field.getId());
               assertThat(f.getCaptureId()).isEqualTo(capture.getId());
               assertThat(f.getFieldKey()).isEqualTo("data");
-              assertThat(f.getValue()).isEqualTo("우측 무릎 통증 호소함");
-              assertThat(f.getSource()).isEqualTo(FieldSource.LLM);
+              assertThat(f.getValue()).isNull();
+              assertThat(f.getSource()).isNull();
               assertThat(f.getInitialValue()).isEqualTo("우측 무릎 통증 호소함");
               assertThat(f.getInitialSource()).isEqualTo(FieldSource.LLM);
             });

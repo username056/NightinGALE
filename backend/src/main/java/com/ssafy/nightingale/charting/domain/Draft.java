@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.charting.domain;
 
 import com.ssafy.nightingale.charting.DraftStatus;
+import com.ssafy.nightingale.charting.GenerationOutcome;
 import com.ssafy.nightingale.charting.PatientMatchMethod;
 import com.ssafy.nightingale.charting.PatientMatchStatus;
 import jakarta.persistence.Column;
@@ -18,11 +19,13 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 /** GMS가 만들고 간호사가 환자·필드를 검토해 확정하는 차팅 초안. */
 @Entity
 @Table(name = "draft")
+@DynamicUpdate
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Draft {
@@ -75,6 +78,41 @@ public class Draft {
 
   @Column(name = "copied_by")
   private String copiedBy;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "generation_outcome")
+  private GenerationOutcome generationOutcome;
+
+  @Column(name = "generation_attempt", nullable = false)
+  private int generationAttempt;
+
+  @Column(name = "next_generation_at")
+  private Instant nextGenerationAt;
+
+  /** AI 참고본 revision. 간호사 편집용 version과 독립이다. */
+  @Column(name = "generation_revision", nullable = false)
+  private int generationRevision;
+
+  public void invalidateGeneration() {
+    this.generationRevision++;
+  }
+
+  public void recordGeneration(GenerationOutcome outcome, int attempt, Instant next) {
+    this.generationOutcome = outcome;
+    this.generationAttempt = attempt;
+    this.nextGenerationAt = next;
+  }
+
+  public void touch(Instant now) {
+    this.updatedAt = now;
+  }
+
+  public void assignPatient(String patientId) {
+    this.emrPatientId = patientId;
+    this.patientMatchStatus = PatientMatchStatus.MATCHED;
+    this.patientMatchMethod = PatientMatchMethod.MANUAL;
+    this.patientMatchReason = "간호사 직접 지정";
+  }
 
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)

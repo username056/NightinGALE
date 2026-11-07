@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.charting.service;
 
 import com.ssafy.nightingale.charting.DraftStatus;
+import com.ssafy.nightingale.charting.GenerationState;
 import com.ssafy.nightingale.charting.PatientMatchStatus;
 import com.ssafy.nightingale.charting.TemplateCatalog;
 import com.ssafy.nightingale.charting.domain.Draft;
@@ -94,21 +95,31 @@ public class DraftQueryService {
     }
 
     Map<UUID, Map<String, String>> valuesByDraft = new HashMap<>();
+    Map<UUID, Map<String, String>> aiValuesByDraft = new HashMap<>();
     for (DraftField field :
         draftFieldRepository.findByDraftIdIn(
             rows.stream().map(PatientDraftRow::draftId).toList())) {
       valuesByDraft
           .computeIfAbsent(field.getDraftId(), id -> new HashMap<>())
           .put(field.getFieldKey(), field.getValue());
+      aiValuesByDraft
+          .computeIfAbsent(field.getDraftId(), id -> new HashMap<>())
+          .put(field.getFieldKey(), field.getInitialValue());
     }
 
     return rows.stream()
-        .map(row -> summary(row, valuesByDraft.getOrDefault(row.draftId(), Map.of())))
+        .map(
+            row ->
+                summary(
+                    row,
+                    valuesByDraft.getOrDefault(row.draftId(), Map.of()),
+                    aiValuesByDraft.getOrDefault(row.draftId(), Map.of())))
         .toList();
   }
 
   /** 양식 순서대로 필드 나열. 저장 안 된 필드는 null */
-  private DraftSummaryResponse summary(PatientDraftRow row, Map<String, String> values) {
+  private DraftSummaryResponse summary(
+      PatientDraftRow row, Map<String, String> values, Map<String, String> aiValues) {
     List<FieldValueView> fields =
         templateCatalog.get(row.templateType()).fields().stream()
             .map(definition -> new FieldValueView(definition.key(), values.get(definition.key())))
@@ -121,6 +132,15 @@ public class DraftQueryService {
         row.templateType(),
         row.capturedAt(),
         row.confirmedAt(),
-        fields);
+        fields,
+        GenerationState.of(
+            row.patientMatchStatus(),
+            row.generationOutcome(),
+            row.nextGenerationAt(),
+            aiValues.values().stream().anyMatch(v -> v != null && !v.isBlank())),
+        templateCatalog.get(row.templateType()).fields().stream()
+            .map(definition -> new FieldValueView(definition.key(), aiValues.get(definition.key())))
+            .toList(),
+        row.generationRevision());
   }
 }

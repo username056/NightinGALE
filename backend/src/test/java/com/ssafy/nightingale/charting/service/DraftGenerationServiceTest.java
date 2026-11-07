@@ -10,6 +10,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.ssafy.nightingale.charting.GenerationOutcome;
 import com.ssafy.nightingale.charting.TemplateCatalog;
 import com.ssafy.nightingale.charting.TemplateType;
 import com.ssafy.nightingale.charting.ai.FdarExtractionCommand;
@@ -86,7 +87,7 @@ class DraftGenerationServiceTest {
 
     assertThat(service.generate(capture.getId())).isEmpty();
     verify(patientMatcher, never()).match(any());
-    verify(writer, never()).save(any(), any(), any(), anyList());
+    verify(writer, never()).save(any(), any(), any(), anyList(), any(GenerationOutcome.class));
     verify(readyNotifier, never()).draftSaved(any(), any(), any());
   }
 
@@ -96,7 +97,13 @@ class DraftGenerationServiceTest {
     PatientMatch match = PatientMatch.reviewRequired(PatientMatcher.REASON_NO_CANDIDATE);
     given(patientMatcher.match(capture)).willReturn(match);
     UUID draftId = UUID.randomUUID();
-    given(writer.save(eq(capture.getId()), eq(match), argThat(r -> r.fields().isEmpty()), eq(FDAR)))
+    given(
+            writer.save(
+                eq(capture.getId()),
+                eq(match),
+                argThat(r -> r.fields().isEmpty()),
+                eq(FDAR),
+                any(GenerationOutcome.class)))
         .willReturn(draftId);
 
     assertThat(service.generate(capture.getId())).contains(draftId);
@@ -117,7 +124,8 @@ class DraftGenerationServiceTest {
             extractionService.extract(
                 new FdarExtractionCommand(capture.getId(), "김영희", List.of("박순자"))))
         .willReturn(extracted);
-    given(writer.save(capture.getId(), match, extracted, FDAR)).willReturn(UUID.randomUUID());
+    given(writer.save(capture.getId(), match, extracted, FDAR, GenerationOutcome.SUCCEEDED))
+        .willReturn(UUID.randomUUID());
 
     assertThat(service.generate(capture.getId())).isPresent();
   }
@@ -128,7 +136,13 @@ class DraftGenerationServiceTest {
     PatientMatch match = PatientMatch.matched("P-001", PatientMatcher.REASON_MATCHED);
     given(patientMatcher.match(capture)).willReturn(match);
     given(emrPatientService.find("P-001")).willThrow(new EmrUnavailableException());
-    given(writer.save(eq(capture.getId()), eq(match), argThat(r -> r.fields().isEmpty()), eq(FDAR)))
+    given(
+            writer.save(
+                eq(capture.getId()),
+                eq(match),
+                argThat(r -> r.fields().isEmpty()),
+                eq(FDAR),
+                any(GenerationOutcome.class)))
         .willReturn(UUID.randomUUID());
 
     assertThat(service.generate(capture.getId())).isPresent();
@@ -143,7 +157,13 @@ class DraftGenerationServiceTest {
     givenWard();
     given(extractionService.extract(any()))
         .willThrow(new FdarExtractionException(FdarExtractionFailure.TIMEOUT));
-    given(writer.save(eq(capture.getId()), eq(match), argThat(r -> r.fields().isEmpty()), eq(FDAR)))
+    given(
+            writer.save(
+                eq(capture.getId()),
+                eq(match),
+                argThat(r -> r.fields().isEmpty()),
+                eq(FDAR),
+                any(GenerationOutcome.class)))
         .willReturn(UUID.randomUUID());
 
     assertThat(service.generate(capture.getId())).isPresent();
@@ -163,7 +183,8 @@ class DraftGenerationServiceTest {
             extractionService.extract(
                 new FdarExtractionCommand(capture.getId(), "김영희", List.of("박순자"))))
         .willReturn(extracted);
-    given(writer.save(capture.getId(), match, extracted, FDAR)).willReturn(UUID.randomUUID());
+    given(writer.save(capture.getId(), match, extracted, FDAR, GenerationOutcome.SUCCEEDED))
+        .willReturn(UUID.randomUUID());
 
     assertThat(service.generate(capture.getId())).isPresent();
     verify(extractionService).extract(any());
@@ -176,7 +197,13 @@ class DraftGenerationServiceTest {
     given(patientMatcher.match(capture)).willReturn(match);
     given(emrPatientService.find("P-001")).willReturn(Optional.of(patient("P-001", "김영희")));
     given(emrPatientService.listAdmitted("W-1")).willThrow(new EmrUnavailableException());
-    given(writer.save(eq(capture.getId()), eq(match), argThat(r -> r.fields().isEmpty()), eq(FDAR)))
+    given(
+            writer.save(
+                eq(capture.getId()),
+                eq(match),
+                argThat(r -> r.fields().isEmpty()),
+                eq(FDAR),
+                any(GenerationOutcome.class)))
         .willReturn(UUID.randomUUID());
 
     assertThat(service.generate(capture.getId())).isPresent();
@@ -190,7 +217,13 @@ class DraftGenerationServiceTest {
     given(patientMatcher.match(capture)).willReturn(match);
     givenWard();
     given(extractionService.extract(any())).willThrow(new IllegalStateException("boom"));
-    given(writer.save(eq(capture.getId()), eq(match), argThat(r -> r.fields().isEmpty()), eq(FDAR)))
+    given(
+            writer.save(
+                eq(capture.getId()),
+                eq(match),
+                argThat(r -> r.fields().isEmpty()),
+                eq(FDAR),
+                any(GenerationOutcome.class)))
         .willReturn(UUID.randomUUID());
 
     assertThat(service.generate(capture.getId())).isPresent();
@@ -204,7 +237,7 @@ class DraftGenerationServiceTest {
     given(captureRepository.findById(capture.getId())).willReturn(Optional.of(capture));
     given(patientMatcher.match(capture))
         .willReturn(PatientMatch.reviewRequired(PatientMatcher.REASON_NO_CANDIDATE));
-    given(writer.save(any(), any(), any(), anyList()))
+    given(writer.save(any(), any(), any(), anyList(), any(GenerationOutcome.class)))
         .willThrow(new DataIntegrityViolationException("uk_draft_capture"));
 
     assertThat(service.generate(capture.getId())).isEmpty();
@@ -218,7 +251,7 @@ class DraftGenerationServiceTest {
     given(patientMatcher.match(capture))
         .willReturn(PatientMatch.reviewRequired(PatientMatcher.REASON_NO_CANDIDATE));
     // - 필드·근거 저장이나 커밋 실패(유일 제약 경쟁이 아닌 예외)
-    given(writer.save(any(), any(), any(), anyList()))
+    given(writer.save(any(), any(), any(), anyList(), any(GenerationOutcome.class)))
         .willThrow(new IllegalStateException("commit failed"));
 
     assertThatThrownBy(() -> service.generate(capture.getId()))
@@ -233,7 +266,7 @@ class DraftGenerationServiceTest {
     given(patientMatcher.match(capture))
         .willReturn(PatientMatch.reviewRequired(PatientMatcher.REASON_NO_CANDIDATE));
     // - 경쟁이 아닌 제약 위반(근거·필드 제약 등): 다시 읽어도 초안 없음 → 예외 그대로
-    given(writer.save(any(), any(), any(), anyList()))
+    given(writer.save(any(), any(), any(), anyList(), any(GenerationOutcome.class)))
         .willThrow(new DataIntegrityViolationException("fk_draft_field_evidence"));
 
     assertThatThrownBy(() -> service.generate(capture.getId()))

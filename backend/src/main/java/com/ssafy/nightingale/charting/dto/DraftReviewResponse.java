@@ -3,6 +3,7 @@ package com.ssafy.nightingale.charting.dto;
 import com.ssafy.nightingale.charting.DraftStatus;
 import com.ssafy.nightingale.charting.DraftWarningCode;
 import com.ssafy.nightingale.charting.FieldSource;
+import com.ssafy.nightingale.charting.GenerationState;
 import com.ssafy.nightingale.charting.PatientMatchMethod;
 import com.ssafy.nightingale.charting.PatientMatchStatus;
 import com.ssafy.nightingale.charting.Speaker;
@@ -26,10 +27,14 @@ public record DraftReviewResponse(
     PatientMatchView patientMatch,
     @Schema(nullable = true) AudioView audio,
     List<UtteranceView> utterances,
-    List<FieldView> fields,
+    @Schema(description = "간호사 작성본(오른쪽). 최초 생성 시 모든 값은 null") List<FieldView> fields,
     List<WarningView> warnings,
     @Schema(nullable = true, description = "EMR 입력용 복사 텍스트. SEND_FAILED·COPIED만 값이 있음")
-        String copyText) {
+        String copyText,
+    @Schema(description = "READY, WAITING_PATIENT, GENERATING, FAILED")
+        GenerationState generationState,
+    @Schema(description = "읽기 전용 AI 참고본(왼쪽). 근거는 여기에만 포함") List<FieldView> aiFields,
+    @Schema(description = "AI 참고본 revision. 간호사 편집용 version과 독립") int generationRevision) {
 
   /**
    * 원본 음성 메타데이터

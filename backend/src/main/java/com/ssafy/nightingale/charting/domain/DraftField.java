@@ -16,11 +16,13 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
-/** 템플릿 필드의 현재 값. label·required·순서는 코드의 TemplateCatalog가 제공한다. */
+/** 간호사 작성값(value)과 AI 참고값(initialValue)을 분리한 필드. 표시 정의는 TemplateCatalog가 제공한다. */
 @Entity
 @Table(name = "draft_field")
+@DynamicUpdate
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class DraftField {
@@ -45,12 +47,12 @@ public class DraftField {
   @Column
   private FieldSource source;
 
-  /** 생성 시 값. 간호사가 고쳐도 바꾸지 않으며 value와 비교해 AI 초안 수정률을 계산한다. */
-  @Column(name = "initial_value", updatable = false)
+  /** AI 참고본. value/source(간호사 작성본)와 독립적으로 생성·재생성한다. */
+  @Column(name = "initial_value")
   private String initialValue;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "initial_source", updatable = false)
+  @Column(name = "initial_source")
   private FieldSource initialSource;
 
   @CreationTimestamp
@@ -69,7 +71,7 @@ public class DraftField {
     return field;
   }
 
-  /** 초안 생성 시 GMS·대체 문장·환자 정보로 값이 채워진 템플릿 필드. 간호사 수정은 생성 후에 반영한다. */
+  /** AI 참고값을 가진 필드. 간호사 작성값은 처음부터 빈칸이다. */
   public static DraftField valued(Draft draft, String fieldKey, String value, FieldSource source) {
     if (source == FieldSource.NURSE_EDIT) {
       throw new IllegalArgumentException("초안 생성 시 값의 출처는 NURSE_EDIT일 수 없다");
@@ -77,8 +79,6 @@ public class DraftField {
     DraftField field = new DraftField();
     field.attachTo(draft);
     field.fieldKey = fieldKey;
-    field.value = value;
-    field.source = source;
     field.initialValue = value;
     field.initialSource = source;
     return field;
@@ -97,6 +97,12 @@ public class DraftField {
   public void clear() {
     this.value = null;
     this.source = null;
+  }
+
+  /** AI 참고본만 갱신한다. 간호사 작성 값과 출처는 절대 변경하지 않는다. */
+  public void regenerate(String value) {
+    this.initialValue = value;
+    this.initialSource = value == null ? null : FieldSource.LLM;
   }
 
   private void attachTo(Draft draft) {

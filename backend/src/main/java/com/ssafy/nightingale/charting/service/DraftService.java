@@ -2,7 +2,7 @@ package com.ssafy.nightingale.charting.service;
 
 import com.ssafy.nightingale.charting.AudioAssetStatus;
 import com.ssafy.nightingale.charting.DraftStatus;
-import com.ssafy.nightingale.charting.FieldSource;
+import com.ssafy.nightingale.charting.GenerationState;
 import com.ssafy.nightingale.charting.PatientMatchMethod;
 import com.ssafy.nightingale.charting.PatientMatchStatus;
 import com.ssafy.nightingale.charting.TemplateCatalog;
@@ -68,6 +68,8 @@ public class DraftService {
   private final EmrPatientService emrPatientService;
   private final PatientCandidateResolver candidateResolver;
   private final DraftReadyNotifier readyNotifier;
+  private final DraftPatientWriter patientWriter;
+  private final DraftGenerationQueue generationQueue;
   private final TemplateCatalog templateCatalog;
   private final PatientNameChecker patientNameChecker;
   private final DraftCopyTextFormatter copyTextFormatter;
@@ -108,7 +110,15 @@ public class DraftService {
         utterances(capture.getId()),
         fieldViews,
         patientNameChecker.warnings(draft, fieldViews),
-        copyTextFormatter.format(capture.getTemplateType(), draft.getStatus(), storedFields));
+        copyTextFormatter.format(capture.getTemplateType(), draft.getStatus(), storedFields),
+        GenerationState.of(
+            draft.getPatientMatchStatus(),
+            draft.getGenerationOutcome(),
+            draft.getNextGenerationAt(),
+            storedFields.stream()
+                .anyMatch(f -> f.getInitialValue() != null && !f.getInitialValue().isBlank())),
+        fields(draftId, capture, storedFields, evidence, true),
+        draft.getGenerationRevision());
   }
 
   /**
@@ -156,19 +166,8 @@ public class DraftService {
     }
 
     Instant now = Instant.now();
-    int updated =
-        draftRepository.assignPatientIfEditable(
-            draftId,
-            request.version(),
-            request.patientId(),
-            PatientMatchStatus.MATCHED,
-            PatientMatchMethod.MANUAL,
-            MANUAL_MATCH_REASON,
-            DraftStatus.DRAFT,
-            now);
-    if (updated == 0) {
-      throwWriteConflict(draftId, request.version());
-    }
+    boolean scheduled = patientWriter.assign(draftId, request.version(), request.patientId(), now);
+    if (scheduled) generationQueue.submitRegenerateAfterCommit(draftId);
     return updateResponse(draftId);
   }
 
@@ -178,9 +177,9 @@ public class DraftService {
     requireEditable(context.draft(), request.version());
     validateFields(context.capture(), request.fields());
 
+    Instant now = Instant.now();
     int updated =
-        draftRepository.bumpVersionIfEditable(
-            draftId, request.version(), DraftStatus.DRAFT, Instant.now());
+        draftRepository.bumpVersionIfEditable(draftId, request.version(), DraftStatus.DRAFT, now);
     if (updated == 0) {
       throwWriteConflict(draftId, request.version());
     }
@@ -311,6 +310,15 @@ public class DraftService {
       Capture capture,
       List<DraftField> storedFields,
       Map<UUID, List<DraftFieldEvidence>> evidenceByField) {
+    return fields(draftId, capture, storedFields, evidenceByField, false);
+  }
+
+  private List<FieldView> fields(
+      UUID draftId,
+      Capture capture,
+      List<DraftField> storedFields,
+      Map<UUID, List<DraftFieldEvidence>> evidenceByField,
+      boolean ai) {
     Map<String, DraftField> storedByKey = new LinkedHashMap<>();
     for (DraftField field : storedFields) {
       storedByKey.put(field.getFieldKey(), field);
@@ -330,7 +338,7 @@ public class DraftService {
     List<FieldView> result = new ArrayList<>();
     for (FieldDefinition definition : templateCatalog.get(capture.getTemplateType()).fields()) {
       DraftField field = storedByKey.get(definition.key());
-      result.add(fieldView(definition, field, evidenceByField));
+      result.add(fieldView(definition, field, evidenceByField, ai));
     }
     return result;
   }
@@ -338,13 +346,14 @@ public class DraftService {
   private static FieldView fieldView(
       FieldDefinition definition,
       DraftField field,
-      Map<UUID, List<DraftFieldEvidence>> evidenceByField) {
+      Map<UUID, List<DraftFieldEvidence>> evidenceByField,
+      boolean ai) {
     if (field == null) {
       return new FieldView(
           definition.key(), definition.label(), null, definition.required(), null, List.of());
     }
     List<FieldEvidenceView> evidence =
-        field.getSource() == null || field.getSource() == FieldSource.NURSE_EDIT
+        !ai || field.getInitialSource() == null
             ? List.of()
             : evidenceByField.getOrDefault(field.getId(), List.of()).stream()
                 .sorted(
@@ -358,9 +367,9 @@ public class DraftService {
     return new FieldView(
         definition.key(),
         definition.label(),
-        field.getValue(),
+        ai ? field.getInitialValue() : field.getValue(),
         definition.required(),
-        field.getSource(),
+        ai ? field.getInitialSource() : field.getSource(),
         evidence);
   }
 

@@ -1,6 +1,6 @@
 package com.ssafy.nightingale.charting.ai;
 
-/** FDAR 추출 전체 실패 유형. 모든 유형에서 자동 재시도 없음(원인이 일시적일 수 있는 유형 포함) */
+/** FDAR 추출 전체 실패 유형. 재시도 정책은 차팅 GenerationOutcome이 결정한다. */
 public enum FdarExtractionFailure {
   /** 매칭은 됐으나 마스킹할 환자 이름을 확보하지 못함(EMR 조회 실패 등). 원문 미전송 */
   PRIVACY_CONTEXT_UNAVAILABLE,
