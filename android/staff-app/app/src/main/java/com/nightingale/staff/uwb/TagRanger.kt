@@ -96,7 +96,12 @@ class TagRanger(context: Context) {
     companion object {
         private const val TAG = "TagRanger"
         val SESSION_KEY = byteArrayOf(0x08, 0x07, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06)
-        fun parseAddr(text: String): ByteArray = text.split(":").map { it.trim().toInt(16).toByte() }.toByteArray()
+        /**
+         * "00:21" → 0x0021 의 UCI 바이트 [0x21, 0x00]. UwbAddress.fromBytes 는 받은 순서 그대로 칩(UCI, 리틀 엔디언)에 넣으므로 적은 순서를
+         * 뒤집어야 태그 스케치의 {0x21, 0x00}(= 0x0021)과 같은 주소가 된다. 33:33 같은 대칭 주소로만 시험해서 지금까지 드러나지 않았다
+         * (폴드5 로그 DeviceMacAddress=[0,209] 로 확인, 2026-11-09)
+         */
+        fun parseAddr(text: String): ByteArray = text.split(":").map { it.trim().toInt(16).toByte() }.reversed().toByteArray()
         fun parseSessionId(text: String): Int {
             val s = text.trim()
             return if (s.startsWith("0x", true)) s.substring(2).toLong(16).toInt() else s.toLong().toInt()

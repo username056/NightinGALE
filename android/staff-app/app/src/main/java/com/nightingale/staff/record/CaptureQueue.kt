@@ -18,6 +18,8 @@ import com.nightingale.staff.data.AudioUploadCompleteRequest
 import com.nightingale.staff.data.AudioUploadCreateRequest
 import com.nightingale.staff.data.NightingaleApi
 import com.nightingale.staff.data.Settings
+import com.nightingale.staff.data.gson
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -44,7 +46,7 @@ enum class CaptureStatus(val label: String) {
     NO_SPEECH("말소리 없음"), MODEL_MISSING("모델 없음"), FAILED("실패"),
 }
 
-/** 방문 녹음 한 건의 음성 처리 상태. 기록 탭에 보여 준다. 메모리에만 있어 앱을 끄면 사라진다 */
+/** 방문 녹음 한 건의 음성 처리 상태. 대화 기록 탭 카드. 폰(captures.json)에 저장해 앱을 껐다 켜도 남는다 */
 data class VisitCapture(
     val id: String,
     val emrPatientId: String,
@@ -61,7 +63,9 @@ data class VisitCapture(
  * 끝난 방문 녹음을 한 번에 한 건씩 폰에서 처리한다 (STT + 화자 분리 + 역할 배정, speech-core).
  * - 녹음이 연달아 끝나도(환자가 바뀜) 엔진을 동시에 쓰지 않게 큐로 받는다
  * - 처리가 끝나면 원본 음성을 올리고 발화를 /api/captures 로 접수한다. 원본은 접수 뒤 지운다
- * - 전송이 실패하면 원본과 결과를 메모리에 두고 기록 탭에서 다시 보낸다. 재시도해도 같은 ID 를 써 중복 접수되지 않는다. 앱을 끄면 사라진다
+ * - 전송이 실패하면 원본과 결과를 메모리에 두고 대화 기록 탭에서 다시 보낸다. 재시도해도 같은 ID 를 써 중복 접수되지 않는다
+ * - 카드 목록은 noBackupFilesDir/captures.json 에 저장해 앱을 껐다 켜도 같은 카드가 남는다(대화 내용이 들어 있어 기기 백업 제외).
+ *   처리·전송 중이던 건은 이어 할 수 없어 실패로 표시한다. 접수된 건은 다시 연결될 때 서버 기록을 다시 받아 붙인다(resumeServerSync)
  * - 개발용 설정(Settings.keepRecordings)을 켜면 원본을 지우지 않고 files/recordings 에 남긴다
  * - 모델은 처음 처리할 때 올리고, 앱이 백그라운드로 가면 메모리를 비운다 (Fold5 PSS 약 700MB)
  */
@@ -91,17 +95,62 @@ class CaptureQueue(
     private val _state = MutableStateFlow<List<VisitCapture>>(emptyList())
     val state: StateFlow<List<VisitCapture>> = _state.asStateFlow()
 
+    private val storeFile = File(context.noBackupFilesDir, "captures.json")
+    private val saveLock = Mutex()
+
     private var enrollRecorder: MediaRecorder? = null
     private var enrollFile: File? = null
 
     init {
+        _state.value = restore()
         context.registerComponentCallbacks(this)
         scope.launch { for (r in queue) handle(r) }
     }
 
     fun submit(r: RecordingResult) {
         _state.update { (listOf(VisitCapture(r.file.name, r.emrPatientId, r.startedAt)) + it).take(MAX_ITEMS) }
+        persist()
         queue.trySend(r)
+    }
+
+    /** 저장해 둔 카드를 읽는다. 처리·전송 중이던 건은 원본 음성이 없어(녹음기가 지움) 이어 할 수 없다 */
+    private fun restore(): List<VisitCapture> = try {
+        if (!storeFile.exists()) emptyList() else {
+            val type = object : TypeToken<List<VisitCapture>>() {}.type
+            val list: List<VisitCapture> = gson.fromJson(storeFile.readText(), type) ?: emptyList()
+            list.take(MAX_ITEMS).map { v ->
+                when (v.status) {
+                    CaptureStatus.WAITING, CaptureStatus.PROCESSING -> v.copy(status = CaptureStatus.FAILED, message = "처리 중에 앱이 꺼졌어요. 다시 녹음해 주세요")
+                    CaptureStatus.SENDING, CaptureStatus.SEND_FAILED -> v.copy(status = CaptureStatus.FAILED, message = "전송 전에 앱이 꺼졌어요. 다시 녹음해 주세요")
+                    else -> v
+                }
+            }
+        }
+    } catch (e: Exception) { Log.w(TAG, "captures.json 읽기 실패", e); emptyList() }
+
+    /** 지금 목록을 파일에 쓴다. 임시 파일에 쓴 뒤 바꿔 끼워 쓰다 꺼져도 깨지지 않는다 */
+    private fun persist() {
+        scope.launch(Dispatchers.IO) {
+            saveLock.withLock {
+                try {
+                    val tmp = File(storeFile.path + ".tmp")
+                    tmp.writeText(gson.toJson(_state.value))
+                    if (!tmp.renameTo(storeFile)) { storeFile.delete(); tmp.renameTo(storeFile) }
+                } catch (e: Exception) { Log.w(TAG, "captures.json 저장 실패", e) }
+            }
+        }
+    }
+
+    /**
+     * 앱을 다시 켠 뒤 서버에 연결되면 한 번 부른다. 기록 ID가 있는 건은 서버 기록을 다시 받아 카드에 붙이고,
+     * 접수는 됐는데 기록 ID를 못 받은 건(폴링 중에 꺼짐)은 다시 묻는다
+     */
+    suspend fun resumeServerSync(fetchDraft: suspend (String) -> Unit) {
+        for (v in _state.value) {
+            val captureId = v.captureId ?: continue
+            if (v.draftId != null) fetchDraft(v.draftId)
+            else if (v.status == CaptureStatus.SENT) scope.launch { pollDraft(v.id, captureId, v.message.substringBefore(" · ")) }
+        }
     }
 
     /** 시연용: 폰의 files/wavs 에 넣어 둔 파일을 방문 녹음처럼 처리한다. 원본은 복사본만 지워져 남는다 */
@@ -257,8 +306,10 @@ class CaptureQueue(
         else { c -> c.copy(status = CaptureStatus.FAILED, message = e.message.orEmpty()) }
     }
 
-    private fun set(id: String, f: (VisitCapture) -> VisitCapture) =
+    private fun set(id: String, f: (VisitCapture) -> VisitCapture) {
         _state.update { list -> list.map { if (it.id == id) f(it) else it } }
+        persist()
+    }
 
     // ---- 간호사 음성 등록 ----
     fun isEnrolled(): Boolean = settings.staffId in voices.enrolledIds()

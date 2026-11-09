@@ -147,6 +147,7 @@ data class Draft(
     val confirmedAt: String?,
     val copiedAt: String?,
     val generationState: String? = null,   // 서버 AI 정리 상태: READY / WAITING_PATIENT / GENERATING / FAILED (실서버만)
+    val capturedAt: String? = null,        // 구술(녹음) 시각. 목록 응답에만 있어 상세로만 받으면 비어 있다(WardStore.putDraft 가 합친다)
 )
 data class DraftUpdate(val version: Int, val focus: String, val data: String, val action: String, val response: String)
 data class DraftConfirm(
@@ -283,6 +284,6 @@ fun DraftSummaryDto.toDraft(emrPatientId: String): Draft {
         emrPatientId = emrPatientId,
         focus = f["focus"] ?: "", data = f["data"] ?: "", action = f["action"] ?: "", response = f["response"] ?: "",
         dictation = "", generatedBy = "llm", fallCheckResult = null,
-        confirmedBy = null, confirmedAt = confirmedAt, copiedAt = null, generationState = generationState,
+        confirmedBy = null, confirmedAt = confirmedAt, copiedAt = null, generationState = generationState, capturedAt = capturedAt,
     )
 }

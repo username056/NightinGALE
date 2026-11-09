@@ -1,6 +1,7 @@
 package com.nightingale.staff.data
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -73,7 +74,8 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
                     _state.update { it.copy(connection = "스냅샷 받는 중", error = null) }
                     loadSnapshot()
                     loadPending()
-                    _state.update { it.copy(connection = "실시간 연결됨") }
+                    loadTodayDrafts()
+                    _state.update { it.copy(connection = "실시간 연결됨", error = null) }
                     api.messages(wardId).collect { apply(it) }
                     _state.update { it.copy(connection = "연결 끊김") }
                 } catch (e: SocketClosedException) {
@@ -90,6 +92,9 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
                         return@launch
                     }
                     _state.update { it.copy(connection = "오류", error = e.message) }
+                } catch (e: CancellationException) {
+                    // 다시 연결하려고(설정 저장·재로그인) 이 코루틴을 취소한 것. 오류가 아니므로 화면에 남기지 않는다
+                    throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "connect", e)
                     _state.update { it.copy(connection = "오류", error = e.message) }
@@ -101,7 +106,7 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
 
     fun disconnect(reason: String = "연결 안 됨") {
         job?.cancel(); job = null
-        _state.update { it.copy(connection = reason) }
+        _state.update { it.copy(connection = reason, error = null) }
     }
 
     private suspend fun loadSnapshot() {
@@ -119,7 +124,7 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
 
     /** 서버 경보 목록(S15P31C101-605)으로 열린 경보와 경보 내역을 채운다. 목록 API가 없는 서버면 그대로 둔다 */
     suspend fun loadAlerts() {
-        val all = try { api.alerts() } catch (e: Exception) { Log.w(TAG, "alerts", e); return }
+        val all = try { api.alerts() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "alerts", e); return }
         if (all.isEmpty()) return
         _state.update { s ->
             val open = all.filter { it.status == "open" && it.closedAt == null && it.result == null }
@@ -138,9 +143,9 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
             // 검토 대기 초안은 미리 받아 둔다
             // 초안이 딸린 항목(검토 대기·환자 지정 필요·복사 전)은 미리 받아 둔다
             for (item in p.items) if (item.draftId != null && item.draftId !in _state.value.drafts) {
-                try { putDraft(api.draft(item.draftId)) } catch (_: Exception) {}
+                try { putDraft(api.draft(item.draftId)) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
             }
-        } catch (e: Exception) { Log.w(TAG, "pending", e) }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "pending", e) }
     }
 
     /** 환자별 오늘 초안을 서버에서 받아 둔다(실서버는 초안 생성 알림이 없어 접수 뒤·화면 열 때 부른다) */
@@ -148,6 +153,13 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
         val ds = api.todayDrafts(emrPatientId)
         ds.forEach { putDraft(it) }
         return ds.size
+    }
+
+    /** 병동 환자 전원의 오늘 기록 목록(구술 시각 포함). 앱을 다시 켜도 대화 기록 탭에 같은 카드가 나오게 연결할 때 받는다 */
+    suspend fun loadTodayDrafts() {
+        for (p in _state.value.patients) {
+            try { loadDrafts(p.emrPatientId) } catch (e: Exception) { Log.w(TAG, "drafts ${p.emrPatientId}", e) }
+        }
     }
 
     private suspend fun apply(env: Envelope) {
@@ -176,7 +188,7 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
             // 서버가 초안을 만들었거나(환자 매칭됨) 환자 지정이 필요할 때(S15P31C101-593). payload는 ID만
             "charting.draft.ready", "charting.binding.needed" -> {
                 val id = p.asJsonObject.get("draftId")?.asString ?: return
-                try { putDraft(api.draft(id)) } catch (e: Exception) { Log.w(TAG, "draft $id", e) }
+                try { putDraft(api.draft(id)) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "draft $id", e) }
                 loadPending()
             }
             "pending.changed" -> loadPending()
@@ -185,7 +197,12 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
         }
     }
 
-    fun putDraft(d: Draft) = _state.update { it.copy(drafts = it.drafts + (d.id to d)) }
+    /** 초안 저장. 목록 응답에만 구술 시각이, 상세 응답에만 발화 원문이 있어 먼저 받은 값을 지우지 않고 합친다 */
+    fun putDraft(d: Draft) = _state.update { s ->
+        val old = s.drafts[d.id]
+        val merged = if (old == null) d else d.copy(capturedAt = d.capturedAt ?: old.capturedAt, dictation = d.dictation.ifBlank { old.dictation })
+        s.copy(drafts = s.drafts + (d.id to merged))
+    }
     fun putVisit(v: Visit) = _state.update { it.copy(visits = upsert(it.visits, v) { x -> x.id }) }
     /** 경보 갱신. 현장 확인(낙상 맞음/아님)이 끝났거나 닫히면 열린 목록에서 빼고 경보 내역으로 옮긴다(하단 배지도 같이 줄어든다) */
     fun putEvent(e: SafetyEvent) = _state.update { s ->
