@@ -184,6 +184,25 @@ class CaptureProductionSecurityTest extends AbstractProductionSecurityTest {
         .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
   }
 
+  /** 재생 URL. GET 경로를 따로 걸지 않으면 운영 체인의 authenticated() 에 걸려 수간호사가 통과 */
+  @Test
+  void productionChainRejectsAudioPlaybackWithoutToken() throws Exception {
+    mockMvc
+        .perform(get("/api/audio-assets/" + UUID.randomUUID() + "/playback"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+  }
+
+  @Test
+  void productionChainRejectsAudioPlaybackFromHeadNurse() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/audio-assets/" + UUID.randomUUID() + "/playback")
+                .header("Authorization", "Bearer " + token("HEAD_NURSE")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+  }
+
   private String token(String role) {
     return tokenService
         .issue(new NurseRef(STAFF_ID, "테스트 간호사", role, "ward-3", Shift.DAY), Instant.now())

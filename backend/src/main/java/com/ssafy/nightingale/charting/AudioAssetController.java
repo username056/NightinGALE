@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.charting;
 
 import com.ssafy.nightingale.charting.dto.AudioAssetResponse;
+import com.ssafy.nightingale.charting.dto.AudioPlaybackResponse;
 import com.ssafy.nightingale.charting.dto.AudioUploadCompleteRequest;
 import com.ssafy.nightingale.charting.dto.AudioUploadCreateRequest;
 import com.ssafy.nightingale.charting.dto.AudioUploadCreateResponse;
@@ -17,7 +18,10 @@ import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,12 +29,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * CHT-01 원본 음성 업로드(앱)
+ * CHT-01 원본 음성 업로드(앱)·재생(웹·앱)
  *
  * <ul>
  *   <li>흐름: 녹음 끝 → SHA-256 계산 → 발급 → uploadUrl 에 PUT(uploadHeaders 그대로) → complete → Capture 접수
  *   <li>파일 바이트는 서버를 거치지 않고 앱이 저장소(RustFS)로 직접 보냄
- *   <li>역할 검사(NURSE)는 SecurityConfig 가 본문 검증보다 먼저 함
+ *   <li>재생: 재생 버튼을 누를 때 playback 으로 URL 발급 → 그 URL 로 저장소에서 바로 GET
+ *   <li>역할 검사(NURSE)는 SecurityConfig 가 본문 검증보다 먼저 함. 재생도 같은 역할
  *   <li>저장소를 끈 설정(nightingale.storage.enabled=false)에서는 등록 안 함
  * </ul>
  */
@@ -90,6 +95,28 @@ public class AudioAssetController {
       @PathVariable UUID audioAssetId,
       @Valid @RequestBody AudioUploadCompleteRequest request) {
     return audioAssetService.complete(staffIdOf(nurse), audioAssetId, request);
+  }
+
+  @Operation(
+      summary = "CHT-01 음성 재생 URL 발급",
+      description =
+          "권한: NURSE(작성자 제한 없음). READY 음성의 서명 GET URL 을 준다(기본 30분). "
+              + "초안 상태(확정·전송·복사 후 포함)와 상관없이 READY 인 동안 재생할 수 있다. "
+              + "재생 버튼을 누를 때 받고, 저장소가 403(만료)을 주면 한 번 다시 받는다. "
+              + "저장소 404(객체 없음)는 다시 받지 말고 음성 없음으로 표시한다. "
+              + "응답과 음성 모두 캐시하지 않는다(Cache-Control: no-store). "
+              + "오류: 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN, 404 CHARTING_AUDIO_NOT_FOUND, "
+              + "409 CHARTING_AUDIO_NOT_PLAYABLE(READY 아님), 503 CHARTING_STORAGE_UNAVAILABLE")
+  @SecurityRequirement(name = "bearer")
+  @ApiResponse(responseCode = "200", description = "재생 URL")
+  @ApiResponse(responseCode = "404", description = "음성 자산 없음")
+  @ApiResponse(responseCode = "409", description = "READY 가 아닌 음성")
+  @ApiResponse(responseCode = "503", description = "저장소 공개 주소 미설정·서명 실패")
+  @GetMapping("/{audioAssetId}/playback")
+  public ResponseEntity<AudioPlaybackResponse> playback(@PathVariable UUID audioAssetId) {
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(audioAssetService.issuePlayback(audioAssetId));
   }
 
   /** SecurityConfig 가 NURSE 만 통과시켜 null 은 설정 누락일 때뿐. 500 대신 401 */

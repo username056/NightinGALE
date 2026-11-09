@@ -54,6 +54,7 @@ public enum ErrorCode {
   CHARTING_AUDIO_NOT_UPLOADED(HttpStatus.CONFLICT, "저장소에 음성 파일이 아직 없습니다. 업로드를 마친 뒤 다시 요청하세요."),
   CHARTING_AUDIO_UPLOAD_MISMATCH(HttpStatus.CONFLICT, "업로드한 파일이 발급 때 알린 형식·크기·체크섬과 다릅니다."),
   CHARTING_AUDIO_FAILED(HttpStatus.CONFLICT, "검증에 실패한 음성 자산입니다. 새 업로드 ID 로 처음부터 다시 올리세요."),
+  CHARTING_AUDIO_NOT_PLAYABLE(HttpStatus.CONFLICT, "재생할 수 있는 상태의 음성이 아닙니다."),
   CHARTING_STORAGE_UNAVAILABLE(
       HttpStatus.SERVICE_UNAVAILABLE, "음성 저장소를 쓸 수 없어 처리하지 못했습니다. 잠시 후 다시 시도하세요."),
   CHARTING_DRAFT_FIELD_DUPLICATED(HttpStatus.BAD_REQUEST, "같은 초안 필드가 요청에 중복되어 있습니다."),

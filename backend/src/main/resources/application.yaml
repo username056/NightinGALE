@@ -95,7 +95,7 @@ nightingale:
     path-style: true
     create-bucket: false # local·prod 프로파일에서 true
     upload-url-ttl: 30m # 업로드 URL 유효 시간
-    playback-url-ttl: 5m # 재생 URL 유효 시간
+    playback-url-ttl: 30m # 재생 URL 유효 시간. 재생 버튼을 누를 때 발급, 만료되면 다시 발급
   emr:
     base-url: ${EMR_BASE_URL:http://localhost:8091} # Mock EMR (compose 의 mock-emr)
     timeout: 3s

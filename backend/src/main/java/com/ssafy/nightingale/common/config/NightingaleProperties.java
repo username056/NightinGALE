@@ -66,7 +66,7 @@ public record NightingaleProperties(
       @DefaultValue("true") boolean pathStyle,
       @DefaultValue("false") boolean createBucket,
       @DefaultValue("30m") Duration uploadUrlTtl,
-      @DefaultValue("5m") Duration playbackUrlTtl) {}
+      @DefaultValue("30m") Duration playbackUrlTtl) {}
 
   /**
    * EMR 연동. baseUrl 은 Mock EMR(backend/mock-emr) 주소, timeout 은 연결·응답 대기 한도다.
