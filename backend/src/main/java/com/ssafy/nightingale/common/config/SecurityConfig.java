@@ -56,8 +56,8 @@ import tools.jackson.databind.ObjectMapper;
  * </ol>
  *
  * <p>역할이 정해진 API({@code POST /api/captures}, {@code GET /api/captures/{id}/draft}, 초안 API, 경보 현장
- * 확인, 음성 업로드·재생은 NURSE)는 사용자 체인 두 개 모두에서 검사한다. {@code permit-all} 이어도 토큰 없이는 401, 다른 역할은 403 이고, 본문
- * 검증(400)보다 먼저 판정한다.
+ * 확인, 음성 업로드·재생은 NURSE, 병동 배치 등록·설정값 변경은 HEAD_NURSE)는 사용자 체인 두 개 모두에서 검사한다. {@code permit-all} 이어도
+ * 토큰 없이는 401, 다른 역할은 403 이고, 본문 검증(400)보다 먼저 판정한다.
  */
 @Configuration
 @EnableWebSecurity
@@ -108,7 +108,21 @@ public class SecurityConfig {
   /** 환자 미정 구술의 환자 선택(S15P31C101-593). 간호사(NURSE)만 */
   private static final String DICTATION_RESOLVE_PATH = "/api/dictations/*/resolve";
 
+  /**
+   * 병동 배치 등록(PUT)·관리자 설정값 변경(PATCH .../settings, S15P31C101-272). 수간호사(HEAD_NURSE)만
+   *
+   * <ul>
+   *   <li>구역·침상 반경·야간 시간대가 바뀌면 위치 판정과 이탈·패턴 경보 기준이 바로 달라져 조회보다 좁게 연다
+   *   <li>자기 병동만 바꿀 수 있는 것은 컨트롤러가 토큰의 병동과 비교해 403
+   * </ul>
+   */
+  private static final String LAYOUT_PATH = "/api/wards/*/layout";
+
+  private static final String LAYOUT_SETTINGS_PATH = "/api/wards/*/layout/settings";
+
   private static final String NURSE_ROLE = "NURSE";
+
+  private static final String HEAD_NURSE_ROLE = "HEAD_NURSE";
 
   /** 사용자 체인에서 인증 없이 열어 두는 경로. */
   private static final String[] PUBLIC_PATHS = {
@@ -177,6 +191,10 @@ public class SecurityConfig {
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.GET, PENDING_PATH)
                     .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.PUT, LAYOUT_PATH)
+                    .hasRole(HEAD_NURSE_ROLE)
+                    .requestMatchers(HttpMethod.PATCH, LAYOUT_SETTINGS_PATH)
+                    .hasRole(HEAD_NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, DICTATION_RESOLVE_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)
@@ -221,6 +239,10 @@ public class SecurityConfig {
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.GET, PENDING_PATH)
                     .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.PUT, LAYOUT_PATH)
+                    .hasRole(HEAD_NURSE_ROLE)
+                    .requestMatchers(HttpMethod.PATCH, LAYOUT_SETTINGS_PATH)
+                    .hasRole(HEAD_NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, DICTATION_RESOLVE_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)

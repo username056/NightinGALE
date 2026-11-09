@@ -24,7 +24,8 @@ backend-check:
   interruptible: true
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes: [backend/**/*, docs/api/**/*, .gitlab-ci.yml]
+      # 공통 도면은 병동 배치 API 테스트(LayoutApiTest)가 그대로 올려 본다
+      changes: [backend/**/*, docs/api/**/*, frontend/src/mocks/data/lab-layout.json, .gitlab-ci.yml]
   script:
     - cd backend
     - ./gradlew --no-daemon build
