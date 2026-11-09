@@ -141,9 +141,10 @@ class Service:
             if tr is None:
                 tr = self.tags[tag] = TagTracker(self.lay, self.settings, self.solve_xy, self.Filter)
                 log.info("new tag %s", tag)
-            # 수신 시각은 백엔드 시계, 계산 주기는 이 서비스 시계. 같은 서버라 같다고 보고, 다르면 지금 시각을 쓴다
+            # 1초 창은 이 서비스가 받은 시각으로 잰다. received_at_ms(백엔드 시계)는 형식 확인에만 쓴다:
+            # 두 시계가 2초만 어긋나도 받은 거리가 모두 창 밖으로 버려졌다(11/09 노트북 ↔ 서버 비교)
             now = time.time()
-            tr.add(anchor, dists, at if abs(now - at) < 5 else now)
+            tr.add(anchor, dists, now)
             self.seen[tag] = now
             self.unknown_sent.discard(tag)
 

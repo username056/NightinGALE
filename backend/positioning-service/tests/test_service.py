@@ -35,6 +35,23 @@ def test_unknown_message_has_no_coordinates():
     assert msg["measured_at_ms"] == 10_000 and msg["age_ms"] == 2000
 
 
+def test_backend_clock_skew_does_not_drop_ranges(monkeypatch):
+    """백엔드 시계가 몇 초 어긋나도(received_at_ms) 받은 거리를 버리지 않는다"""
+    svc = Service(Config(layout_path=str(LAYOUT)), __import__("posserver.engine", fromlist=["Settings"]).Settings())
+    import time as _t
+    t0 = _t.time()
+    out = []
+    for i in range(10):
+        now = t0 + 0.5 * i
+        monkeypatch.setattr(_t, "time", lambda now=now: now)
+        for anchor, cm in (("c33-02", 576), ("B", 510), ("C", 381)):
+            class M:
+                payload = ranges(anchor, int((now - 2.5) * 1000), [cm])  # 백엔드 시계가 2.5초 늦다
+            svc._on_message(None, None, M)
+        out += svc.step(now)
+    assert [m["state"] for m in out[-4:]] == ["valid"] * 4
+
+
 def test_service_publishes_position_in_room(monkeypatch):
     cfg = Config(layout_path=str(LAYOUT))
     svc = Service(cfg, __import__("posserver.engine", fromlist=["Settings"]).Settings())
