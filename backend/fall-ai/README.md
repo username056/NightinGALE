@@ -103,7 +103,7 @@ curl http://127.0.0.1:8000/health
 |---|---|---|
 | `FALL_AI_BUNDLE` | `/models/current` (이미지) | 모델 묶음 폴더. 이 경로에 볼륨 연결 |
 | `FALL_AI_HARNET_REPO` | `/opt/ssl-wearables` (이미지) | ssl-wearables 사본(`hubconf.py` 있는 폴더) |
-| `FALL_AI_THRESHOLD` | 0.5 | 응답 `threshold`. 운영 값은 참가자를 늘려 다시 정함 |
+| `FALL_AI_THRESHOLD` | 0.5 | 응답 `threshold`. 서버 compose 기본값은 0.9(11/09). 운영 값은 참가자를 늘려 다시 정함 |
 | `FALL_AI_DEVICE` | cpu | 이미지는 CPU 전용 torch |
 | `FALL_AI_THREADS` | 1 | torch CPU 스레드 수 |
 
@@ -195,7 +195,7 @@ uv run python -m serve.replay ../../ai/Fall/data/Our_DataSet/raw/P02_S01 --url h
     restart: unless-stopped
     environment:
       TZ: Asia/Seoul
-      FALL_AI_THRESHOLD: ${FALL_AI_THRESHOLD:-0.5}
+      FALL_AI_THRESHOLD: ${FALL_AI_THRESHOLD:-0.9}
       FALL_AI_THREADS: ${FALL_AI_THREADS:-1}
     volumes:
       - ${FALL_AI_MODEL_DIR:-/srv/nightingale/models/harnet_h3}:/models/current:ro

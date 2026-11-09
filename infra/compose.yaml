@@ -163,8 +163,9 @@ services:
     restart: unless-stopped
     environment:
       TZ: Asia/Seoul
-      # 점수가 이 값 이상인 창이 2번 연속이면 경보. 0.5 는 임시값(참가자 2명 기준, backend/fall-ai/README.md 8절)
-      FALL_AI_THRESHOLD: ${FALL_AI_THRESHOLD:-0.5}
+      # 점수가 이 값 이상인 창이 2번 연속이면 경보. 0.9(11/09, 오경보를 줄이려고 0.5 에서 올림. 놓침이 늘 수 있다.
+      #   참가자 2명 기준 임시값, backend/fall-ai/README.md 8절). 서버 .env 의 FALL_AI_THRESHOLD 가 있으면 그 값이 먼저다
+      FALL_AI_THRESHOLD: ${FALL_AI_THRESHOLD:-0.9}
       FALL_AI_THREADS: ${FALL_AI_THREADS:-1} # 로컬 시험(11/03)과 같은 값
     volumes:
       - ${FALL_AI_MODEL_DIR:-/srv/nightingale/models/harnet_h3}:/models/current:ro
