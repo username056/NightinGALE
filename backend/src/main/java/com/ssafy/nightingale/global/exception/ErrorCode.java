@@ -29,6 +29,9 @@ public enum ErrorCode {
 
   // WARD: 병동
   WARD_NOT_FOUND(HttpStatus.NOT_FOUND, "병동을 찾을 수 없습니다."),
+  WARD_LAYOUT_NOT_FOUND(HttpStatus.NOT_FOUND, "병동에 등록된 배치가 없습니다."),
+  WARD_LAYOUT_INVALID(HttpStatus.BAD_REQUEST, "배치 내용이 맞지 않습니다. details 를 확인하세요."),
+  WARD_LAYOUT_VERSION_DUPLICATED(HttpStatus.CONFLICT, "이미 있는 configVersion 입니다."),
 
   // DEVICE: 장치
   DEVICE_NOT_FOUND(HttpStatus.NOT_FOUND, "장치를 찾을 수 없습니다."),
