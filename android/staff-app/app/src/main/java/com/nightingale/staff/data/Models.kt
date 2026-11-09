@@ -146,6 +146,7 @@ data class Draft(
     val confirmedBy: String?,
     val confirmedAt: String?,
     val copiedAt: String?,
+    val generationState: String? = null,   // 서버 AI 정리 상태: READY / WAITING_PATIENT / GENERATING / FAILED (실서버만)
 )
 data class DraftUpdate(val version: Int, val focus: String, val data: String, val action: String, val response: String)
 data class DraftConfirm(
@@ -156,7 +157,7 @@ data class DraftConfirm(
 )
 
 // ---- 미처리 ----
-data class BindingCandidate(val emrPatientId: String, val name: String, val roomLabel: String, val bedLabel: String)
+data class BindingCandidate(val emrPatientId: String, val name: String? = null, val roomLabel: String? = null, val bedLabel: String? = null)
 data class PendingItem(
     val kind: String,                // unconfirmed_event / binding_needed / draft_review / uncopied_record
     val id: String,
@@ -216,6 +217,7 @@ data class PatientDetailDto(
 data class DraftSummaryDto(
     val draftId: String, val captureId: String, val version: Int, val status: String, val templateType: String?,
     val capturedAt: String?, val confirmedAt: String?, val fields: List<DraftFieldValue> = emptyList(),
+    val generationState: String? = null, val aiFields: List<DraftFieldValue> = emptyList(), val generationRevision: Int = 0,
 )
 data class DraftFieldValue(val fieldKey: String, val value: String?)
 /** GET /api/drafts/{id} (검토용 상세) 중 앱이 쓰는 부분 */
@@ -223,6 +225,7 @@ data class DraftReviewDto(
     val draftId: String, val captureId: String, val version: Int, val status: String, val templateType: String?,
     val confirmedAt: String?, val confirmedBy: String?, val copiedAt: String?,
     val patientMatch: PatientMatchDto?, val utterances: List<UtteranceDto> = emptyList(), val fields: List<DraftFieldValue> = emptyList(),
+    val generationState: String? = null, val aiFields: List<DraftFieldValue> = emptyList(), val generationRevision: Int = 0,
 )
 data class PatientMatchDto(val status: String?, val method: String?, val patientId: String?, val reason: String?, val candidates: List<PatientCandidateDto> = emptyList())
 data class PatientCandidateDto(val tagId: String?, val patientId: String?, val displayName: String?, val roomName: String?, val bedNo: Int?)
@@ -250,9 +253,16 @@ data class AlertSummaryDto(
 data class AlertConfirmRequest(val result: String)
 data class AlertConfirmResponse(val alertId: String, val status: String, val result: String?, val confirmedAt: String?, val confirmedBy: String?)
 
+/** 간호사 작성본(fields)이 비어 있으면 AI 참고본(aiFields)을 보여 준다(앱은 읽기 전용) */
+private fun mergeFields(fields: List<DraftFieldValue>, aiFields: List<DraftFieldValue>): Map<String, String> {
+    val ai = aiFields.associate { it.fieldKey to (it.value ?: "") }
+    val nurse = fields.associate { it.fieldKey to (it.value ?: "") }
+    return (ai.keys + nurse.keys).associateWith { k -> nurse[k]?.takeIf { it.isNotBlank() } ?: ai[k] ?: "" }
+}
+
 /** 서버 초안 → 앱 Draft. status는 앱에서 소문자, 환자는 매칭된 환자(없으면 빈 문자열), 구술 원문은 발화를 이어 붙인다 */
 fun DraftReviewDto.toDraft(): Draft {
-    val f = fields.associate { it.fieldKey to (it.value ?: "") }
+    val f = mergeFields(fields, aiFields)
     val dictation = utterances.sortedBy { it.sequence }.joinToString("\n") { u ->
         val who = when (u.speaker) { "NURSE" -> "간호사"; "PATIENT" -> "환자"; "OTHER" -> "기타"; else -> "미상" }
         "$who: ${u.text.orEmpty()}"
@@ -262,17 +272,17 @@ fun DraftReviewDto.toDraft(): Draft {
         emrPatientId = patientMatch?.patientId ?: "",
         focus = f["focus"] ?: "", data = f["data"] ?: "", action = f["action"] ?: "", response = f["response"] ?: "",
         dictation = dictation, generatedBy = "llm", fallCheckResult = null,
-        confirmedBy = confirmedBy, confirmedAt = confirmedAt, copiedAt = copiedAt,
+        confirmedBy = confirmedBy, confirmedAt = confirmedAt, copiedAt = copiedAt, generationState = generationState,
     )
 }
 
 fun DraftSummaryDto.toDraft(emrPatientId: String): Draft {
-    val f = fields.associate { it.fieldKey to (it.value ?: "") }
+    val f = mergeFields(fields, aiFields)
     return Draft(
         id = draftId, version = version, status = status.lowercase(), source = DraftSource("capture", captureId),
         emrPatientId = emrPatientId,
         focus = f["focus"] ?: "", data = f["data"] ?: "", action = f["action"] ?: "", response = f["response"] ?: "",
         dictation = "", generatedBy = "llm", fallCheckResult = null,
-        confirmedBy = null, confirmedAt = confirmedAt, copiedAt = null,
+        confirmedBy = null, confirmedAt = confirmedAt, copiedAt = null, generationState = generationState,
     )
 }

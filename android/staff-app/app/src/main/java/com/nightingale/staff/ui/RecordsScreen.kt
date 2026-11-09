@@ -116,8 +116,10 @@ private fun CaptureCard(v: VisitCapture, patientName: String, draft: com.nightin
                 Text("서버 차팅", style = MaterialTheme.typography.titleSmall, color = Gray900, modifier = Modifier.weight(1f))
                 when {
                     draft == null -> Pill("정리 대기", Gray100, Gray700)
-                    !filled -> Pill("항목 채우는 중", Gray100, Gray700)
-                    draft.status == "draft" -> Pill("검토 대기 (웹)", GreenLight, Green)
+                    draft.generationState == "WAITING_PATIENT" -> Pill("환자 지정 필요 (웹)", RedLight, Red)
+                    draft.generationState == "FAILED" -> Pill("AI 정리 실패", RedLight, Red)
+                    !filled -> Pill("AI 정리 중", Gray100, Gray700)
+                    draft.status == "draft" -> Pill("AI 참고본 · 검토 대기 (웹)", GreenLight, Green)
                     else -> Pill(draftStatusLabel(draft.status), GreenLight, Green)
                 }
             }
@@ -130,7 +132,14 @@ private fun CaptureCard(v: VisitCapture, patientName: String, draft: com.nightin
                     }
                 }
             } else if (draft != null) {
-                Text("서버 LLM이 대화에서 간호 항목을 아직 못 뽑았어요. 증상·조치를 말하면 채워집니다", style = MaterialTheme.typography.bodySmall, color = Gray500)
+                Text(
+                    when (draft.generationState) {
+                        "WAITING_PATIENT" -> "태그에 연결된 환자가 없어 정리를 미룹니다. 웹에서 환자를 지정하면 AI가 정리합니다"
+                        "FAILED" -> "서버 AI 정리가 실패했어요. 웹에서 다시 생성할 수 있어요"
+                        else -> "서버 AI가 대화에서 간호 항목을 정리하는 중이에요"
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = Gray500,
+                )
             }
             if (draft != null && draft.emrPatientId.isBlank()) Text("환자 미정 · 태그에 연결된 환자가 서버에 없음", style = MaterialTheme.typography.bodySmall, color = Orange)
         }
