@@ -65,9 +65,10 @@ fun DraftsScreen(c: AppContainer, openId: String?, onOpen: (String?) -> Unit) {
     val drafts = st.drafts.values.filter { it.id !in linked }.sortedWith(compareBy<Draft> { it.status != "draft" }.thenByDescending { it.confirmedAt ?: it.id })
     val waiting = drafts.count { it.status == "draft" }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("대화 기록", subtitle = if (drafts.isEmpty()) "방문 녹음이 끝나면 여기에 쌓입니다" else "서버에 정리된 기록 ${drafts.size}건")
+        ScreenHeader("대화 기록", subtitle = (if (drafts.isEmpty()) "방문 녹음이 끝나면 여기에 쌓입니다" else "서버에 정리된 기록 ${drafts.size}건") + if (st.pending.isNotEmpty()) " · 미처리 ${st.pending.size}건" else "")
         LazyColumn {
             item { VisitStatusCards(c) { onOpen(it) } }
+            if (st.pending.isNotEmpty()) item { PendingSection(st.pending, st) { onOpen(it) } }
             if (drafts.isEmpty()) item { EmptyState("녹음이 끝나면 STT 대화 내용이 위 카드에, 서버가 정리한 기록이 여기에 나옵니다") }
             items(drafts, key = { it.id }) { d ->
                 val p = st.patient(d.emrPatientId)
@@ -85,6 +86,34 @@ fun DraftsScreen(c: AppContainer, openId: String?, onOpen: (String?) -> Unit) {
                         }
                         if (pending) Pill("검토 대기", OrangeLight, Orange) else Pill(draftStatusLabel(d.status), GreenLight, Green)
                     }
+                }
+            }
+        }
+    }
+}
+
+/** 병동 미처리 목록(GET /api/wards/{id}/pending, S15P31C101-593). 초안이 있는 항목은 눌러서 연다 */
+@Composable
+private fun PendingSection(items: List<com.nightingale.staff.data.PendingItem>, st: com.nightingale.staff.data.WardState, onOpen: (String) -> Unit) {
+    Column {
+        SectionTitle("미처리 ${items.size}건")
+        items.forEach { it ->
+            val label = when (it.kind) {
+                "unconfirmed_event" -> "미확인 경보"
+                "binding_needed" -> "환자 지정 필요"
+                "draft_review" -> "기록 검토 대기"
+                "uncopied_record" -> "EMR 복사 전"
+                else -> it.kind
+            }
+            val who = st.patient(it.emrPatientId)?.name ?: it.emrPatientId ?: it.candidates?.firstOrNull()?.name ?: "환자 미정"
+            val time = it.occurredAt ?: it.createdAt ?: it.confirmedAt
+            AppCard(onClick = it.draftId?.let { id -> { onOpen(id) } }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("$label · $who", style = MaterialTheme.typography.titleSmall, color = Gray900)
+                        Text((time.toTime()) + (it.text?.takeIf { t -> t.isNotBlank() }?.let { t -> " · " + t.take(40) } ?: ""), style = MaterialTheme.typography.bodySmall, color = Gray700)
+                    }
+                    Pill(if (it.kind == "draft_review" || it.kind == "binding_needed") "웹에서 처리" else "확인", OrangeLight, Orange)
                 }
             }
         }

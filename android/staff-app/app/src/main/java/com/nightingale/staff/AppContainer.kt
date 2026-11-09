@@ -71,7 +71,8 @@ class AppContainer private constructor(context: Context) {
                     val d = try { api().draft(draftId) } catch (e: Exception) { android.util.Log.w("Capture", "draft $draftId", e); null }
                     if (d != null) store.putDraft(d)
                     val filled = d != null && listOf(d.focus, d.data, d.action, d.response).any { it.isNotBlank() }
-                    if (filled || d?.status == "copied") return@launch
+                    // 환자 미지정(WAITING_PATIENT)·실패는 더 기다려도 안 채워진다. 환자를 지정하면 charting.draft.ready 로 다시 온다
+                    if (filled || d?.status == "copied" || d?.generationState == "WAITING_PATIENT" || d?.generationState == "FAILED") return@launch
                     if (n < 12) kotlinx.coroutines.delay(10_000)
                 }
             }
