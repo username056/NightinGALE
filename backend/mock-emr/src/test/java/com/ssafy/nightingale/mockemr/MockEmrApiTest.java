@@ -129,6 +129,27 @@ class MockEmrApiTest {
   }
 
   @Test
+  void staffListReturnsWardStaffWithoutCredentials() throws Exception {
+    mockMvc
+        .perform(get("/api/staff").param("wardId", "ward-3"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[*].staffId", contains("N-001", "N-002", "N-003")))
+        .andExpect(jsonPath("$[0].name").value("간호사 A"))
+        .andExpect(jsonPath("$[2].role").value("HEAD_NURSE"))
+        .andExpect(jsonPath("$[0].password").doesNotExist())
+        .andExpect(jsonPath("$[0].loginId").doesNotExist());
+  }
+
+  @Test
+  void staffListOfUnknownWardIsEmptyAndWardIdIsRequired() throws Exception {
+    mockMvc
+        .perform(get("/api/staff").param("wardId", "ward-9"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", hasSize(0)));
+    mockMvc.perform(get("/api/staff")).andExpect(status().isBadRequest());
+  }
+
+  @Test
   void listRequiresWardId() throws Exception {
     mockMvc
         .perform(get("/api/patients"))

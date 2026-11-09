@@ -5,8 +5,10 @@ import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.ward.dto.LayoutDocument;
 import com.ssafy.nightingale.ward.dto.LayoutSettings;
+import com.ssafy.nightingale.ward.dto.WardSnapshot;
 import com.ssafy.nightingale.ward.dto.WardSummary;
 import com.ssafy.nightingale.ward.service.LayoutService;
+import com.ssafy.nightingale.ward.service.WardSnapshotService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -25,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(
     name = "병동",
     description =
-        "병동 목록과 배치(지도 범위·구역·평면도·앵커 좌표 변환·침상·출입문·mmWave·관리자 설정값). "
+        "병동 목록, 스냅샷(API-04), 배치(지도 범위·구역·평면도·앵커 좌표 변환·침상·출입문·mmWave·관리자 설정값). "
             + "배치는 공통 도면 frontend/src/mocks/data/lab-layout.json 과 같은 구조다. "
             + "배치 등록·설정값 변경은 자기 병동 수간호사(HEAD_NURSE)만")
 @RestController
@@ -33,11 +35,30 @@ import org.springframework.web.bind.annotation.RestController;
 public class WardController {
 
   private final LayoutService layoutService;
+  private final WardSnapshotService wardSnapshotService;
 
   @Operation(summary = "병동 목록", description = "병동 ID 순. 배치가 없는 병동은 configVersion 이 null")
   @GetMapping("/api/wards")
   public List<WardSummary> list() {
     return layoutService.wards();
+  }
+
+  @Operation(
+      summary = "병동 스냅샷 (API-04)",
+      description =
+          "대시보드 초기 로드·재연결용 현재 상태. 배치·간호사·환자·위치·끝나지 않은 경보·장치·감시 상태와 seq. "
+              + "목록 항목은 실시간 메시지 payload 와 같고, 웹은 seq 보다 큰 메시지부터 이어서 적용한다. "
+              + "EMR 이 응답하지 않아도 200(간호사·환자 빈 목록, emrStale=true). 배치가 없으면 layout=null. "
+              + "lastVisits 는 방문 기록(VIS) 구현 전이라 빈 목록. "
+              + "권한: 자기 병동 간호사(역할 무관, 미처리 목록·실시간 연결과 같은 규칙). "
+              + "오류: 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN, 404 WARD_NOT_FOUND",
+      security = @SecurityRequirement(name = "bearer"))
+  @GetMapping("/api/wards/{wardId}/snapshot")
+  public WardSnapshot snapshot(
+      @Parameter(hidden = true) @AuthenticationPrincipal NurseRef nurse,
+      @PathVariable String wardId) {
+    requireOwnWard(nurse, wardId);
+    return wardSnapshotService.snapshot(wardId);
   }
 
   @Operation(

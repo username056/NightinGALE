@@ -3,6 +3,7 @@ package com.ssafy.nightingale.mockemr.staff.repository;
 import com.ssafy.nightingale.mockemr.common.config.MockEmrProperties;
 import com.ssafy.nightingale.mockemr.common.seed.SeedLoader;
 import com.ssafy.nightingale.mockemr.staff.domain.Staff;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,5 +32,13 @@ public class InMemoryStaffRepository implements StaffRepository {
   @Override
   public Optional<Staff> findByLoginId(String loginId) {
     return Optional.ofNullable(byLoginId.get(loginId));
+  }
+
+  @Override
+  public List<Staff> findByWardId(String wardId) {
+    return byLoginId.values().stream()
+        .filter(staff -> staff.wardId().equals(wardId))
+        .sorted(Comparator.comparing(Staff::staffId))
+        .toList();
   }
 }

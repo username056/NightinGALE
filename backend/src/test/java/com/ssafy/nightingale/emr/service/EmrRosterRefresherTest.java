@@ -1,11 +1,13 @@
 package com.ssafy.nightingale.emr.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import com.ssafy.nightingale.common.config.NightingaleProperties;
 import com.ssafy.nightingale.emr.client.EmrPatient;
 import com.ssafy.nightingale.emr.client.EmrPatientClient;
 import com.ssafy.nightingale.emr.client.EmrPatientStatus;
+import com.ssafy.nightingale.emr.client.EmrStaffClient;
 import com.ssafy.nightingale.realtime.RealtimePublisher;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,7 +25,9 @@ class EmrRosterRefresherTest {
 
   private final CountingEmr emr = new CountingEmr();
   private final EmrPatientService service = new EmrPatientService(emr, new SilentPublisher());
-  private final EmrRosterRefresher refresher = new EmrRosterRefresher(service, props(INTERVAL));
+  private final EmrRosterRefresher refresher =
+      new EmrRosterRefresher(
+          service, new EmrStaffService(mock(EmrStaffClient.class)), props(INTERVAL));
 
   @Test
   void readsEveryWardInMemoryAtTheConfiguredInterval() throws Exception {

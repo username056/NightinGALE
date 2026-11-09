@@ -50,6 +50,25 @@ public class AlertQueryService {
   }
 
   /**
+   * 병동의 끝나지 않은(OPEN·CONFIRMED) 경보. 최신순. 스냅샷(API-04)의 {@code openEvents} 에 쓰고, 항목은 실시간 {@code
+   * safety.event.*} payload 와 같다
+   *
+   * @throws BusinessException 없는 병동이면 {@code WARD_NOT_FOUND}
+   */
+  public List<SafetyEventPayload> activeInWard(String wardCode) {
+    UUID wardId =
+        wardService
+            .idOf(wardCode)
+            .orElseThrow(() -> new BusinessException(ErrorCode.WARD_NOT_FOUND));
+    return alertRepository
+        .findByWardIdAndStatusInOrderByOccurredAtDescIdDesc(
+            wardId, List.of(AlertStatus.OPEN, AlertStatus.CONFIRMED))
+        .stream()
+        .map(SafetyEventPayload::from)
+        .toList();
+  }
+
+  /**
    * 병동의 현장 확인 전(OPEN) 경보. 최신순
    *
    * @throws BusinessException 없는 병동이면 {@code WARD_NOT_FOUND}

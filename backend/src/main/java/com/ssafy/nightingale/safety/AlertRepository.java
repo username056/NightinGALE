@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.safety;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,6 +22,9 @@ interface AlertRepository extends JpaRepository<Alert, UUID> {
 
   /** 미처리 목록용 병동·상태별 경보, 최신순 */
   List<Alert> findByWardIdAndStatusOrderByOccurredAtDescIdDesc(UUID wardId, AlertStatus status);
+
+  List<Alert> findByWardIdAndStatusInOrderByOccurredAtDescIdDesc(
+      UUID wardId, Collection<AlertStatus> statuses);
 
   /**
    * 현장 확인(ALM-04). OPEN 일 때만 CONFIRMED 로
