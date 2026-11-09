@@ -1,5 +1,10 @@
 package com.nightingale.staff.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.key
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,7 +43,7 @@ fun MapScreen(c: AppContainer) {
         val y = pos.y ?: return@mapNotNull null
         val u = map.fromMeters(x, y)
         when (pos.targetKind) {
-            "nurse_phone" -> MapMarker(u.x, u.y, "간호사", Blue)
+            "nurse_phone" -> MapMarker(u.x, u.y, "간호사", Blue, id = pos.targetId)
             else -> {
                 val p = st.patient(pos.emrPatientId)
                 val name = p?.name ?: pos.targetId
@@ -47,8 +52,15 @@ fun MapScreen(c: AppContainer) {
                     pos.state != "valid" -> Gray500
                     else -> Green
                 }
-                MapMarker(u.x, u.y, if (p != null) "$name ${p.bedLabel}" else name, color)
+                MapMarker(u.x, u.y, if (p != null) "$name ${p.bedLabel}" else name, color, id = pos.targetId)
             }
+        }
+    }
+    // 위치는 0.5초마다 오므로 마커를 0.5초 동안 직선으로 옮겨 끊기지 않게 보인다(서버_위치계산_설계 5절, 웹과 같은 시간)
+    val animated = markers.map { m ->
+        key(m.id) {
+            val o by animateOffsetAsState(Offset(m.x, m.y), tween(500, easing = LinearEasing), label = "marker-${m.id}")
+            m.copy(x = o.x, y = o.y)
         }
     }
     val connected = st.connection.contains("연결됨")
@@ -60,6 +72,6 @@ fun MapScreen(c: AppContainer) {
             Pill("환자", GreenLight, Green); Pill("경보 중", RedLight, Red); Pill("위치 불확실", Gray100, Gray700); Pill("간호사", BlueLight, Blue)
         }
         st.error?.let { Text(it, color = Red, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = PagePadding, vertical = 4.dp)) }
-        FloorMapView(map = map, markers = markers, modifier = Modifier.fillMaxSize().padding(top = 8.dp))
+        FloorMapView(map = map, markers = animated, modifier = Modifier.fillMaxSize().padding(top = 8.dp))
     }
 }
