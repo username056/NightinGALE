@@ -109,6 +109,7 @@ class DraftApiTest extends AbstractIntegrationTest {
     mockMvc
         .perform(get("/api/drafts/" + seed.draftId()).header("Authorization", bearer(nurseToken)))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.staffId").value(staffId))
         .andExpect(jsonPath("$.patientMatch.patientId").value("P-0001"))
         .andExpect(jsonPath("$.patientMatch.candidates[0].tagId").value(tag))
         .andExpect(jsonPath("$.patientMatch.candidates[0].displayName").value("테스트 환자"))

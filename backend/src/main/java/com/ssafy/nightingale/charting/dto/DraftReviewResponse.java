@@ -17,6 +17,7 @@ import java.util.UUID;
 public record DraftReviewResponse(
     UUID draftId,
     UUID captureId,
+    @Schema(description = "녹음한 간호사 staffId. 앱이 내 녹음만 거를 때 사용") String staffId,
     int version,
     DraftStatus status,
     TemplateType templateType,

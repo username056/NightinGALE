@@ -4,6 +4,7 @@ import com.ssafy.nightingale.charting.dto.DraftConfirmRequest;
 import com.ssafy.nightingale.charting.dto.DraftConfirmResponse;
 import com.ssafy.nightingale.charting.dto.DraftCopyCompleteResponse;
 import com.ssafy.nightingale.charting.dto.DraftFieldsUpdateRequest;
+import com.ssafy.nightingale.charting.dto.DraftHistoryResponse;
 import com.ssafy.nightingale.charting.dto.DraftPatientAssignRequest;
 import com.ssafy.nightingale.charting.dto.DraftResendResponse;
 import com.ssafy.nightingale.charting.dto.DraftReviewResponse;
@@ -30,6 +31,7 @@ import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -108,6 +110,82 @@ public class DraftController {
       throw new BusinessException(ErrorCode.COMMON_INVALID_REQUEST, Map.of("emrPatientId", "필수 값"));
     }
     return draftQueryService.findByPatient(emrPatientId.trim(), parseDate(date));
+  }
+
+  @Operation(
+      summary = "차팅 이력 목록",
+      description =
+          "권한: NURSE(다른 역할은 403). 확정·전송·복사까지 포함한 읽기 전용 목록. "
+              + "emrPatientId(환자별)·mine=true(내가 녹음한 것) 중 하나 이상 필수, 둘 다 주면 AND. "
+              + "환자별은 현재 지정 환자 기준이고 환자 미정은 빼며, mine 만이면 환자 미정도 포함. "
+              + "from·to 는 구술 시각을 Asia/Seoul 로 바꾼 날짜(양끝 포함). 생략하면 오늘 포함 최근 7일, 최대 31일. "
+              + "정렬은 구술 시각 최신순. size 기본 50·최대 100, 다음 페이지는 응답 nextCursor 를 cursor 로 보낸다. "
+              + "cursor 를 보내면 첫 페이지의 기간을 그대로 쓰고 from·to 는 무시한다(응답 from·to 로 확인). "
+              + "emrPatientId·mine 은 첫 페이지와 같아야 하며 다르면 400. "
+              + "항목에는 간호사 작성본 현재 값과 음성 정보만 있고 발화·근거·AI 참고본은 상세 조회로 본다. "
+              + "재생은 audio.audioAssetId 로 재생 URL 을 따로 받는다. "
+              + "오류: 400 COMMON_INVALID_REQUEST, 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN",
+      security = @SecurityRequirement(name = "bearer"))
+  @ApiResponse(responseCode = "200", description = "이력 한 페이지")
+  @ApiResponse(
+      responseCode = "400",
+      description = "조건 없음, 날짜·기간·size·cursor 형식 오류",
+      content =
+          @Content(
+              mediaType = PROBLEM_JSON,
+              examples = @ExampleObject(value = DraftApiExamples.INVALID_LIST_QUERY)))
+  @ApiResponse(
+      responseCode = "401",
+      content =
+          @Content(
+              mediaType = PROBLEM_JSON,
+              examples = @ExampleObject(value = DraftApiExamples.UNAUTHORIZED)))
+  @ApiResponse(
+      responseCode = "403",
+      content =
+          @Content(
+              mediaType = PROBLEM_JSON,
+              examples = @ExampleObject(value = DraftApiExamples.FORBIDDEN)))
+  @GetMapping("/history")
+  public DraftHistoryResponse history(
+      @Parameter(hidden = true) @AuthenticationPrincipal NurseRef nurse,
+      @Parameter(description = "EMR 환자 ID", example = "P-0001") @RequestParam(required = false)
+          String emrPatientId,
+      @Parameter(description = "true 면 로그인한 간호사가 녹음한 것만") @RequestParam(required = false)
+          String mine,
+      @Parameter(description = "시작 날짜 YYYY-MM-DD(Asia/Seoul)", example = "2026-11-03")
+          @RequestParam(required = false)
+          String from,
+      @Parameter(description = "끝 날짜 YYYY-MM-DD(Asia/Seoul). 생략하면 오늘", example = "2026-11-09")
+          @RequestParam(required = false)
+          String to,
+      @Parameter(description = "이전 응답의 nextCursor. 첫 페이지는 생략") @RequestParam(required = false)
+          String cursor,
+      @Parameter(description = "1~100. 생략하면 50") @RequestParam(required = false) String size) {
+    // - 형식 오류를 Spring 기본 변환에 맡기면 500 이 될 수 있어 문자열로 받아 직접 검사
+    String patient = emrPatientId == null || emrPatientId.isBlank() ? null : emrPatientId.trim();
+    String staffId = null;
+    if (parseFlag("mine", mine)) {
+      if (nurse == null) {
+        throw new BusinessException(ErrorCode.COMMON_UNAUTHORIZED);
+      }
+      staffId = nurse.staffId();
+    }
+    LocalDate toDate = parseOptionalDate("to", to);
+    LocalDate fromDate = parseOptionalDate("from", from);
+    if (toDate == null) {
+      toDate = LocalDate.now(DraftQueryService.HOSPITAL_ZONE);
+    }
+    if (fromDate == null) {
+      fromDate = toDate.minusDays(DraftQueryService.HISTORY_DEFAULT_DAYS - 1);
+    }
+    return draftQueryService.findHistory(
+        patient,
+        staffId,
+        fromDate,
+        toDate,
+        cursor == null || cursor.isBlank() ? null : cursor.trim(),
+        parseSize(size));
   }
 
   @Operation(summary = "차팅 초안 검토 조회", security = @SecurityRequirement(name = "bearer"))
@@ -327,6 +405,41 @@ public class DraftController {
   }
 
   /** 생략: 병원 시간대 오늘 / 형식 오류: 400 */
+  private static LocalDate parseOptionalDate(String name, String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    try {
+      return LocalDate.parse(raw.trim());
+    } catch (DateTimeParseException e) {
+      throw new BusinessException(ErrorCode.COMMON_INVALID_REQUEST, Map.of(name, raw));
+    }
+  }
+
+  /** true·false 만 허용. 생략하면 false */
+  private static boolean parseFlag(String name, String raw) {
+    if (raw == null || raw.isBlank()) {
+      return false;
+    }
+    return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+      case "true" -> true;
+      case "false" -> false;
+      default -> throw new BusinessException(ErrorCode.COMMON_INVALID_REQUEST, Map.of(name, raw));
+    };
+  }
+
+  /** 생략하면 기본값. 범위 검사는 서비스 */
+  private static int parseSize(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return DraftQueryService.HISTORY_DEFAULT_SIZE;
+    }
+    try {
+      return Integer.parseInt(raw.trim());
+    } catch (NumberFormatException e) {
+      throw new BusinessException(ErrorCode.COMMON_INVALID_REQUEST, Map.of("size", raw));
+    }
+  }
+
   private static LocalDate parseDate(String raw) {
     if (raw == null || raw.isBlank()) {
       return LocalDate.now(DraftQueryService.HOSPITAL_ZONE);

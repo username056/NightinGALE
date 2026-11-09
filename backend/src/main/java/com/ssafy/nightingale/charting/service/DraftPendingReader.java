@@ -66,7 +66,10 @@ public class DraftPendingReader {
             Comparator.comparing(PendingDraftRow::createdAt)
                 .reversed()
                 .thenComparing(PendingDraftRow::draftId))
-        .map(row -> new ReviewWaiting(row.draftId(), row.emrPatientId(), row.createdAt()))
+        .map(
+            row ->
+                new ReviewWaiting(
+                    row.draftId(), row.emrPatientId(), row.staffId(), row.createdAt()))
         .toList();
   }
 
@@ -78,7 +81,9 @@ public class DraftPendingReader {
     return draftRepository
         .findPendingByPatients(patientIds, DraftStatus.SEND_FAILED, PatientMatchStatus.MATCHED)
         .stream()
-        .map(row -> new CopyNeeded(row.draftId(), row.emrPatientId(), row.confirmedAt()))
+        .map(
+            row ->
+                new CopyNeeded(row.draftId(), row.emrPatientId(), row.staffId(), row.confirmedAt()))
         .sorted(Comparator.comparing(CopyNeeded::confirmedAt).reversed())
         .toList();
   }
@@ -122,7 +127,15 @@ public class DraftPendingReader {
       List<PatientCandidateView> candidates,
       Instant createdAt) {}
 
-  public record ReviewWaiting(UUID draftId, String emrPatientId, Instant createdAt) {}
+  /**
+   * @param staffId 녹음한 간호사
+   */
+  public record ReviewWaiting(
+      UUID draftId, String emrPatientId, String staffId, Instant createdAt) {}
 
-  public record CopyNeeded(UUID draftId, String emrPatientId, Instant confirmedAt) {}
+  /**
+   * @param staffId 녹음한 간호사
+   */
+  public record CopyNeeded(
+      UUID draftId, String emrPatientId, String staffId, Instant confirmedAt) {}
 }

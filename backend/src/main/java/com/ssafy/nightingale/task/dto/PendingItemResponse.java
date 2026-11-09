@@ -87,23 +87,40 @@ public sealed interface PendingItemResponse {
     }
   }
 
-  /** 확정 전 검토 대기 초안 */
-  record DraftReview(String kind, String id, UUID draftId, String emrPatientId, Instant createdAt)
+  /**
+   * 확정 전 검토 대기 초안
+   *
+   * @param staffId 녹음한 간호사. 앱이 내 녹음만 거를 때 사용
+   */
+  record DraftReview(
+      String kind, String id, UUID draftId, String emrPatientId, String staffId, Instant createdAt)
       implements PendingItemResponse {
 
-    public static DraftReview of(UUID draftId, String emrPatientId, Instant createdAt) {
-      return new DraftReview("draft_review", "draft:" + draftId, draftId, emrPatientId, createdAt);
+    public static DraftReview of(
+        UUID draftId, String emrPatientId, String staffId, Instant createdAt) {
+      return new DraftReview(
+          "draft_review", "draft:" + draftId, draftId, emrPatientId, staffId, createdAt);
     }
   }
 
-  /** 자동 전송 실패가 확실해 수동 복사가 필요한 초안(SEND_FAILED) */
+  /**
+   * 자동 전송 실패가 확실해 수동 복사가 필요한 초안(SEND_FAILED)
+   *
+   * @param staffId 녹음한 간호사. 앱이 내 녹음만 거를 때 사용
+   */
   record UncopiedRecord(
-      String kind, String id, UUID draftId, String emrPatientId, Instant confirmedAt)
+      String kind,
+      String id,
+      UUID draftId,
+      String emrPatientId,
+      String staffId,
+      Instant confirmedAt)
       implements PendingItemResponse {
 
-    public static UncopiedRecord of(UUID draftId, String emrPatientId, Instant confirmedAt) {
+    public static UncopiedRecord of(
+        UUID draftId, String emrPatientId, String staffId, Instant confirmedAt) {
       return new UncopiedRecord(
-          "uncopied_record", "uncopied:" + draftId, draftId, emrPatientId, confirmedAt);
+          "uncopied_record", "uncopied:" + draftId, draftId, emrPatientId, staffId, confirmedAt);
     }
   }
 
