@@ -52,7 +52,8 @@ class AppContainer private constructor(context: Context) {
     val recorder = VisitRecorder(appContext)
     val captures = CaptureQueue(appContext, scope, settings, { api() }, { addr -> tagCode(addr) })
     val link = TagLink(appContext)
-    val map: FloorMap = FloorMapLoader.load(appContext, "map_ward.json")
+    /** 웹·위치 서버와 같은 공통 도면(frontend/src/mocks/data/lab-layout.json 복사본). 서버 좌표(m)가 그대로 찍힌다 */
+    val map: FloorMap = FloorMapLoader.load(appContext, "lab-layout.json")
 
     init {
         // 새 경보 → 소리·진동 (앱이 켜져 있을 때만. 푸시는 2차)
