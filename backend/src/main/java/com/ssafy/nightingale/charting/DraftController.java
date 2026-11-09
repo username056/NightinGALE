@@ -276,7 +276,10 @@ public class DraftController {
     return draftService.assignPatient(draftId, request);
   }
 
-  @Operation(summary = "차팅 초안 필드 수정", security = @SecurityRequirement(name = "bearer"))
+  @Operation(
+      summary = "차팅 초안 필드 수정",
+      description = "Focus는 40자, 나머지 필드는 1000자까지 입력할 수 있다.",
+      security = @SecurityRequirement(name = "bearer"))
   @io.swagger.v3.oas.annotations.parameters.RequestBody(
       required = true,
       content = @Content(examples = @ExampleObject(value = DraftApiExamples.FIELDS_REQUEST)))

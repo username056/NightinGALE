@@ -55,9 +55,9 @@ import tools.jackson.databind.ObjectMapper;
  *       realtime.WardHandshakeInterceptor} 가 토큰을 확인한다.
  * </ol>
  *
- * <p>역할이 정해진 API({@code POST /api/captures}, {@code GET /api/captures/{id}/draft}, 초안 API, 경보 현장
- * 확인, 음성 업로드·재생은 NURSE, 병동 배치 등록·설정값 변경은 HEAD_NURSE)는 사용자 체인 두 개 모두에서 검사한다. {@code permit-all} 이어도
- * 토큰 없이는 401, 다른 역할은 403 이고, 본문 검증(400)보다 먼저 판정한다.
+ * <p>역할이 정해진 API({@code POST /api/captures}, {@code GET /api/captures/{id}/draft}, 초안 API, 직접 작성
+ * 간호기록, 경보 현장 확인, 음성 업로드·재생은 NURSE, 병동 배치 등록·설정값 변경은 HEAD_NURSE)는 사용자 체인 두 개 모두에서 검사한다. {@code
+ * permit-all} 이어도 토큰 없이는 401, 다른 역할은 403 이고, 본문 검증(400)보다 먼저 판정한다.
  */
 @Configuration
 @EnableWebSecurity
@@ -75,6 +75,9 @@ public class SecurityConfig {
 
   /** 초안 목록·조회·수정·확정·복사·다시 보내기. 간호사(NURSE)만. {@code /**} 가 목록 경로 {@code /api/drafts} 도 포함 */
   private static final String DRAFTS_PATH = "/api/drafts/**";
+
+  /** 초안 없이 직접 작성한 간호기록을 EMR에 전달한다. 간호사(NURSE)만. */
+  private static final String MANUAL_NURSING_RECORD_PATH = "/api/nursing-records";
 
   /**
    * CHT-01 원본 음성 업로드 발급·완료. 간호사(NURSE)만
@@ -203,6 +206,8 @@ public class SecurityConfig {
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(DRAFTS_PATH)
                     .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.POST, MANUAL_NURSING_RECORD_PATH)
+                    .hasRole(NURSE_ROLE)
                     .anyRequest()
                     .permitAll())
         .build();
@@ -250,6 +255,8 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, AUDIO_PLAYBACK_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(DRAFTS_PATH)
+                    .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.POST, MANUAL_NURSING_RECORD_PATH)
                     .hasRole(NURSE_ROLE)
                     .anyRequest()
                     .authenticated())
