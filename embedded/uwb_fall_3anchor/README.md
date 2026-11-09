@@ -17,20 +17,23 @@
 | `anchor_a` | 앵커 A, Portenta C33 + UWB Shield | 낙상 게이트웨이(태그 가속도를 BLE 로 받아 `POST /api/internal/sensor-batches`) + UWB 앵커 A. A 거리는 FD-01 의 `uwb` 필드로 간다 |
 | `anchor_b` | 앵커 B, Portenta C33 + UWB Shield | UWB 앵커 B + BLE 주변기기 `NG-ANCHOR-B` 로 앵커 C 거리를 받아 함께 `POST /api/internal/uwb-ranges` |
 | `anchor_c` | 앵커 C, Stella | UWB 앵커 C. 잰 거리를 BLE 로 앵커 B 에 쓴다(10바이트 기록: seq·ms·거리, 실패 0xFFFF) |
-| `tag` | 환자 태그, Stella | SC7A20 가속도 50Hz 를 BLE(`NG-TAG`)로 보내고, 앵커 3개의 UWB 세션에 응답한다 |
+| `tag` | 환자 태그, Stella | SC7A20 가속도 50Hz 를 BLE(`NG-TAG`)로 보내고, 앵커 3개와 간호사 폰의 UWB 세션에 응답한다 |
 
 ## UWB 설정 (네 보드가 같아야 한다)
 
 | 항목 | 값 |
 |---|---|
-| 방식 | 앵커가 개시자(`UWBRangingOneToMany`), 태그가 응답자(`MulticastResponder` 세션 3개) |
-| 세션 / 앵커 MAC / 프리앰블 | A `0x000A0001` / `0x00A1` / 9, B `0x000B0001` / `0x00B1` / 10, C `0x000C0001` / `0x00C1` / 11 |
+| 방식 | 앵커가 개시자(`UWBRangingOneToMany`), 태그가 응답자(`MulticastResponder` 세션 3개 + 폰용 `UWBTracker` 1개) |
+| 세션 / 앵커 MAC / 프리앰블 | A `0x000A0001` / `0x00A1` / 9, B `0x000B0001` / `0x00B1` / 10, C `0x000C0001` / `0x00C1` / 11, D(간호사 폰) `0x000D0001` / `0x00D1` / 12 |
 | 태그 MAC | `0x0021` |
 | 채널 | 9 (국내 허용 대역 7.2~10.2 GHz 안) |
 | 측거 주기 / 슬롯 | 108 ms(약 9.3 Hz) / 9 (`UWB_INTERVAL_MS`, `UWB_SLOTS`) |
 
 - **측거 주기는 라운드 시간(슬롯 수 × 2 ms)의 정수배여야 세션이 시작된다.** 슬롯 10 에서 111·110·150 ms 는 `start=0x2`, 100·120·200 ms 는 성공. 108/9, 112/8 도 성공.
 - 슬롯 기본값 25(약 50 ms)는 앵커 3개 × 9 Hz 가 1초를 넘어 9 로 줄였다.
+- **세션 D(간호사 폰, 2026-11-09):** 폰이 컨트롤러, 태그가 1:1 컨트롤리(`UWBTracker`). 폰이 정하는 값에 맞춘다: 240 ms, 슬롯 6, 정적 STS(벤더 `0x0708`, IV `01~06`), 라운드 호핑 1(`../uwb/stella_tag_phone` 과 같음). 폰 앱(`android/uwb-ble-test` 고정 측거): 역할 컨트롤러, 내 주소 `00:D1`, 상대 `00:21`, 세션 `0x000D0001`, 채널 9, 프리앰블 12.
+- **폰 없을 때 D 쉬기:** 응답 없는 세션을 열어 두면 태그가 그 세션을 기다리느라 A·B·C 가 1.7 Hz 로 떨어진다(실측). 그래서 D 성공이 2.5초 없으면 D 를 멈추고(`# phone D idle`), 15초마다 다시 열어 폰을 찾는다(`# phone D probe`). 폰이 붙어 있을 때 A·B·C 8.4~8.8 Hz·D 약 3 Hz, 폰이 없을 때 A·B·C 약 9.3 Hz(15초 중 2.5초만 느려짐).
+- 폰을 쓰지 않으면 `--build-property "build.extra_flags=-DSESSIONS=3"` 으로 빌드한다.
 
 ## 빌드·업로드
 

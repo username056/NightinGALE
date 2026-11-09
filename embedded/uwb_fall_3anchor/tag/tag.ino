@@ -1,9 +1,12 @@
 // Arduino Stella 환자 태그(앵커 3개 구성): SC7A20 가속도 BLE 전송 + UWB 응답 세션 3개(앵커 A·B·C).
 // 낙상 태그(1:1 UWB 세션)에서 UWB 부분만 앵커 3개 세션(MulticastResponder × 3)으로 바꿨다. 가속도·BLE 패킷은 그대로다.
-//   UWB: 태그 MAC 0x0021, MulticastResponder 3개(계획서 4.2)
+//   UWB: 태그 MAC 0x0021, MulticastResponder 최대 4개(계획서 4.2, SESSIONS)
 //     A 세션 0x000A0001 ↔ 0x00A1 preamble 9  (../anchor_a, 낙상 게이트웨이 겸 앵커)
 //     B 세션 0x000B0001 ↔ 0x00B1 preamble 10 (../anchor_b)
 //     C 세션 0x000C0001 ↔ 0x00C1 preamble 11 (../anchor_c)
+//     D 세션 0x000D0001 ↔ 0x00D1 preamble 12: 간호사 폰(컨트롤러)과 1:1. 폰이 정하는 값(240ms, 슬롯 6, 정적 STS
+//       0x0708 + IV 01~06, 라운드 호핑 1)에 맞춘다(../../uwb/stella_tag_phone). 폰 앱(android/uwb-ble-test 고정 측거):
+//       내 주소 00:D1, 상대 00:21, 세션 0x000D0001, 채널 9, 프리앰블 12. 폰을 안 쓰면 SESSIONS=3 으로 빌드
 //   BLE: 짝 2 UUID(끝 000002) 그대로. ../anchor_a 가 연결해 가속도를 받는다
 // 가속도: SC7A20(Wire1 우선, 0x18/0x19, WHO_AM_I=0x11, ±8g, 12-bit). 속도는 50Hz.
 // UWB 측거 주기 108ms(9.3Hz), 슬롯 9개. 앵커 3대와 같아야 한다(UWB_INTERVAL_MS, UWB_SLOTS).
@@ -42,7 +45,9 @@ const uint32_t PERIOD_US = 20000;  // 50Hz
 #define UWB_SLOTS 9          // DS-TWR 최소 6. 앵커 3개 × 9.3Hz × 18ms ≈ 0.5초/초
 #endif
 #ifndef SESSIONS
-#define SESSIONS 3           // 1 = A 만, 2 = A·B, 3 = 셋 다
+#define SESSIONS 4           // 1 = A 만, 2 = A·B, 3 = A·B·C, 4 = A·B·C·D
+// 주의(11/06 실측): 앵커가 없는 세션을 열면 태그가 그 세션을 기다리느라 다른 세션도 느려진다(첫 세션이면 다른 앵커가 0).
+// 앵커 D 를 켜지 않을 때는 -DSESSIONS=3 으로 빌드한다
 #endif
 const uint8_t RANGE_G = 8;
 const uint8_t BATCH = 10;
@@ -75,18 +80,33 @@ uint32_t bootId = 0;
 
 // 앵커별 측거 수(콜백이 세고 loop 가 5초마다 찍는다). 거리는 앵커가 서버로 보낸다. 태그는 확인용으로만 센다
 struct Peer { uint8_t lo; const char *name; volatile uint32_t ok, fail; volatile uint16_t d; volatile uint8_t st; };
-static Peer peers[3] = {{0xA1, "A", 0, 0, 0xFFFF, 0}, {0xB1, "B", 0, 0, 0xFFFF, 0}, {0xC1, "C", 0, 0, 0xFFFF, 0}};
+static Peer peers[4] = {{0xA1, "A", 0, 0, 0xFFFF, 0}, {0xB1, "B", 0, 0, 0xFFFF, 0}, {0xC1, "C", 0, 0, 0xFFFF, 0},
+                        {0xD1, "D", 0, 0, 0xFFFF, 0}};
 uint32_t uwbStatAt = 0;
+
+#if SESSIONS >= 4
+// 폰(세션 D) 쉬기: 폰이 측거하지 않는데 D 를 열어 두면 태그가 D 를 기다리느라 A·B·C 가 1.7 Hz 로 떨어진다(11/09 실측,
+// 폰이 붙으면 8.7 Hz). 그래서 D 성공이 PHONE_IDLE_MS 동안 없으면 D 를 멈추고, PHONE_PROBE_EVERY_MS 마다 다시 열어 폰을 찾는다
+const uint32_t PHONE_IDLE_MS = 2500;          // 폰 240ms 주기로 10번쯤
+const uint32_t PHONE_PROBE_EVERY_MS = 15000;  // 폰이 없을 때 A·B·C 가 느려지는 것은 15초 중 2.5초뿐
+UWBTracker *phone = nullptr;
+bool phoneOn = false;
+uint32_t phoneOnAt = 0, phoneOffAt = 0;
+volatile uint32_t phoneOkAt = 0;  // 마지막 D 성공(콜백이 쓴다)
+#endif
 
 void rangingHandler(UWBRangingData &data) {
   if (data.measureType() != (uint8_t)uwb::MeasurementType::TWO_WAY) return;
   RangingMeasures twr = data.twoWayRangingMeasure();
   for (int i = 0; i < data.available(); i++) {
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < SESSIONS; k++) {
       if (twr[i].peer_addr[0] != peers[k].lo || twr[i].peer_addr[1] != 0x00) continue;
       if (twr[i].status == 0 && twr[i].distance != 0xFFFF) {
         peers[k].ok = peers[k].ok + 1;
         peers[k].d = twr[i].distance;
+#if SESSIONS >= 4
+        if (k == 3) phoneOkAt = millis();
+#endif
       } else {
         peers[k].fail = peers[k].fail + 1;
         peers[k].st = twr[i].status;
@@ -96,9 +116,9 @@ void rangingHandler(UWBRangingData &data) {
 }
 
 void printUwbStats() {
-  static uint32_t pok[3] = {0, 0, 0}, pfail[3] = {0, 0, 0};
+  static uint32_t pok[4] = {0, 0, 0, 0}, pfail[4] = {0, 0, 0, 0};
   Serial.print("# uwb");
-  for (int k = 0; k < 3; k++) {
+  for (int k = 0; k < SESSIONS; k++) {
     uint32_t o = peers[k].ok, f = peers[k].fail;
     Serial.print(' ');
     Serial.print(peers[k].name);
@@ -115,6 +135,53 @@ void printUwbStats() {
   }
   Serial.println();
 }
+
+// 세션 D: 간호사 폰. 폰(Android)이 정하는 값에 맞춘다(../../uwb/stella_tag_phone 에서 확인한 값)
+void startPhoneSession(UWBTracker &s) {
+  s.appParams.channel(9);
+  s.appParams.preambleCodeIndex(12);
+  s.appParams.rangingDuration(240);  // 폰 기본 주기. 라운드(슬롯 6 × 2ms)의 정수배
+  s.appParams.slotPerRR(6);
+  UWBSessionManager.addSession(s);
+  uwb::Status r = s.init();
+  // appParams 에 setter 가 없어 init() 뒤 start() 전에 칩에 바로 쓴다
+  uint8_t stsIv[6] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06};
+  uwb::Status sts = s.staticSts(0x0708, stsIv);
+  uwb::Status hop = s.appConfig(uwb::AppConfigId::HoppingMode, 1);
+  if (r == uwb::Status::SUCCESS) r = s.start();
+  Serial.print("# uwb session D(phone) id=0xD0001 sts=0x");
+  Serial.print((int)sts, HEX);
+  Serial.print(" hop=0x");
+  Serial.print((int)hop, HEX);
+  Serial.print(" start=0x");
+  Serial.println((int)r, HEX);
+}
+
+#if SESSIONS >= 4
+// 폰이 안 보이면 D 를 멈추고, 멈춘 동안 주기적으로 다시 열어 본다. stop() 은 설정(STS·호핑)을 남겨 start() 로 다시 연다
+void phoneTick() {
+  if (!phone) return;
+  uint32_t now = millis();
+  if (phoneOn) {
+    uint32_t last = (int32_t)(phoneOkAt - phoneOnAt) > 0 ? phoneOkAt : phoneOnAt;
+    // 콜백이 now 를 읽은 뒤에 phoneOkAt 을 더 늦게 쓸 수 있다. 부호 없는 뺄셈이면 아주 큰 값이 되어 폰이 붙어 있는데도
+    // 멈췄다(11/09). 부호 있는 차이로 본다
+    if ((int32_t)(now - last) >= (int32_t)PHONE_IDLE_MS) {
+      uwb::Status r = phone->stop();
+      phoneOn = false;
+      phoneOffAt = now;
+      Serial.print("# phone D idle -> stop=0x");
+      Serial.println((int)r, HEX);
+    }
+  } else if (now - phoneOffAt >= PHONE_PROBE_EVERY_MS) {
+    uwb::Status r = phone->start();
+    phoneOn = true;
+    phoneOnAt = now;
+    Serial.print("# phone D probe start=0x");
+    Serial.println((int)r, HEX);
+  }
+}
+#endif
 
 // MulticastResponder 는 지역 변수 주소를 받아도 생성자에서 복사한다(u5_tag_stella 에서 확인)
 void startSession(MulticastResponder &s, const char *name, uint32_t id, uint8_t pre) {
@@ -178,10 +245,10 @@ void readCfg() {
 void startUwb() {
   readCfg();
   uint8_t me[] = {0x21, 0x00};
-  uint8_t a[] = {0xA1, 0x00}, b[] = {0xB1, 0x00}, c[] = {0xC1, 0x00};
+  uint8_t a[] = {0xA1, 0x00}, b[] = {0xB1, 0x00}, c[] = {0xC1, 0x00}, d[] = {0xD1, 0x00};
   UWBMacAddress src(UWBMacAddress::Size::SHORT, me);
   UWBMacAddress aAddr(UWBMacAddress::Size::SHORT, a), bAddr(UWBMacAddress::Size::SHORT, b),
-      cAddr(UWBMacAddress::Size::SHORT, c);
+      cAddr(UWBMacAddress::Size::SHORT, c), dAddr(UWBMacAddress::Size::SHORT, d);
   UWB.registerRangingCallback(rangingHandler);
   UWB.begin();
   for (uint32_t t = millis(); UWB.state() != 0 && millis() - t < 10000;) delay(10);
@@ -194,6 +261,14 @@ void startUwb() {
 #if SESSIONS >= 3
   static MulticastResponder sC(0x000C0001, src, cAddr);
   startSession(sC, "C", 0x000C0001, 11);
+#endif
+#if SESSIONS >= 4
+  // 폰은 1:1 세션(UWBTracker 컨트롤리)이고 주기·슬롯·STS·호핑을 폰이 정한다
+  static UWBTracker sD(0x000D0001, src, dAddr, uwb::DeviceRole::RESPONDER, uwb::DeviceType::CONTROLEE);
+  startPhoneSession(sD);
+  phone = &sD;
+  phoneOn = true;
+  phoneOnAt = millis();
 #endif
 }
 
@@ -347,6 +422,9 @@ void loop() {
     uwbStatAt = millis();
     printUwbStats();
   }
+#if SESSIONS >= 4
+  phoneTick();
+#endif
 
   if (!useAccel || !accelOk || (int32_t)(micros() - nextUs) < 0) return;
   nextUs += PERIOD_US;
