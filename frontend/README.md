@@ -68,18 +68,24 @@ pnpm build             # 타입 검사 + 빌드
 pnpm add <패키지>       # 의존성 추가 (개발용은 pnpm add -D)
 ```
 
-### 실험실 모드 (UWB 실측 위치)
+### 실험실 모드 (UWB 실측 위치, 기본)
 
-목 모드 위에서 지도만 실험실 평면도(`src/mocks/data/lab-layout.json`)로 바꾸고, 박OO 태그(`patient-tag-01`) 위치를 노트북의 ng-relay 가 계산한 실측 위치로 받는다(S15P31C101-619). 재생은 멈춘다.
+목 모드의 기본 화면이다. 지도를 실험실 평면도(`src/mocks/data/lab-layout.json`)로 바꾸고 환자를 실험 태그(`patient-tag-01`)를 단 오OO 한 명으로 둔다(S15P31C101-619, 635). 위치·앵커 신호·낙상 경보만 실측이고 나머지는 목이다.
+
+| 출처 | 켜는 법 | 받는 것 |
+|---|---|---|
+| 실제 서버(배포·기본) | 그대로 로그인(`nurse01` / `demo1234`). 같은 계정으로 실제 서버에도 로그인해 병동 WebSocket 을 받는다 | 서버 위치 서버가 계산한 `position.updated`, `uwb.range`(앵커 신호), `safety.event.*`(낙상 → 마커 빨간 세모) |
+| 노트북 ng-relay(로컬) | `VITE_LAB_POS_URL=ws://localhost:8765 pnpm dev` + 아래 ng-relay | 같은 것을 ng-relay 가 넘긴다 |
 
 ```bash
 ng-relay --alerts-only --pos --pos-ws 8765 --url https://server.example.com --origin https://server.example.com   # 위치 계산·전송
-VITE_LAB_POS_URL=ws://localhost:8765 pnpm dev                                                                       # 웹
 ```
 
-- 받는 메시지: `{"x", "y", "state", "measuredAt"}`(지도 좌표 m, y 위로). 끊기면 위치 미상으로 두고 2초마다 다시 붙는다.
-- 도면 JSON 은 ng-relay(`--layout`)도 읽어 벽 통과 검사에 쓴다. 고치면 ng-relay 를 다시 켠다.
-- 평면도 표현(`layout.plan`, `features/map/FloorPlanLayer.tsx`)은 도면에 `plan` 이 있을 때만 그린다. 배포 목 지도는 그대로다.
+- 로컬에서 실제 서버로 붙으려면 `DEV_PROXY_TARGET=https://server.example.com pnpm dev`.
+- 팀 시연용 재생(김OO·박OO·이OO, 305호 → 출입문)은 주소에 `?lab=0`, 다시 실험실은 `?lab=1`. 탭을 닫기 전까지 기억한다.
+- 서버 낙상 경보는 서버에서 그 태그에 연결된 환자(또는 환자 미확인) 것만 오OO 경보로 옮기고, 서버에서 닫히면 같이 닫는다.
+- 도면 JSON 은 위치 서버(`backend/positioning-service`)·ng-relay 도 읽는다. 고치면 둘 다 다시 띄운다.
+- 평면도 표현(`layout.plan`, `features/map/FloorPlanLayer.tsx`)은 도면에 `plan` 이 있을 때만 그린다.
 
 ## 환경 변수
 
@@ -87,7 +93,7 @@ VITE_LAB_POS_URL=ws://localhost:8765 pnpm dev                                   
 |---|---|---|
 | `VITE_API_BASE` | (빈 값) | REST·WebSocket 기준 주소. 비우면 같은 출처 |
 | `VITE_USE_MOCK` | `true` | 목(MSW·가짜 WebSocket) 사용 여부 |
-| `VITE_LAB_POS_URL` | (빈 값) | 목 실험실 모드. ng-relay `--pos-ws` 주소(예: `ws://localhost:8765`). 비우면 재생 |
+| `VITE_LAB_POS_URL` | (빈 값) | 목 실험실 모드 위치 출처를 노트북 ng-relay `--pos-ws`(예: `ws://localhost:8765`)로. 비우면 실제 서버 병동 WebSocket |
 | `DEV_PROXY_TARGET` | `http://localhost:8080` | 개발 서버 프록시 대상. 브라우저로는 안 나간다 |
 
 ## 서버 배포

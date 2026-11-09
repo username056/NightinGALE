@@ -1,6 +1,6 @@
 import { setupWorker } from 'msw/browser'
 import { config } from '../config.ts'
-import { labModeRequested, pageOrigin } from '../platform/labMode.ts'
+import { labModeEnabled, pageOrigin } from '../platform/labMode.ts'
 import type { SocketFactory } from '../realtime/socket.ts'
 import truth from './data/room-to-exit-seed1.truth.csv?raw'
 import { createHandlers } from './handlers.ts'
@@ -21,12 +21,12 @@ export async function enableMocks(): Promise<{ ward: MockWard; socketFactory: So
   await worker.start({ onUnhandledFrame: 'bypass', quiet: true })
 
   if (config.labPositionUrl) {
-    // 실험실 모드(로컬): 실험실 도면에 박OO 태그의 실측 위치를 노트북 ng-relay 에서 받는다
+    // 실험실 모드(로컬): 실험실 도면에 실험 태그의 실측 위치를 노트북 ng-relay 에서 받는다
     ward.useLab(labLayout, LAB_TAG)
     startLiveFeed(ward, config.labPositionUrl, LAB_TAG)
-  } else if (labModeRequested()) {
-    // 실험실 모드(배포·?lab=1): 서버 위치 서버가 계산한 위치·앵커 신호·낙상 경보를 실제 서버 병동 WebSocket 에서 받는다.
-    // 목 로그인 화면에서 넣은 계정으로 실제 서버에도 로그인한다(목 계정 = 서버 시드 계정)
+  } else if (labModeEnabled()) {
+    // 실험실 모드(기본): 실험실 도면에 오OO(실험 태그) 한 명. 서버 위치 서버가 계산한 위치·앵커 신호·낙상 경보를 실제 서버
+    // 병동 WebSocket 에서 받는다. 목 로그인 화면에서 넣은 계정으로 실제 서버에도 로그인한다(목 계정 = 서버 시드 계정)
     ward.useLab(labLayout, LAB_TAG)
     const mockLogin = ward.login.bind(ward)
     let stop: (() => void) | null = null
@@ -39,9 +39,9 @@ export async function enableMocks(): Promise<{ ward: MockWard; socketFactory: So
       return result
     }
   } else {
-    // 박OO 태그가 305호에서 출입문까지 가는 장면을 계속 되풀이한다. 시연 패널의 리셋과 상관없이 돈다
+    // ?lab=0: 팀 시연용 재생. 박OO 태그가 305호에서 출입문까지 가는 장면을 계속 되풀이한다
     const frames = planReplay(parseTruth(truth), ROOM_TO_EXIT_WINDOWS)
-    ward.startReplay(frames, 'patient-tag-01', { loop: true })
+    ward.startReplay(frames, LAB_TAG, { loop: true })
   }
 
   return { ward, socketFactory: createMockSocketFactory(ward) }
