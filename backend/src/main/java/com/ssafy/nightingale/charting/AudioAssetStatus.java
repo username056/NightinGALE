@@ -4,5 +4,6 @@ package com.ssafy.nightingale.charting;
 public enum AudioAssetStatus {
   UPLOAD_PENDING,
   READY,
-  FAILED
+  FAILED,
+  DELETED
 }

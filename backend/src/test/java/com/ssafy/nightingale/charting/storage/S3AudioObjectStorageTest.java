@@ -3,13 +3,16 @@ package com.ssafy.nightingale.charting.storage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.ssafy.nightingale.common.config.NightingaleProperties;
 import com.ssafy.nightingale.common.storage.S3StorageConfig;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 
 /**
  * 저장소 설정 검증과 업로드 헤더
@@ -110,6 +113,30 @@ class S3AudioObjectStorageTest {
         .isInstanceOf(StorageUnavailableException.class);
   }
 
+  @Test
+  void deletesTheObjectFromThePrivateEndpoint() {
+    S3Client client = mock(S3Client.class);
+    NightingaleProperties props =
+        new NightingaleProperties(
+            null,
+            null,
+            storageProps("http://localhost:9000", TTL, "key", "secret"),
+            null,
+            null,
+            null,
+            null,
+            null);
+    S3AudioObjectStorage storage = new S3AudioObjectStorage(client, props);
+
+    storage.delete("recordings/a.m4a");
+
+    ArgumentCaptor<DeleteObjectRequest> request =
+        ArgumentCaptor.forClass(DeleteObjectRequest.class);
+    verify(client).deleteObject(request.capture());
+    assertThat(request.getValue().bucket()).isEqualTo("recordings");
+    assertThat(request.getValue().key()).isEqualTo("recordings/a.m4a");
+  }
+
   private static S3AudioObjectStorage storage(NightingaleProperties.Storage storage) {
     NightingaleProperties props =
         new NightingaleProperties(null, null, storage, null, null, null, null, null);
@@ -138,6 +165,11 @@ class S3AudioObjectStorageTest {
         true,
         false,
         uploadTtl,
-        playbackTtl);
+        playbackTtl,
+        Duration.ofMinutes(1),
+        Duration.ofMinutes(1),
+        20,
+        1,
+        100);
   }
 }

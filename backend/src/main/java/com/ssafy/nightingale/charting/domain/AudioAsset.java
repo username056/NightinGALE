@@ -62,6 +62,15 @@ public class AudioAsset {
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
 
+  @Column(name = "deleted_at")
+  private Instant deletedAt;
+
+  @Column(name = "deleted_by")
+  private String deletedBy;
+
+  @Column(name = "object_deleted_at")
+  private Instant objectDeletedAt;
+
   /** 업로드 URL을 발급할 새 음성 자산. 완료 검증 전까지 UPLOAD_PENDING이다. */
   public static AudioAsset pending(
       String ownerStaffId,
@@ -79,5 +88,12 @@ public class AudioAsset {
     asset.checksum = checksum;
     asset.status = AudioAssetStatus.UPLOAD_PENDING;
     return asset;
+  }
+
+  /** 확정 전 초안 폐기. Capture는 같은 트랜잭션에서 삭제되며 이 행은 객체 삭제 회수 근거로 남는다. */
+  public void markDeleted(Instant deletedAt, String deletedBy) {
+    this.status = AudioAssetStatus.DELETED;
+    this.deletedAt = deletedAt;
+    this.deletedBy = deletedBy;
   }
 }

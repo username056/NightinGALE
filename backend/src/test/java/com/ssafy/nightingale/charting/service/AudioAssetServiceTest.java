@@ -268,6 +268,22 @@ class AudioAssetServiceTest {
   }
 
   @Test
+  void deletedUploadCannotBeReissuedOrCompleted() {
+    AudioAsset deleted = asset(AudioAssetStatus.DELETED);
+    given(repository.findByOwnerStaffIdAndClientUploadId(STAFF_ID, CLIENT_UPLOAD_ID))
+        .willReturn(Optional.of(deleted));
+    given(repository.findById(ASSET_ID)).willReturn(Optional.of(deleted));
+
+    assertError(
+        () -> service.issueUpload(STAFF_ID, createRequest(SIZE)), ErrorCode.CHARTING_AUDIO_DELETED);
+    assertError(
+        () -> service.complete(STAFF_ID, ASSET_ID, completeRequest(null)),
+        ErrorCode.CHARTING_AUDIO_DELETED);
+    verify(storage, never()).canPresignUpload();
+    verify(storage, never()).head(anyString());
+  }
+
+  @Test
   void pendingReissueWithoutPublicEndpointIsUnavailable() {
     given(repository.findByOwnerStaffIdAndClientUploadId(STAFF_ID, CLIENT_UPLOAD_ID))
         .willReturn(Optional.of(asset(AudioAssetStatus.UPLOAD_PENDING)));

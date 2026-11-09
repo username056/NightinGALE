@@ -69,7 +69,7 @@ public class DraftQueryService {
    * 이력 노출 상태
    *
    * <ul>
-   *   <li>현재 상태 전부. 목록에 직접 나열해 나중에 생기는 상태(확정 전 폐기 등)는 자동 제외
+   *   <li>조회 가능한 초안 상태를 명시적으로 나열. 확정 전 폐기는 draft 행을 삭제하므로 이 목록으로 제외하지 않음
    * </ul>
    */
   private static final List<DraftStatus> HISTORY_STATUSES =

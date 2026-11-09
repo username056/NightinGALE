@@ -40,6 +40,13 @@ public interface AudioObjectStorage {
   Optional<ObjectHead> head(String objectKey);
 
   /**
+   * 객체 삭제. 이미 없는 객체도 성공으로 본다.
+   *
+   * @throws StorageUnavailableException 저장소 연결·응답 오류
+   */
+  void delete(String objectKey);
+
+  /**
    * 재생용 GET URL 서명
    *
    * <ul>

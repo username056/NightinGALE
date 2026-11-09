@@ -99,6 +99,13 @@ final class CaptureApiExamples {
        "code": "CHARTING_AUDIO_NOT_READY"}
       """;
 
+  static final String AUDIO_DELETED =
+      """
+      {"type": "about:blank", "title": "Conflict", "status": 409,
+       "detail": "초안 폐기로 삭제된 음성입니다. 새로 녹음해 다시 올려 주세요.",
+       "instance": "/api/captures", "code": "CHARTING_AUDIO_DELETED"}
+      """;
+
   static final String AUDIO_ALREADY_USED =
       """
       {"type": "about:blank", "title": "Conflict", "status": 409,

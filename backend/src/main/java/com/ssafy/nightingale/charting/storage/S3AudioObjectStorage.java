@@ -21,6 +21,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -208,6 +209,21 @@ public class S3AudioObjectStorage implements AudioObjectStorage, DisposableBean 
         return Optional.empty();
       }
       throw new StorageUnavailableException("저장소 객체 조회 실패: " + e.statusCode(), e);
+    } catch (SdkException e) {
+      throw new StorageUnavailableException("저장소 연결 실패", e);
+    }
+  }
+
+  @Override
+  public void delete(String objectKey) {
+    try {
+      s3Client.deleteObject(
+          DeleteObjectRequest.builder().bucket(storage.bucket()).key(objectKey).build());
+    } catch (S3Exception e) {
+      if (e.statusCode() == 404) {
+        return;
+      }
+      throw new StorageUnavailableException("저장소 객체 삭제 실패: " + e.statusCode(), e);
     } catch (SdkException e) {
       throw new StorageUnavailableException("저장소 연결 실패", e);
     }

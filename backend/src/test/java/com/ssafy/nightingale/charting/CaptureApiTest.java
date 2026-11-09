@@ -458,6 +458,7 @@ class CaptureApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath(responses + "['404']." + problem + "CHARTING_AUDIO_NOT_FOUND").exists())
         .andExpect(jsonPath(responses + "['404']." + problem + "ALERT_NOT_FOUND").exists())
         .andExpect(jsonPath(responses + "['409']." + problem + "CHARTING_AUDIO_NOT_READY").exists())
+        .andExpect(jsonPath(responses + "['409']." + problem + "CHARTING_AUDIO_DELETED").exists())
         .andExpect(
             jsonPath(responses + "['409']." + problem + "CHARTING_AUDIO_ALREADY_USED").exists());
   }

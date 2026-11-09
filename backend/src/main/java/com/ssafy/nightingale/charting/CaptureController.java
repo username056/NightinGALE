@@ -128,7 +128,7 @@ public class CaptureController {
               }))
   @ApiResponse(
       responseCode = "409",
-      description = "음성이 READY 가 아님, 이미 다른 접수에 쓴 음성",
+      description = "음성이 READY 가 아님, 초안 폐기로 삭제됨, 이미 다른 접수에 쓴 음성",
       content =
           @Content(
               mediaType = PROBLEM_JSON,
@@ -136,6 +136,9 @@ public class CaptureController {
                 @ExampleObject(
                     name = "CHARTING_AUDIO_NOT_READY",
                     value = CaptureApiExamples.AUDIO_NOT_READY),
+                @ExampleObject(
+                    name = "CHARTING_AUDIO_DELETED",
+                    value = CaptureApiExamples.AUDIO_DELETED),
                 @ExampleObject(
                     name = "CHARTING_AUDIO_ALREADY_USED",
                     value = CaptureApiExamples.AUDIO_ALREADY_USED)

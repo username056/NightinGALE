@@ -54,6 +54,11 @@ public record NightingaleProperties(
    *
    * @param uploadUrlTtl 업로드 URL 유효 시간. 발급 시점부터
    * @param playbackUrlTtl 재생 URL 유효 시간. 발급 시점부터(S15P31C101-547)
+   * @param deletionRecoveryInterval 삭제되지 않은 RustFS 객체 회수 간격
+   * @param deletionGrace 폐기 직후 worker와 겹치지 않도록 회수 전 기다리는 시간
+   * @param deletionBatchSize 회수 한 번에 worker 큐에 넣는 최대 객체 수
+   * @param deletionWorkerThreads 객체 삭제 전용 worker 수
+   * @param deletionQueueCapacity 객체 삭제 대기 큐 크기. 넘치면 DB 상태를 회수한다
    */
   public record Storage(
       @DefaultValue("true") boolean enabled,
@@ -66,7 +71,12 @@ public record NightingaleProperties(
       @DefaultValue("true") boolean pathStyle,
       @DefaultValue("false") boolean createBucket,
       @DefaultValue("30m") Duration uploadUrlTtl,
-      @DefaultValue("30m") Duration playbackUrlTtl) {}
+      @DefaultValue("30m") Duration playbackUrlTtl,
+      @DefaultValue("1m") Duration deletionRecoveryInterval,
+      @DefaultValue("1m") Duration deletionGrace,
+      @DefaultValue("20") int deletionBatchSize,
+      @DefaultValue("1") int deletionWorkerThreads,
+      @DefaultValue("100") int deletionQueueCapacity) {}
 
   /**
    * EMR 연동. baseUrl 은 Mock EMR(backend/mock-emr) 주소, timeout 은 연결·응답 대기 한도다.
