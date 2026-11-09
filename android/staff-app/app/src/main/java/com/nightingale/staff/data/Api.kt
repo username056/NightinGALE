@@ -150,7 +150,7 @@ class RemoteApi(private val baseUrl: String, private val token: String?, private
         )
     }
 
-    override suspend fun pending(wardId: String): PendingList = PendingList()   // 서버에 미처리 목록 API 없음
+    override suspend fun pending(wardId: String): PendingList = get("/api/wards/$wardId/pending")   // S15P31C101-593
 
     override suspend fun draft(draftId: String): Draft = get<DraftReviewDto>("/api/drafts/$draftId").toDraft()
 
