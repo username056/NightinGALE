@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.charting.service;
 
 import com.ssafy.nightingale.charting.AudioAssetStatus;
+import com.ssafy.nightingale.charting.ChartingFieldLimits;
 import com.ssafy.nightingale.charting.DraftStatus;
 import com.ssafy.nightingale.charting.GenerationState;
 import com.ssafy.nightingale.charting.PatientMatchMethod;
@@ -262,6 +263,16 @@ public class DraftService {
       if (!templateCatalog.contains(capture.getTemplateType(), field.fieldKey())) {
         throw new BusinessException(
             ErrorCode.CHARTING_DRAFT_FIELD_UNKNOWN, Map.of("fieldKey", field.fieldKey()));
+      }
+      String value = normalized(field.value());
+      if (ChartingFieldLimits.exceeds(field.fieldKey(), value)) {
+        throw new BusinessException(
+            ErrorCode.CHARTING_FIELD_VALUE_TOO_LONG,
+            Map.of(
+                "fieldKey",
+                field.fieldKey(),
+                "maxLength",
+                ChartingFieldLimits.maxLength(field.fieldKey())));
       }
     }
   }

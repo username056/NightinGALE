@@ -438,6 +438,23 @@ class DraftApiTest extends AbstractIntegrationTest {
   }
 
   @Test
+  void fieldUpdatesRejectValuesLongerThanTheSharedLimits() throws Exception {
+    Seed seed = seedMatchedDraft(staffId, "P-0001");
+
+    patchFields(seed.draftId(), 0, "focus", "가".repeat(ChartingFieldLimits.FOCUS_MAX_LENGTH + 1))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("CHARTING_FIELD_VALUE_TOO_LONG"))
+        .andExpect(jsonPath("$.details.fieldKey").value("focus"))
+        .andExpect(jsonPath("$.details.maxLength").value(ChartingFieldLimits.FOCUS_MAX_LENGTH));
+    patchFields(seed.draftId(), 0, "data", "가".repeat(ChartingFieldLimits.OTHER_MAX_LENGTH + 1))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("CHARTING_FIELD_VALUE_TOO_LONG"))
+        .andExpect(jsonPath("$.details.fieldKey").value("data"))
+        .andExpect(jsonPath("$.details.maxLength").value(ChartingFieldLimits.OTHER_MAX_LENGTH));
+    assertThat(versionOf(seed.draftId())).isZero();
+  }
+
+  @Test
   void confirmedDraftAndMissingPatientAreRejected() throws Exception {
     Seed seed = seedMatchedDraft(staffId, "P-0001");
     given(emrPatientClient.find("P-NOT-FOUND")).willReturn(Optional.empty());

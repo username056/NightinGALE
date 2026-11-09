@@ -1,5 +1,6 @@
 package com.ssafy.nightingale.charting.ai;
 
+import com.ssafy.nightingale.charting.ChartingFieldLimits;
 import com.ssafy.nightingale.charting.Speaker;
 import com.ssafy.nightingale.charting.ai.FdarExtractionResult.EvidenceRef;
 import com.ssafy.nightingale.charting.ai.FdarExtractionResult.ExtractedField;
@@ -32,8 +33,8 @@ import org.springframework.stereotype.Service;
 public class FdarExtractionService {
 
   private static final String ALIAS_PREFIX = "u";
-  static final int MAX_FOCUS_LENGTH = 40;
-  static final int MAX_FIELD_LENGTH = 1000;
+  static final int MAX_FOCUS_LENGTH = ChartingFieldLimits.FOCUS_MAX_LENGTH;
+  static final int MAX_FIELD_LENGTH = ChartingFieldLimits.OTHER_MAX_LENGTH;
 
   private final UtteranceRepository utteranceRepository;
   private final FdarModelClient modelClient;
@@ -130,7 +131,7 @@ public class FdarExtractionService {
 
   /** Focus 는 짧은 명사형. 나머지는 요약이 아닌 대화 옮겨 적기를 걸러낼 정도의 넉넉한 한도 */
   static int maxLength(String key) {
-    return FdarFieldKeys.FOCUS.equals(key) ? MAX_FOCUS_LENGTH : MAX_FIELD_LENGTH;
+    return ChartingFieldLimits.maxLength(key);
   }
 
   private static String normalized(String value) {
