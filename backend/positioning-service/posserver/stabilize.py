@@ -74,9 +74,12 @@ class Stabilizer:
         self.state: str | None = None
         self.pending: tuple[str, float] | None = None  # (바꾸려는 상태, 처음 본 시각)
 
-    def update(self, p: Point, state: str, now: float, dt: float) -> tuple[Point, str]:
+    def update(self, p: Point, state: str, now: float, dt: float, weak: bool = False) -> tuple[Point, str]:
+        """weak: 거리 일관성이 애매한 측정(engine 의 weak·앵커 하나 뺀 계산). 고정 중이면 버린다"""
         s = self.s
         p = clamp_inside(self.lay, p, s.wall_margin_m)
+        if weak and self.shown is not None and not self.moving:
+            return self.shown, self._state(state, now)  # 11/09: 출발 직전 애매한 값 3개가 반대쪽으로 1 m 끌고 감
         if self.shown is None or (self.buf and math.dist(p, _median(self.buf[-s.fast_n :])) > s.jump_m):
             self.buf = [p]
             self.shown = p

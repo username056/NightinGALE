@@ -187,7 +187,8 @@ class Service:
                         continue
                     self.unknown_sent.add(tag)
                 elif est.x is not None:
-                    shown = st.update(self.lay.to_map(est.x, est.y), est.state, now, self.cfg.period_s)
+                    weak = est.note == "weak" or est.method.startswith("drop1")
+                    shown = st.update(self.lay.to_map(est.x, est.y), est.state, now, self.cfg.period_s, weak)
                 out.append(position_message(tag, est, self.lay, now, self.cfg.target_kind, shown))
         return out
 

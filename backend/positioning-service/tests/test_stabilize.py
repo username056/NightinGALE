@@ -54,3 +54,12 @@ def test_state_flicker_is_held():
               for i, s in enumerate(["valid", "degraded", "valid", "degraded", "valid"])]
     assert states == ["valid"] * 5
     assert sb.update(p, "stale", 1003, 0.5)[1] == "stale"
+
+
+def test_weak_does_not_unlock():
+    # 11/09 17:42 출발 직전: 일관성이 애매한 값 3개가 반대쪽(1 m)으로 끌고 갔다
+    sb = Stabilizer(lay())
+    run(sb, [(9.0, 0.5)] * 6)
+    for i, p in enumerate([(8.0, 0.6), (7.9, 0.6), (7.7, 0.7), (7.7, 0.7)]):
+        shown, _ = sb.update(p, "degraded", 1010 + 0.5 * i, 0.5, weak=True)
+    assert shown == (9.0, 0.5)
