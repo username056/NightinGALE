@@ -118,9 +118,16 @@ class ProximityMonitor(
     }
 
     private suspend fun startVisit() {
-        val tagId = _state.value.tagId
+        val addr = _state.value.tagId
+        val ward = store.state.value
+        // 서버에는 UWB 주소가 아니라 장치 코드(patient-tag-01)를 보낸다. 가짜 서버는 설정 코드가 비어 있으면 주소 그대로
+        val tagCode = ward.tagCodeFor(addr, if (settings.useFake) addr else settings.proximityTagCode.ifBlank { addr })
         try {
-            val v = store.api.startVisit(VisitStartRequest(tagId = tagId, startedAt = Instant.now().toString()))
+            val r = store.api.startVisit(VisitStartRequest(tagId = tagCode, startedAt = Instant.now().toString()))
+            // 서버 방문 저장이 아직 예시 응답이라 환자가 비어 올 수 있다. 장치 목록의 연결로 채운다
+            val pid = r.emrPatientId.ifBlank { ward.patientByTagAddress(addr, tagCode)?.emrPatientId ?: "" }
+            val v = r.copy(emrPatientId = pid, nurseName = r.nurseName.ifBlank { settings.staffName })
+            store.putVisit(v)
             _state.update { it.copy(visit = v, nearSinceMs = null, farSinceMs = null, message = "방문 시작") }
             onVisitStart?.invoke(v)
         } catch (e: Exception) {
@@ -133,7 +140,9 @@ class ProximityMonitor(
         // 서버 호출이 실패해도 녹음은 반드시 멈춰야 하므로 onVisitEnd는 두 경우 모두 부른다
         var ended = v
         try {
-            ended = store.api.endVisit(v.id, VisitEndRequest(endType, Instant.now().toString()))
+            val r = store.api.endVisit(v.id, VisitEndRequest(endType, Instant.now().toString()))
+            ended = v.copy(endedAt = r.endedAt)
+            store.putVisit(ended)
             _state.update { it.copy(visit = null, nearSinceMs = null, farSinceMs = null, message = "방문 종료 ($endType)") }
         } catch (e: Exception) {
             Log.w(TAG, "endVisit", e)

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.Instant
 import java.util.UUID
 import kotlin.random.Random
@@ -165,7 +166,7 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
 
     override suspend fun startVisit(body: VisitStartRequest): Visit {
         val p = patientOfTag(body.tagId) ?: throw ApiException(404, "태그에 연결된 환자 없음: ${body.tagId}")
-        val v = Visit("visit-" + UUID.randomUUID().toString().take(8), p.emrPatientId, "홍길동", body.startedAt, null, body.method)
+        val v = Visit("visit-" + UUID.randomUUID().toString().take(8), p.emrPatientId, "홍길동", body.startedAt, null, "uwb")
         visits += v
         emit("visit.changed", v)
         // 열린 경보의 첫 도착 기록
@@ -205,6 +206,25 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
             emit("pending.changed", emptyMap<String, String>())
         }
         return v
+    }
+
+    // 음성은 어디에도 보내지 않는다. READY 로 답해 앱이 파일 올리기를 건너뛴다
+    override suspend fun createAudioUpload(body: AudioUploadCreateRequest) =
+        AudioUploadCreateResponse(UUID.randomUUID().toString(), "READY")
+    override suspend fun uploadAudio(url: String, headers: Map<String, String>, file: File) {}
+    override suspend fun completeAudioUpload(audioAssetId: String, body: AudioUploadCompleteRequest) =
+        AudioAssetResponse(audioAssetId, "READY", body.durationMs)
+    override suspend fun submitCapture(body: String) = CaptureCreateResponse(UUID.randomUUID().toString())
+    override suspend fun alerts(): List<SafetyEvent> = events.toList()
+    override suspend fun captureDraft(captureId: String): String? = null   // 가짜 서버는 방문 종료 3초 뒤 charting.draft.ready로 알린다
+    override suspend fun confirmAlert(alertId: String, result: String): AlertConfirmResponse {
+        val i = events.indexOfFirst { it.id == alertId }
+        if (i < 0) throw ApiException(404, "경보 없음")
+        if (events[i].closedAt != null) throw ApiException(409, "닫힌 경보")
+        val t = now()
+        events[i] = events[i].copy(status = "confirmed", result = result)
+        emit("safety.event.updated", events[i])
+        return AlertConfirmResponse(alertId, "CONFIRMED", result, t, "N-001")
     }
 
     override suspend fun todayVisits(emrPatientId: String): List<Visit> = visits.filter { it.emrPatientId == emrPatientId }

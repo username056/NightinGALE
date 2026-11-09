@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.nightingale.staff.AppContainer
 import com.nightingale.staff.data.VisitEndRequest
@@ -60,6 +61,8 @@ fun SettingsScreen(c: AppContainer) {
     var staffId by remember { mutableStateOf(s.staffId) }
     var staffName by remember { mutableStateOf(s.staffName) }
     var tagAddr by remember { mutableStateOf(s.proximityTagAddress) }
+    var tagCode by remember { mutableStateOf(s.proximityTagCode) }
+    var patientIds by remember { mutableStateOf(s.patientIds) }
     var myAddr by remember { mutableStateOf(s.myUwbAddress) }
     var sessionId by remember { mutableStateOf(s.uwbSessionId) }
     var channel by remember { mutableStateOf(s.uwbChannel.toString()) }
@@ -71,6 +74,9 @@ fun SettingsScreen(c: AppContainer) {
     var enrolled by remember { mutableStateOf(c.captures.isEnrolled()) }
     var enrollMsg by remember { mutableStateOf("") }
     var demoMsg by remember { mutableStateOf("") }
+    var loginId by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var loginMsg by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader("설정", subtitle = "${s.staffName} · ${st.wardName.ifBlank { s.wardId }}") {
@@ -89,8 +95,9 @@ fun SettingsScreen(c: AppContainer) {
             }
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppTextField(url, { url = it }, "서버 주소 (http://IP:8080)", enabled = !useFake)
-                AppTextField(token, { token = it }, "액세스 토큰", enabled = !useFake)
+                AppTextField(url, { url = it }, "서버 주소", enabled = !useFake)
+                AppTextField(token, { token = it }, "액세스 토큰 (로그인하면 자동)", enabled = !useFake)
+                AppTextField(patientIds, { patientIds = it }, "환자 ID 목록 (명단 API 전까지, 쉼표)", enabled = !useFake)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppTextField(wardId, { wardId = it }, "병동", Modifier.weight(1f))
                     AppTextField(staffId, { staffId = it }, "직원 ID", Modifier.weight(1f))
@@ -99,8 +106,29 @@ fun SettingsScreen(c: AppContainer) {
             }
             Spacer(Modifier.height(12.dp))
             PrimaryButton("저장하고 연결", Modifier.fillMaxWidth()) {
-                s.useFake = useFake; s.serverUrl = url; s.token = token; s.wardId = wardId; s.staffId = staffId; s.staffName = staffName
+                s.useFake = useFake; s.serverUrl = url; s.token = token; s.wardId = wardId; s.staffId = staffId; s.staffName = staffName; s.patientIds = patientIds
                 c.reconnect()
+            }
+            if (!useFake) {
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppTextField(loginId, { loginId = it }, "아이디", Modifier.weight(1f))
+                    AppTextField(password, { password = it }, "비밀번호", Modifier.weight(1f), visualTransformation = PasswordVisualTransformation())
+                }
+                Spacer(Modifier.height(8.dp))
+                SecondaryButton("서버 로그인", Modifier.fillMaxWidth()) {
+                    s.serverUrl = url
+                    scope.launch {
+                        loginMsg = try {
+                            c.login(loginId.trim(), password)
+                            password = ""
+                            token = s.token; staffId = s.staffId; staffName = s.staffName; wardId = s.wardId
+                            c.reconnect()
+                            "로그인했습니다: ${s.staffName}"
+                        } catch (e: Exception) { "로그인 실패: ${e.message}" }
+                    }
+                }
+                if (loginMsg.isNotBlank()) Text(loginMsg, style = MaterialTheme.typography.bodySmall, color = Gray500, modifier = Modifier.padding(top = 6.dp))
             }
         }
 
@@ -133,6 +161,7 @@ fun SettingsScreen(c: AppContainer) {
                     AppTextField(tagAddr, { tagAddr = it }, "태그 주소", Modifier.weight(1f))
                     AppTextField(myAddr, { myAddr = it }, "내 주소", Modifier.weight(1f))
                 }
+                if (!useFake) AppTextField(tagCode, { tagCode = it }, "태그 장치 코드 (서버, 예 patient-tag-01)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppTextField(sessionId, { sessionId = it }, "세션 ID", Modifier.weight(1.4f))
                     AppTextField(channel, { channel = it }, "채널", Modifier.weight(0.8f))
@@ -142,7 +171,7 @@ fun SettingsScreen(c: AppContainer) {
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PrimaryButton("근접 감시 시작", Modifier.weight(1.4f), enabled = !prox.running && link.phase in listOf("꺼짐", "끊김")) {
-                    s.proximityTagAddress = tagAddr; s.myUwbAddress = myAddr; s.uwbSessionId = sessionId
+                    s.proximityTagAddress = tagAddr; s.proximityTagCode = tagCode; s.myUwbAddress = myAddr; s.uwbSessionId = sessionId
                     channel.toIntOrNull()?.let { s.uwbChannel = it }; preamble.toIntOrNull()?.let { s.uwbPreamble = it }
                     c.startProximity()
                 }
@@ -178,6 +207,26 @@ fun SettingsScreen(c: AppContainer) {
                     }
                     Switch(checked = keepRecordings, onCheckedChange = { keepRecordings = it; s.keepRecordings = it }, colors = SwitchDefaults.colors(checkedTrackColor = Blue))
                 }
+                Spacer(Modifier.height(10.dp))
+                Text("태그 없이 녹음·STT·서버 전송 시험. 태그 ${s.proximityTagAddress} 로 방문을 엽니다", style = MaterialTheme.typography.bodySmall, color = Gray700)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            demoMsg = try {
+                                val visitId = rec.visitId
+                                if (visitId != null) {
+                                    c.recorder.stop("manual")
+                                    c.store.api.endVisit(visitId, VisitEndRequest("manual", Instant.now().toString()))
+                                    "방문을 닫았습니다. 결과는 기록 탭에 나옵니다"
+                                } else {
+                                    c.recorder.start(c.store.api.startVisit(VisitStartRequest(tagId = c.tagCode(s.proximityTagAddress), startedAt = Instant.now().toString())))
+                                    "녹음 중입니다"
+                                }
+                            } catch (e: Exception) { "실패: ${e.message}" }
+                        }
+                    }) { Text(if (rec.recording) "방문 녹음 종료" else "방문 녹음 시작", color = Blue) }
+                }
+                if (demoMsg.isNotBlank()) Text(demoMsg, style = MaterialTheme.typography.bodySmall, color = Gray500)
             }
         }
 
@@ -223,26 +272,6 @@ fun SettingsScreen(c: AppContainer) {
                         Text("${p.name} · ${p.roomLabel} ${p.bedLabel}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Gray900)
                         TextButton(onClick = { c.fake.triggerEvent(p.emrPatientId) }) { Text("낙상 의심 경보", color = Red) }
                     }
-                }
-                val demoPatient = st.patients.firstOrNull { it.tagId != null }
-                if (demoPatient != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text("태그 없이 음성 처리 확인. 대상: ${demoPatient.name}", style = MaterialTheme.typography.bodySmall, color = Gray700)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = {
-                            scope.launch {
-                                val visitId = rec.visitId
-                                if (visitId != null) {
-                                    c.recorder.stop("manual")
-                                    c.store.api.endVisit(visitId, VisitEndRequest("manual", Instant.now().toString()))
-                                } else {
-                                    c.recorder.start(c.store.api.startVisit(VisitStartRequest(tagId = demoPatient.tagId!!, startedAt = Instant.now().toString())))
-                                }
-                            }
-                        }) { Text(if (rec.recording) "방문 녹음 종료" else "방문 녹음 시작", color = Blue) }
-                        TextButton(onClick = { demoMsg = "파일 ${c.captures.submitTestFiles(demoPatient.emrPatientId)}개를 기록 탭에서 처리합니다" }) { Text("wavs 파일 처리", color = Blue) }
-                    }
-                    if (demoMsg.isNotBlank()) Text(demoMsg, style = MaterialTheme.typography.bodySmall, color = Gray500)
                 }
             }
         }

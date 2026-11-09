@@ -52,31 +52,36 @@ import kotlinx.coroutines.launch
 
 /** 초안 목록(검토 대기 먼저) → 수정·확정 */
 @Composable
-fun DraftsScreen(c: AppContainer) {
+fun DraftsScreen(c: AppContainer, openId: String?, onOpen: (String?) -> Unit) {
     val st by c.store.state.collectAsState()
-    var openId by remember { mutableStateOf<String?>(null) }
     val selected = openId?.let { st.drafts[it] }
     if (selected != null) {
-        BackHandler { openId = null }
-        DraftEdit(c, selected) { openId = null }
+        BackHandler { onOpen(null) }
+        DraftEdit(c, selected) { onOpen(null) }
         return
     }
-    val drafts = st.drafts.values.sortedWith(compareBy<Draft> { it.status != "draft" }.thenByDescending { it.confirmedAt ?: it.id })
+    val captures by c.captures.state.collectAsState()
+    val linked = captures.mapNotNull { it.draftId }.toSet()   // 위 음성 카드에 같이 보여 주는 기록
+    val drafts = st.drafts.values.filter { it.id !in linked }.sortedWith(compareBy<Draft> { it.status != "draft" }.thenByDescending { it.confirmedAt ?: it.id })
     val waiting = drafts.count { it.status == "draft" }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("기록 초안", subtitle = if (waiting > 0) "검토 대기 ${waiting}건" else "검토할 초안이 없어요")
-        if (drafts.isEmpty()) EmptyState("방문 뒤 구술하면 서버가 초안을 만들어 보냅니다")
+        ScreenHeader("대화 기록", subtitle = if (drafts.isEmpty()) "방문 녹음이 끝나면 여기에 쌓입니다" else "서버에 정리된 기록 ${drafts.size}건")
         LazyColumn {
+            item { VisitStatusCards(c) { onOpen(it) } }
+            if (drafts.isEmpty()) item { EmptyState("녹음이 끝나면 STT 대화 내용이 위 카드에, 서버가 정리한 기록이 여기에 나옵니다") }
             items(drafts, key = { it.id }) { d ->
                 val p = st.patient(d.emrPatientId)
                 val pending = d.status == "draft"
-                AppCard(onClick = { openId = d.id }) {
+                AppCard(onClick = { onOpen(d.id) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconCircle(R.drawable.ic_edit, if (pending) OrangeLight else GreenLight, if (pending) Orange else Green)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("${p?.name ?: d.emrPatientId} · ${p?.roomLabel ?: ""}", style = MaterialTheme.typography.titleMedium, color = Gray900)
-                            Text("${if (d.source.kind == "event") "경보 기록" else "방문 기록"} · ${d.focus}", style = MaterialTheme.typography.bodyMedium, color = Gray700)
+                            Text(p?.let { "${it.name} · ${it.roomLabel}" } ?: d.emrPatientId.ifBlank { "환자 미정 (태그에 연결된 환자 없음)" }, style = MaterialTheme.typography.titleMedium, color = Gray900)
+                            Text(
+                                (if (d.source.kind == "event") "경보 기록" else "방문 기록") + " · " + d.focus.ifBlank { if (pending) "서버가 아직 항목을 못 채움 (대화 원문은 눌러서 확인)" else "항목 없음" },
+                                style = MaterialTheme.typography.bodyMedium, color = Gray700,
+                            )
                         }
                         if (pending) Pill("검토 대기", OrangeLight, Orange) else Pill(draftStatusLabel(d.status), GreenLight, Green)
                     }
@@ -91,7 +96,8 @@ private fun DraftEdit(c: AppContainer, d: Draft, onBack: () -> Unit) {
     val st by c.store.state.collectAsState()
     val scope = rememberCoroutineScope()
     val p = st.patient(d.emrPatientId)
-    val editable = d.status == "draft"
+    // 앱은 녹음·STT 기록을 서버(capture·utterance)로 보내기만 한다. 초안 수정·확정은 대시보드(웹)가 한다 → 읽기 전용
+    val editable = false
     var focus by remember(d.id, d.version) { mutableStateOf(d.focus) }
     var data by remember(d.id, d.version) { mutableStateOf(d.data) }
     var action by remember(d.id, d.version) { mutableStateOf(d.action) }
@@ -161,7 +167,7 @@ private fun DraftEdit(c: AppContainer, d: Draft, onBack: () -> Unit) {
                 }
             }
         } else {
-            Text("확정된 기록은 수정할 수 없어요. EMR 붙여넣기는 공용 PC(웹)에서 합니다.", style = MaterialTheme.typography.bodySmall, color = Gray500, modifier = Modifier.padding(horizontal = PagePadding))
+            Text("앱은 녹음·STT 기록을 서버로 보내기만 해요. 초안 수정·확정·EMR 전송은 대시보드(웹)에서 합니다.", style = MaterialTheme.typography.bodySmall, color = Gray500, modifier = Modifier.padding(horizontal = PagePadding))
         }
         msg?.let { Text(it, color = if (it.startsWith("실패") || it.startsWith("다른")) Red else Green, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(PagePadding)) }
         Spacer(Modifier.height(24.dp))

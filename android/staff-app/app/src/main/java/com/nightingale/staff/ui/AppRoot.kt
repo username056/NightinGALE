@@ -50,8 +50,7 @@ import com.nightingale.staff.ui.theme.White
 enum class Tab(val label: String, val icon: Int) {
     MAP("지도", R.drawable.ic_map),
     ALERTS("경보", R.drawable.ic_bell),
-    RECORDS("기록", R.drawable.ic_list),
-    DRAFTS("초안", R.drawable.ic_edit),
+    DRAFTS("대화 기록", R.drawable.ic_list),
     SETTINGS("설정", R.drawable.ic_settings),
 }
 
@@ -62,6 +61,7 @@ fun AppRoot(c: AppContainer) {
     val state by c.store.state.collectAsState()
     var banner by remember { mutableStateOf<SafetyEvent?>(null) }
     var openAlertId by remember { mutableStateOf<String?>(null) }
+    var openDraftId by remember { mutableStateOf<String?>(null) }   // 대화 기록 상세. 하단 탭을 누르면 닫는다
 
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { c.autoStart() }
     LaunchedEffect(Unit) {
@@ -81,11 +81,10 @@ fun AppRoot(c: AppContainer) {
                     Tab.entries.forEach { t ->
                         val count = when (t) {
                             Tab.ALERTS -> state.openEvents.size
-                            Tab.DRAFTS -> state.drafts.values.count { it.status == "draft" }
                             else -> 0
                         }
                         NavigationBarItem(
-                            selected = tab == t, onClick = { tab = t },
+                            selected = tab == t, onClick = { tab = t; openAlertId = null; openDraftId = null },   // 하단 탭을 누르면 경보 상세를 닫고 그 탭의 첫 화면으로
                             icon = {
                                 if (count > 0) BadgedBox(badge = { Badge(containerColor = Red, contentColor = White) { Text("$count") } }) { Icon(painterResource(t.icon), t.label) }
                                 else Icon(painterResource(t.icon), t.label)
@@ -120,8 +119,7 @@ fun AppRoot(c: AppContainer) {
             when (tab) {
                 Tab.MAP -> MapScreen(c)
                 Tab.ALERTS -> AlertsScreen(c, openAlertId) { openAlertId = it }
-                Tab.RECORDS -> RecordsScreen(c)
-                Tab.DRAFTS -> DraftsScreen(c)
+                Tab.DRAFTS -> DraftsScreen(c, openDraftId) { openDraftId = it }
                 Tab.SETTINGS -> SettingsScreen(c)
             }
         }

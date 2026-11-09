@@ -1,7 +1,7 @@
 # android/speech
 
 - 온디바이스 STT·화자 분리 Gradle 프로젝트. 간호사 구술·대화 녹음을 서버 `/api/captures` 의 발화 목록으로 바꾼다
-- 원칙: 음성은 폰에서만 처리하고 처리 후 지운다. 네트워크 권한 없음 (S15P31C101-240)
+- 원칙: STT·화자 분리는 폰에서 처리한다 (S15P31C101-240). 이 모듈은 네트워크를 쓰지 않는다. 원본 음성 업로드는 앱이 한다 (차팅 v3)
 - 모델 비교·선정은 PC 평가 [ai/stt-eval](../../ai/stt-eval/README.md) 에서, 기기 속도는 이 프로젝트의 벤치마크 앱에서
 
 | 모듈 | 내용 | Jira |
@@ -176,7 +176,7 @@ Fold5 결과 (2026-11-03)
 
 - `speech-core` 기본값: Silero VAD + SenseVoice 2024-07-17 + Nemotron 3 Diarization (swap). `SpeechConfig.diarizer` 로 pyannote 를 고를 수 있다
 - 벤치마크 앱도 이 기본값을 따른다. 대화 모드를 재려면 모델을 넣을 때 `--nemotron` 을 붙인다
-- `staff-app` 은 방문 녹음이 끝나면 `CaptureQueue` 가 한 건씩 처리해 기록 탭에 발화 목록을 보여 준다. 서버 전송은 아직 없다
+- `staff-app` 은 방문 녹음이 끝나면 `CaptureQueue` 가 한 건씩 처리해 기록 탭에 발화 목록을 보여 주고, 원본 음성 업로드 뒤 `/api/captures` 로 접수한다
 
 ```bash
 cd android/staff-app && ./gradlew :app:installDebug
@@ -191,5 +191,9 @@ cd ../../ai/stt-eval && uv run python push_device.py --pkg com.nightingale.staff
 
 - Nemotron 은 약 20분이 넘는 녹음을 처리하지 못해 pyannote 로 넘어간다. 22.5분 녹음에서 확인했다
 - 모델 파일 합계 약 381MB (SenseVoice 240MB, Nemotron 107MB, ResNet34 27MB, pyannote 6MB, VAD 0.6MB). ResNet34 는 간호사 등록 대조와 pyannote 에만 쓴다
-- 방문 녹음 원본은 처리 후 지운다. debug 빌드 설정 탭의 "방문 녹음 원본 보관 (개발용)"을 켜면 `adb pull /sdcard/Android/data/com.nightingale.staff/files/recordings` 로 꺼낼 수 있다. 실제 환자에게 쓰지 않는다
-- 말소리가 든 마이크 녹음과 실제 UWB 근접 방문으로는 아직 확인하지 않았다
+- 방문 녹음 원본은 접수 뒤 지운다. 전송에 실패하면 남겨 두고 기록 탭에서 다시 보낸다 (앱을 끄면 사라진다). debug 빌드 설정 탭의 "방문 녹음 원본 보관 (개발용)"을 켜면 `adb pull /sdcard/Android/data/com.nightingale.staff/files/recordings` 로 꺼낼 수 있다. 실제 환자에게 쓰지 않는다
+- 로컬 서버로 시험 (S15P31C101-523). `cd backend && ./gradlew bootRun` 뒤 `adb reverse tcp:8080 tcp:8080`, `adb reverse tcp:9000 tcp:9000`. 앱 설정에서 가짜 서버를 끄고 주소를 `http://localhost:8080` 으로 두고 Mock EMR 시드 계정으로 로그인한다
+- 시험 도구는 debug 빌드 설정 탭 "개발용"에 있다: 방문 녹음 시작·종료, `files/wavs` 파일 처리. wav 는 서버 허용 형식이 아니라 처리만 한다
+- 2026-11-05 Fold5 → 로컬 서버: m4a 71초 접수 (발화 19개), 저장소를 멈춘 뒤 "다시 보내기"로 같은 ID 재접수 확인, 같은 `clientCaptureId` 재전송은 202 와 처음 접수 ID
+- 태그 ID: 앱은 UWB 주소(`33:33`)를 보내고 서버 시드는 `patient-tag-01` 이라 환자가 자동 매칭되지 않는다. 방문 저장도 서버에서 아직 예시 응답이다
+- 간호사가 말한 실제 대화와 UWB 근접 방문으로는 아직 확인하지 않았다

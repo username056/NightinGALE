@@ -1,28 +1,17 @@
 package com.nightingale.staff.ui
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -39,30 +28,22 @@ import com.nightingale.staff.ui.theme.Gray900
 import com.nightingale.staff.ui.theme.Green
 import com.nightingale.staff.ui.theme.GreenLight
 import com.nightingale.staff.ui.theme.Orange
-import com.nightingale.staff.ui.theme.OrangeLight
 import com.nightingale.staff.ui.theme.Red
 import com.nightingale.staff.ui.theme.RedLight
-import com.nightingale.staff.ui.theme.White
-import kotlinx.coroutines.launch
 
-/** 오늘 기록(읽기 전용) + 지금 근접 방문 상태 */
+/**
+ * 지금 근접 방문·녹음 상태와 방문 녹음의 음성 처리·접수 상태. 초안 탭 맨 위에 붙는다.
+ * (예전 "기록" 탭의 방문·기록 목록은 뺐다. 기록은 초안 탭, 경보 내역은 경보 탭에서 본다)
+ */
 @Composable
-fun RecordsScreen(c: AppContainer) {
+fun VisitStatusCards(c: AppContainer, onOpenDraft: (String) -> Unit = {}) {
     val st by c.store.state.collectAsState()
     val prox by c.proximity.state.collectAsState()
     val rec by c.recorder.state.collectAsState()
     val captures by c.captures.state.collectAsState()
-    val scope = rememberCoroutineScope()
-    var selected by remember { mutableStateOf<String?>(null) }
-    var msg by remember { mutableStateOf<String?>(null) }
-    val pid = selected ?: st.patients.firstOrNull()?.emrPatientId
     val curVisit = prox.visit
-    val visits = st.visits.filter { it.emrPatientId == pid && it.startedAt.isToday() }.sortedByDescending { it.startedAt }
-    val drafts = st.drafts.values.filter { it.emrPatientId == pid }.sortedByDescending { it.confirmedAt ?: "" }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("오늘 기록")
-        // 근접 방문 상태
+    Column {
         AppCard(color = if (curVisit != null) GreenLight else if (prox.running) BlueLight else Gray100) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -90,78 +71,35 @@ fun RecordsScreen(c: AppContainer) {
             }
             if (!rec.recording && rec.message.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
-                Text(rec.message + (rec.last?.let { " · ${it.file.name}" } ?: ""), style = MaterialTheme.typography.bodySmall, color = Gray500)
+                Text(rec.message, style = MaterialTheme.typography.bodySmall, color = Gray500)
             }
         }
         if (captures.isNotEmpty()) {
             SectionTitle("음성 처리 ${captures.size}건")
-            captures.forEach { CaptureCard(it, st.patient(it.emrPatientId)?.name ?: it.emrPatientId) }
-        }
-        SectionTitle("환자")
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = PagePadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            st.patients.forEach { p ->
-                FilterChip(
-                    selected = p.emrPatientId == pid, onClick = { selected = p.emrPatientId },
-                    label = { Text("${p.name} · ${p.roomLabel}") }, border = null,
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Gray900, selectedLabelColor = White, containerColor = Gray100, labelColor = Gray700),
-                )
+            captures.forEach { v ->
+                val draft = v.draftId?.let { st.drafts[it] }
+                val name = st.patient(v.emrPatientId)?.name ?: st.patient(draft?.emrPatientId)?.name ?: v.emrPatientId.ifBlank { "환자 미정" }
+                CaptureCard(v, name, draft, onOpen = { draft?.let { onOpenDraft(it.id) } }) { c.captures.resend(v.id) }
             }
         }
-        SectionTitle("방문 ${visits.size}건") {
-            TextButton(onClick = {
-                val id = pid ?: return@TextButton
-                scope.launch {
-                    try {
-                        val vs = c.store.api.todayVisits(id); val ds = c.store.api.todayDrafts(id)
-                        ds.forEach { c.store.putDraft(it) }
-                        msg = "서버 조회: 방문 ${vs.size}건, 초안 ${ds.size}건"
-                    } catch (e: Exception) { msg = "서버 조회 실패: ${e.message}" }
-                }
-            }) { Text("서버 조회", color = Blue) }
-        }
-        msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Gray500, modifier = Modifier.padding(horizontal = PagePadding)) }
-        if (visits.isEmpty()) EmptyState("오늘 방문이 없어요")
-        visits.forEach { v ->
-            AppCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("${v.startedAt.toTime()} – ${v.endedAt?.toTime() ?: "진행 중"}", style = MaterialTheme.typography.titleSmall, color = Gray900)
-                        Text("${v.nurseName} 간호사", style = MaterialTheme.typography.bodySmall, color = Gray700)
-                    }
-                    Pill(if (v.method == "uwb") "UWB 자동" else v.method, if (v.endedAt == null) GreenLight else Gray100, if (v.endedAt == null) Green else Gray700)
-                }
-            }
-        }
-        SectionTitle("기록 ${drafts.size}건")
-        if (drafts.isEmpty()) EmptyState("기록이 없어요")
-        drafts.forEach { d ->
-            AppCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(d.focus, style = MaterialTheme.typography.titleSmall, color = Gray900, modifier = Modifier.weight(1f))
-                    if (d.status == "draft") Pill("검토 대기", OrangeLight, Orange) else Pill(draftStatusLabel(d.status) + " " + d.confirmedAt.toTime(), GreenLight, Green)
-                }
-                Spacer(Modifier.height(8.dp))
-                DarLine("D", d.data); DarLine("A", d.action); DarLine("R", d.response)
-            }
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
-/** 방문 녹음 한 건의 처리 상태와 발화 목록 */
+/** 방문 녹음 한 건: 폰 STT 대화 내용 + 서버가 정리한 기록(Focus DAR)을 한 카드에 */
 @Composable
-private fun CaptureCard(v: VisitCapture, patientName: String) {
-    AppCard {
+private fun CaptureCard(v: VisitCapture, patientName: String, draft: com.nightingale.staff.data.Draft?, onOpen: () -> Unit, onResend: () -> Unit) {
+    AppCard(onClick = if (draft != null) onOpen else null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("$patientName · ${v.startedAt.toTime()}", style = MaterialTheme.typography.titleSmall, color = Gray900, modifier = Modifier.weight(1f))
             when (v.status) {
-                CaptureStatus.DONE -> Pill(v.status.label, GreenLight, Green)
-                CaptureStatus.WAITING, CaptureStatus.PROCESSING -> Pill(v.status.label, BlueLight, Blue)
+                CaptureStatus.DONE, CaptureStatus.SENT -> Pill(v.status.label, GreenLight, Green)
+                CaptureStatus.WAITING, CaptureStatus.PROCESSING, CaptureStatus.SENDING -> Pill(v.status.label, BlueLight, Blue)
                 CaptureStatus.NO_SPEECH -> Pill(v.status.label, Gray100, Gray700)
-                CaptureStatus.MODEL_MISSING, CaptureStatus.FAILED -> Pill(v.status.label, RedLight, Red)
+                CaptureStatus.MODEL_MISSING, CaptureStatus.FAILED, CaptureStatus.SEND_FAILED -> Pill(v.status.label, RedLight, Red)
             }
         }
         if (v.message.isNotBlank()) Text(v.message, style = MaterialTheme.typography.bodySmall, color = Gray500)
+        if (v.status == CaptureStatus.SEND_FAILED) TextButton(onClick = onResend) { Text("다시 보내기", color = Blue) }
         if (v.lowConfidence) Text("간호사 음성이 등록되지 않아 화자를 추정했습니다", style = MaterialTheme.typography.bodySmall, color = Orange)
         if (v.utterances.isNotEmpty()) Spacer(Modifier.height(8.dp))
         v.utterances.forEach { u ->
@@ -170,17 +108,35 @@ private fun CaptureCard(v: VisitCapture, patientName: String) {
                 Text(u.text, style = MaterialTheme.typography.bodyMedium, color = Gray700)
             }
         }
+        // 서버가 정리한 기록 (같은 접수에서 만들어진 것)
+        if (v.status == CaptureStatus.SENT) {
+            Spacer(Modifier.height(10.dp))
+            val filled = draft != null && listOf(draft.focus, draft.data, draft.action, draft.response).any { it.isNotBlank() }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("서버 차팅", style = MaterialTheme.typography.titleSmall, color = Gray900, modifier = Modifier.weight(1f))
+                when {
+                    draft == null -> Pill("정리 대기", Gray100, Gray700)
+                    !filled -> Pill("항목 채우는 중", Gray100, Gray700)
+                    draft.status == "draft" -> Pill("검토 대기 (웹)", GreenLight, Green)
+                    else -> Pill(draftStatusLabel(draft.status), GreenLight, Green)
+                }
+            }
+            if (filled) {
+                Spacer(Modifier.height(4.dp))
+                listOf("F" to draft!!.focus, "D" to draft.data, "A" to draft.action, "R" to draft.response).forEach { (k, value) ->
+                    if (value.isNotBlank()) Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
+                        Text(k, style = MaterialTheme.typography.labelMedium, color = Blue, modifier = Modifier.padding(end = 10.dp))
+                        Text(value, style = MaterialTheme.typography.bodyMedium, color = Gray700)
+                    }
+                }
+            } else if (draft != null) {
+                Text("서버 LLM이 대화에서 간호 항목을 아직 못 뽑았어요. 증상·조치를 말하면 채워집니다", style = MaterialTheme.typography.bodySmall, color = Gray500)
+            }
+            if (draft != null && draft.emrPatientId.isBlank()) Text("환자 미정 · 태그에 연결된 환자가 서버에 없음", style = MaterialTheme.typography.bodySmall, color = Orange)
+        }
     }
 }
 
 private fun speakerLabel(s: Speaker): String = when (s) {
     Speaker.NURSE -> "간호사"; Speaker.PATIENT -> "환자"; Speaker.OTHER -> "기타"; Speaker.UNKNOWN -> "미상"
-}
-
-@Composable
-private fun DarLine(k: String, v: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(k, style = MaterialTheme.typography.labelMedium, color = Blue, modifier = Modifier.padding(end = 10.dp))
-        Text(v, style = MaterialTheme.typography.bodyMedium, color = Gray700)
-    }
 }

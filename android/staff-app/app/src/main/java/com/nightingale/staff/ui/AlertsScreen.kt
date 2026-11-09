@@ -20,6 +20,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -41,13 +47,14 @@ import com.nightingale.staff.ui.theme.RedLight
 @Composable
 fun AlertsScreen(c: AppContainer, openId: String?, onOpen: (String?) -> Unit) {
     val st by c.store.state.collectAsState()
-    val selected = st.openEvents.firstOrNull { it.id == openId }
+    val selected = (st.openEvents + st.history).firstOrNull { it.id == openId }
     if (selected != null) {
         BackHandler { onOpen(null) }
         AlertDetail(c, selected) { onOpen(null) }
         return
     }
     val events = st.openEvents.sortedByDescending { it.occurredAt }
+    val history = st.history.sortedByDescending { it.occurredAt }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("경보", subtitle = if (events.isEmpty()) "지금 열린 경보가 없어요" else "열린 경보 ${events.size}건")
         if (events.isEmpty()) EmptyState("경보가 오면 소리·진동과 함께 여기에 표시됩니다")
@@ -71,6 +78,24 @@ fun AlertsScreen(c: AppContainer, openId: String?, onOpen: (String?) -> Unit) {
                     }
                 }
             }
+            if (history.isNotEmpty()) {
+                item { SectionTitle("경보 내역 ${history.size}건") }
+                items(history, key = { "h-" + it.id }) { e ->
+                    val p = st.patient(e.emrPatientId)
+                    AppCard(onClick = { onOpen(e.id) }, color = Gray100) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("${eventKindLabel(e.kind)} · ${p?.name ?: e.emrPatientId}", style = MaterialTheme.typography.titleSmall, color = Gray900)
+                                Text(
+                                    e.occurredAt.toDateTime() + (e.result?.let { " · " + if (it == "FALL") "낙상 맞음" else "낙상 아님" } ?: ""),
+                                    style = MaterialTheme.typography.bodySmall, color = Gray700,
+                                )
+                            }
+                            Pill(if (e.closedAt != null || e.status == "closed") "종료" else "확인됨", GreenLight, Green)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -80,6 +105,21 @@ private fun AlertDetail(c: AppContainer, e: SafetyEvent, onBack: () -> Unit) {
     val st by c.store.state.collectAsState()
     val p = st.patient(e.emrPatientId)
     val draft = e.draftId?.let { st.drafts[it] }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var confirmMsg by remember { mutableStateOf<String?>(null) }
+    // ALM-04 현장 확인. 서버가 OPEN → CONFIRMED 로 바꾸고 결과·확인자를 남긴다
+    fun confirm(result: String) {
+        busy = true
+        scope.launch {
+            confirmMsg = try {
+                val r = c.store.api.confirmAlert(e.id, result)
+                c.store.putEvent(e.copy(status = r.status.lowercase(), result = r.result ?: result))
+                "현장 확인 결과를 보냈습니다"
+            } catch (ex: Exception) { "실패: ${ex.message}" }
+            busy = false
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) { TextButton(onClick = onBack) { Text("‹ 경보 목록", color = Blue) } }
         Column(Modifier.padding(horizontal = PagePadding)) {
@@ -104,6 +144,18 @@ private fun AlertDetail(c: AppContainer, e: SafetyEvent, onBack: () -> Unit) {
                 }
             }
         }
+        SectionTitle("현장 확인")
+        if (e.result == null && e.closedAt == null) {
+            Row(Modifier.padding(horizontal = PagePadding), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton("낙상 맞음", Modifier.weight(1f), enabled = !busy) { confirm("FALL") }
+                SecondaryButton("낙상 아님", Modifier.weight(1f), enabled = !busy) { confirm("NOT_FALL") }
+            }
+        } else {
+            AppCard(color = GreenLight) {
+                Text(if (e.result == "FALL") "낙상 맞음으로 확인됨" else if (e.result == "NOT_FALL") "낙상 아님으로 확인됨" else "확인됨", style = MaterialTheme.typography.titleSmall, color = Green)
+            }
+        }
+        confirmMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it.startsWith("실패")) Red else Gray500, modifier = Modifier.padding(horizontal = PagePadding, vertical = 4.dp)) }
         AppCard(color = BlueLight) {
             Text("기록 초안", style = MaterialTheme.typography.titleSmall, color = Blue)
             Text(draft?.let { "${draftStatusLabel(it.status)} · 초안 탭에서 확인" } ?: "방문 뒤 구술하면 초안이 만들어집니다", style = MaterialTheme.typography.bodyMedium, color = Gray700, modifier = Modifier.padding(top = 4.dp))

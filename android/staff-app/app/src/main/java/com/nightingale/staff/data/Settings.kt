@@ -31,11 +31,13 @@ class Settings(context: Context) {
         get() = isDebugBuild && p.getBoolean("keepRecordings", false)
         set(v) = p.edit { putBoolean("keepRecordings", v) }
 
+    /** true면 앱 안의 가짜 서버. 기본은 실서버(server.example.com). 설정 탭에서 바꾼다 */
     var useFake: Boolean
-        get() = p.getBoolean("useFake", true)
+        get() = p.getBoolean("useFake", false)
         set(v) = p.edit { putBoolean("useFake", v) }
+    /** 실서버 주소. 운영 https://server.example.com, 로컬 백엔드는 http://10.0.2.2:8080(에뮬레이터) */
     var serverUrl: String
-        get() = p.getString("serverUrl", "http://10.0.2.2:8080")!!
+        get() = p.getString("serverUrl", "https://server.example.com")!!
         set(v) = p.edit { putString("serverUrl", v.trim()) }
     var token: String
         get() = p.getString("token", "")!!
@@ -51,14 +53,22 @@ class Settings(context: Context) {
         set(v) = p.edit { putString("staffName", v.trim()) }
 
     // ---- UWB 근접 (폰 ↔ 환자 태그 직접 측거) ----
-    /** 근접 감시할 태그 코드 (device.code). 지금은 한 번에 하나 */
     /**
-     * 근접 측거할 환자 태그의 UWB 짧은 주소("33:33"). 설정 탭에서 직접 입력한다.
-     * 서버에 방문을 보낼 때 태그 ID로도 이 주소를 쓴다(서버 환자 ↔ 태그 매핑 키 = UWB 주소).
+     * 근접 측거할 환자 태그의 UWB 짧은 주소("33:33"). 설정 탭에서 직접 입력한다. 지금은 한 번에 하나.
+     * 서버에 방문·접수를 보낼 때는 이 주소를 서버 장치 코드(patient-tag-01)로 바꿔 보낸다(WardState.tagCodeFor).
      */
     var proximityTagAddress: String
         get() = p.getString("proximityTagAddress", "33:33")!!
         set(v) = p.edit { putString("proximityTagAddress", v.trim().uppercase()) }
+    /** 위 태그의 서버 장치 코드. 서버 장치 목록에 UWB 주소가 등록돼 있으면 그걸로 찾고, 없으면 이 값을 쓴다 */
+    var proximityTagCode: String
+        get() = p.getString("proximityTagCode", "patient-tag-01")!!
+        set(v) = p.edit { putString("proximityTagCode", v.trim()) }
+    /** 병동 환자 명단 API(POS-06)가 생기기 전까지 환자 상세를 받아 올 EMR 환자 ID 목록(쉼표 구분) */
+    var patientIds: String
+        get() = p.getString("patientIds", "P-0001,P-0002,P-0003,P-0004")!!
+        set(v) = p.edit { putString("patientIds", v.trim()) }
+    val patientIdList: List<String> get() = patientIds.split(',').map { it.trim() }.filter { it.isNotBlank() }
     var myUwbAddress: String
         get() = p.getString("myUwbAddress", "44:44")!!
         set(v) = p.edit { putString("myUwbAddress", v.trim()) }

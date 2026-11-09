@@ -10,13 +10,17 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
-/** 서버 호출 실패. code는 HTTP 상태(네트워크 오류면 -1). 409면 초안 동시 수정 충돌 */
+/** 서버 호출 실패. code는 HTTP 상태(네트워크 오류면 -1, 서버에 아직 없는 기능이면 501). 409면 초안 동시 수정 충돌 */
 class ApiException(val code: Int, message: String) : Exception(message)
 
 /** WebSocket이 끊긴 이유. 4401이면 토큰 만료 → 같은 토큰으로 재연결하지 말고 다시 로그인 */
@@ -24,27 +28,51 @@ class SocketClosedException(val code: Int, reason: String) : Exception("WebSocke
 
 /**
  * 앱이 쓰는 서버 기능. 실서버(RemoteApi)와 앱 안의 가짜 서버(FakeApi)가 같은 모양으로 구현한다.
- * 경로는 웹 대시보드 endpoints.ts와 같다. 방문·오늘 기록은 앱 전용이라 임시 경로다.
+ * 실서버에 없는 것(스냅샷·미처리·초안 확정·방문 목록)은 RemoteApi가 빈 값이나 501로 답한다. 자세한 대조는
+ * docs/안드로이드/백엔드_연동_조사.md.
  */
 interface NightingaleApi {
     suspend fun login(req: LoginRequest): LoginResponse
+    /** 병동 초기 상태. 실서버는 장치 목록 + 환자 상세로 만든다(명단 API가 생기면 교체) */
     suspend fun snapshot(wardId: String): WardSnapshot
     suspend fun pending(wardId: String): PendingList
     suspend fun draft(draftId: String): Draft
     suspend fun updateDraft(draftId: String, body: DraftUpdate): Draft
     suspend fun confirmDraft(draftId: String, body: DraftConfirm): Draft
-    suspend fun startVisit(body: VisitStartRequest): Visit            // 임시: POST /api/visits
-    suspend fun endVisit(visitId: String, body: VisitEndRequest): Visit // 임시: POST /api/visits/{id}/end
-    suspend fun todayVisits(emrPatientId: String): List<Visit>        // 임시: GET /api/patients/{id}/visits?date=today
-    suspend fun todayDrafts(emrPatientId: String): List<Draft>        // 임시: GET /api/patients/{id}/drafts?date=today
+    suspend fun startVisit(body: VisitStartRequest): Visit            // POST /api/visits
+    suspend fun endVisit(visitId: String, body: VisitEndRequest): Visit // POST /api/visits/{id}/end
+    suspend fun todayVisits(emrPatientId: String): List<Visit>        // 실서버에 아직 없음 → 빈 목록
+    suspend fun todayDrafts(emrPatientId: String): List<Draft>        // GET /api/drafts?emrPatientId=&date=오늘
+    suspend fun createAudioUpload(body: AudioUploadCreateRequest): AudioUploadCreateResponse // POST /api/audio-assets
+    /** 발급받은 주소로 파일을 직접 올린다. 서버를 거치지 않는다 */
+    suspend fun uploadAudio(url: String, headers: Map<String, String>, file: File)
+    suspend fun completeAudioUpload(audioAssetId: String, body: AudioUploadCompleteRequest): AudioAssetResponse
+    /** body 는 CaptureResult.toJson() 에 앱이 채우는 값을 더한 JSON. POST /api/captures (202) */
+    suspend fun submitCapture(body: String): CaptureCreateResponse
+    /** 접수 뒤 초안이 만들어졌는지. 아직이면 null. GET /api/captures/{id}/draft */
+    suspend fun captureDraft(captureId: String): String?
+    /** 경보 현장 확인. result: FALL / NOT_FALL. POST /api/alerts/{id}/confirm */
+    suspend fun confirmAlert(alertId: String, result: String): AlertConfirmResponse
+    /** 병동 경보 전체(열린 것 + 확인·종료된 것) 최신순. GET /api/alerts. 앱을 켤 때 열린 경보·경보 내역을 채운다 */
+    suspend fun alerts(): List<SafetyEvent>
     /** 병동 실시간 구독. 연결이 끊기면 Flow가 예외로 끝난다(SocketClosedException) */
     fun messages(wardId: String): Flow<Envelope>
 }
 
 val gson: Gson = GsonBuilder().create()
 
-/** 실서버. baseUrl 예: http://192.168.0.10:8080 */
-class RemoteApi(private val baseUrl: String, private val token: String?) : NightingaleApi {
+/** 오늘 날짜(병원 시간대). 서버 초안 목록의 date 형식 */
+fun todaySeoul(): String = LocalDate.now(ZoneId.of("Asia/Seoul")).toString()
+
+// 서버 방문 응답. 방문 저장은 서버에서 아직 예시 응답이라 환자가 비어 올 수 있다
+private class VisitStartBody(val visitId: String, val patientId: String?)
+private class VisitEndBody(val endedAt: String)   // 서버는 종료 시각만 받는다
+
+/**
+ * 실서버. baseUrl 예: https://server.example.com
+ * @param extraPatientIds 장치 목록에 환자 연결이 없어도 상세를 받아 올 환자 ID(명단 API가 생기기 전 임시, Settings.patientIds)
+ */
+class RemoteApi(private val baseUrl: String, private val token: String?, private val extraPatientIds: List<String> = emptyList()) : NightingaleApi {
     private val client = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
@@ -66,29 +94,106 @@ class RemoteApi(private val baseUrl: String, private val token: String?) : Night
         }
         res.use {
             val body = it.body?.string().orEmpty()
-            if (!it.isSuccessful) throw ApiException(it.code, "HTTP ${it.code}: ${body.take(200)}")
-            if (T::class == Unit::class) Unit as T else gson.fromJson(body, T::class.java)
+            if (!it.isSuccessful) throw ApiException(it.code, problemMessage(it.code, body))
+            when (T::class) {
+                Unit::class -> Unit as T
+                String::class -> body as T          // 배열 응답은 호출한 쪽이 직접 변환한다(getList)
+                else -> gson.fromJson(body, T::class.java)
+            }
         }
     }
+
+    /** 서버 오류는 ProblemDetail {detail, code}. detail을 보여 주고 없으면 상태 코드 */
+    private fun problemMessage(code: Int, body: String): String = try {
+        val o = gson.fromJson(body, com.google.gson.JsonObject::class.java)
+        val detail = o?.get("detail")?.asString
+        val c = o?.get("code")?.asString
+        if (detail != null) "$detail" + (c?.let { " ($it)" } ?: "") else "HTTP $code: ${body.take(200)}"
+    } catch (_: Exception) { "HTTP $code: ${body.take(200)}" }
 
     private suspend inline fun <reified T> get(path: String): T = call(req(path).get().build())
     private suspend inline fun <reified T> post(path: String, body: Any?): T =
         call(req(path).post(gson.toJson(body ?: emptyMap<String, Any>()).toRequestBody(json)).build())
-    private suspend inline fun <reified T> put(path: String, body: Any): T =
-        call(req(path).put(gson.toJson(body).toRequestBody(json)).build())
+    private suspend inline fun <reified T> patch(path: String, body: Any): T =
+        call(req(path).patch(gson.toJson(body).toRequestBody(json)).build())
+    private suspend inline fun <reified T> getList(path: String): List<T> =
+        withContext(Dispatchers.IO) {
+            val text: String = call(req(path).get().build())
+            gson.fromJson(text, com.google.gson.reflect.TypeToken.getParameterized(List::class.java, T::class.java).type)
+        }
 
     override suspend fun login(req: LoginRequest): LoginResponse = post("/api/auth/login", req)
-    override suspend fun snapshot(wardId: String): WardSnapshot = get("/api/wards/$wardId/snapshot")
-    override suspend fun pending(wardId: String): PendingList = get("/api/wards/$wardId/pending")
-    override suspend fun draft(draftId: String): Draft = get("/api/drafts/$draftId")
-    override suspend fun updateDraft(draftId: String, body: DraftUpdate): Draft = put("/api/drafts/$draftId", body)
-    override suspend fun confirmDraft(draftId: String, body: DraftConfirm): Draft = post("/api/drafts/$draftId/confirm", body)
-    override suspend fun startVisit(body: VisitStartRequest): Visit = post("/api/visits", body)
-    override suspend fun endVisit(visitId: String, body: VisitEndRequest): Visit = post("/api/visits/$visitId/end", body)
-    override suspend fun todayVisits(emrPatientId: String): List<Visit> =
-        gson.fromJson(get<String>("/api/patients/$emrPatientId/visits?date=today"), Array<Visit>::class.java).toList()
+
+    /**
+     * 병동 환자 명단 API(POS-06)가 아직 없어 장치 목록(태그–환자 연결 포함)으로 환자를 찾고 한 명씩 상세를 받는다.
+     * 도면은 서버에 없으므로 null(앱 내장 map_ward.json 사용). 위치·열린 경보는 WebSocket으로 받는다.
+     */
+    override suspend fun snapshot(wardId: String): WardSnapshot {
+        val devices: List<DeviceDto> = try { getList("/api/wards/$wardId/devices") } catch (e: ApiException) { emptyList() }
+        val tags = devices.filter { it.kind == "patient_tag" }
+        val ids = (tags.mapNotNull { it.emrPatientId } + extraPatientIds).distinct()
+        val patients = ids.mapNotNull { pid ->
+            val p: PatientDetailDto = try { get("/api/patients/$pid") } catch (e: ApiException) { return@mapNotNull null }
+            if (p.status != null && p.status != "ADMITTED") return@mapNotNull null   // 퇴원 환자 제외
+            val tagCode = tags.firstOrNull { it.emrPatientId == pid }?.deviceId ?: p.tagId
+            val tag = tags.firstOrNull { it.deviceId == tagCode }
+            Patient(
+                emrPatientId = p.emrPatientId, name = p.name, zoneId = null,
+                roomLabel = p.roomName ?: "", bedLabel = p.bedNo?.let { "${it}번 침상" } ?: "",
+                fallHighRisk = p.fallHighRisk, tagId = tagCode, tagUwbAddress = tag?.uwbAddress,
+            )
+        }
+        return WardSnapshot(
+            wardId = wardId, wardName = wardId, seq = 0, layout = null,
+            patients = patients,
+            devices = devices.map { DeviceStatus(it.deviceId, it.kind, it.deviceId, it.online, it.battery, it.lastSeenAt) },
+        )
+    }
+
+    override suspend fun pending(wardId: String): PendingList = PendingList()   // 서버에 미처리 목록 API 없음
+
+    override suspend fun draft(draftId: String): Draft = get<DraftReviewDto>("/api/drafts/$draftId").toDraft()
+
+    override suspend fun updateDraft(draftId: String, body: DraftUpdate): Draft {
+        val fields = listOf(
+            DraftFieldValue("focus", body.focus), DraftFieldValue("data", body.data),
+            DraftFieldValue("action", body.action), DraftFieldValue("response", body.response),
+        )
+        patch<DraftUpdateResponse>("/api/drafts/$draftId/fields", DraftFieldsUpdateRequest(body.version, fields))
+        return draft(draftId)
+    }
+
+    override suspend fun confirmDraft(draftId: String, body: DraftConfirm): Draft =
+        throw ApiException(501, "서버에 초안 확정 API가 아직 없습니다. 확정은 대시보드(웹)에서 합니다")
+
+    override suspend fun startVisit(body: VisitStartRequest): Visit {
+        val r = post<VisitStartBody>("/api/visits", body)
+        return Visit(r.visitId, r.patientId.orEmpty(), "", body.startedAt, null, "uwb")
+    }
+    override suspend fun endVisit(visitId: String, body: VisitEndRequest): Visit {
+        post<Unit>("/api/visits/$visitId/end", VisitEndBody(body.endedAt))
+        return Visit(visitId, "", "", "", body.endedAt, "uwb")
+    }
+    override suspend fun createAudioUpload(body: AudioUploadCreateRequest): AudioUploadCreateResponse = post("/api/audio-assets", body)
+    override suspend fun uploadAudio(url: String, headers: Map<String, String>, file: File) {
+        val b = Request.Builder().url(url).put(file.asRequestBody(null)) // Content-Type 은 서명된 헤더를 그대로 쓴다
+        headers.forEach { (k, v) -> b.header(k, v) }
+        call<Unit>(b.build())
+    }
+    override suspend fun completeAudioUpload(audioAssetId: String, body: AudioUploadCompleteRequest): AudioAssetResponse =
+        post("/api/audio-assets/$audioAssetId/complete", body)
+    override suspend fun submitCapture(body: String): CaptureCreateResponse =
+        call(req("/api/captures").post(body.toRequestBody(json)).build())
+    override suspend fun captureDraft(captureId: String): String? =
+        get<CaptureDraftResponse>("/api/captures/$captureId/draft").draftId
+    override suspend fun confirmAlert(alertId: String, result: String): AlertConfirmResponse =
+        post("/api/alerts/$alertId/confirm", AlertConfirmRequest(result))
+    override suspend fun alerts(): List<SafetyEvent> =
+        get<AlertPageDto>("/api/alerts?page=0&size=100").items.map { it.toEvent() }
+
+    override suspend fun todayVisits(emrPatientId: String): List<Visit> = emptyList()   // 서버에 방문 조회 API 없음(424)
     override suspend fun todayDrafts(emrPatientId: String): List<Draft> =
-        gson.fromJson(get<String>("/api/patients/$emrPatientId/drafts?date=today"), Array<Draft>::class.java).toList()
+        getList<DraftSummaryDto>("/api/drafts?emrPatientId=$emrPatientId&date=${todaySeoul()}").map { it.toDraft(emrPatientId) }
 
     /**
      * WebSocket. 토큰은 URL이 아니라 서브프로토콜로 보낸다(backend README: ['bearer', accessToken]).
@@ -107,7 +212,13 @@ class RemoteApi(private val baseUrl: String, private val token: String?) : Night
                 close(SocketClosedException(code, reason))
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                close(ApiException(response?.code ?: -1, "WebSocket 실패: ${t.message}"))
+                val code = response?.code ?: -1
+                val why = when (code) {
+                    401 -> "토큰 없음·만료 (다시 로그인)"
+                    403 -> "다른 병동의 토큰"
+                    else -> t.message
+                }
+                close(ApiException(code, "WebSocket 실패: $why"))
             }
         })
         awaitClose { socket.close(1000, "bye") }

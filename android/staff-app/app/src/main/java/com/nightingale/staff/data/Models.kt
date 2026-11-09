@@ -33,7 +33,8 @@ data class Patient(
     val roomLabel: String,
     val bedLabel: String,
     val fallHighRisk: Boolean,
-    val tagId: String?,
+    val tagId: String?,                // 서버 장치 코드(patient-tag-01). 방문·접수에 보내는 값
+    val tagUwbAddress: String? = null, // 그 태그의 UWB 주소("33:33"). 폰 근접 측거에 쓰는 값
 )
 data class DeviceStatus(
     val deviceId: String, val kind: String, val label: String,
@@ -72,6 +73,38 @@ data class SafetyEvent(
     val closedAt: String?,
     val draftId: String?,
 )
+
+/**
+ * 서버 safety.event.* payload(backend SafetyEventPayload). 앱 모델과 거의 같지만 bedNo가 숫자고 evidence·emrPatientId가 null일 수 있어
+ * 한 번 받아서 SafetyEvent로 바꾼다. 가짜 서버가 보내는 SafetyEvent JSON도 그대로 읽힌다.
+ */
+data class SafetyEventDto(
+    val id: String,
+    val kind: String? = null,
+    val status: String? = null,
+    val result: String? = null,
+    val emrPatientId: String? = null,
+    val occurredAt: String? = null,
+    val zoneId: String? = null,
+    val roomLabel: String? = null,
+    val bedLabel: String? = null,
+    val bedNo: Int? = null,
+    val evidence: String? = null,
+    val receivedCount: Int? = null,
+    val deliveryFailed: Boolean? = null,
+    val arrivedBy: String? = null,
+    val arrivedAt: String? = null,
+    val closedAt: String? = null,
+    val draftId: String? = null,
+) {
+    fun toEvent() = SafetyEvent(
+        id = id, kind = kind ?: "fall_suspected", status = status ?: "open", result = result,
+        emrPatientId = emrPatientId ?: "", occurredAt = occurredAt ?: "", zoneId = zoneId, roomLabel = roomLabel,
+        bedLabel = bedLabel ?: bedNo?.let { "${it}번 침상" }, evidence = evidence ?: "",
+        receivedCount = receivedCount ?: 0, deliveryFailed = deliveryFailed ?: false,
+        arrivedBy = arrivedBy, arrivedAt = arrivedAt, closedAt = closedAt, draftId = draftId,
+    )
+}
 data class Visit(
     val id: String,
     val emrPatientId: String,
@@ -148,6 +181,98 @@ data class LoginResponse(val accessToken: String, val tokenType: String, val exp
 
 // ---- 앱 전용 (임시 — 백엔드와 확정 필요) ----
 /** 방문 시작. 앱이 UWB 근접으로 판단했을 때 보낸다. 서버는 tagId → 환자 매핑, 열린 경보의 도착 기록을 한다 */
-data class VisitStartRequest(val tagId: String, val method: String = "uwb", val startedAt: String)
+data class VisitStartRequest(val tagId: String, val source: String = "AUTO", val startedAt: String)
 /** 방문 종료. endType: out_of_range(30 cm 밖 30초) / other_patient(다른 환자 방문 시작) / timeout(30분) / manual */
 data class VisitEndRequest(val endType: String, val endedAt: String)
+
+// ---- 음성 업로드·접수 (CHT-01). 서버 charting/dto 와 같은 필드 ----
+data class AudioUploadCreateRequest(val clientUploadId: String, val mimeType: String, val sizeBytes: Long, val checksum: String)
+data class AudioUploadCreateResponse(
+    val audioAssetId: String,
+    val status: String,                  // UPLOAD_PENDING / READY
+    val uploadUrl: String? = null,       // READY 면 null
+    val uploadHeaders: Map<String, String>? = null,
+)
+data class AudioUploadCompleteRequest(val checksum: String, val durationMs: Long)
+data class AudioAssetResponse(val audioAssetId: String, val status: String, val durationMs: Long)
+data class CaptureCreateResponse(val captureId: String)
+/** GET /api/captures/{id}/draft. 초안이 아직 없으면 draftId=null (1초 간격, 30초까지 다시 묻는다) */
+data class CaptureDraftResponse(val captureId: String, val draftId: String?)
+
+// ---- 실서버 응답 모양 (backend dto). RemoteApi가 받아서 위의 앱 모델로 바꾼다 ----
+/** GET /api/wards/{wardId}/devices 한 건 */
+data class DeviceDto(
+    val deviceId: String, val kind: String, val board: String?, val uwbAddress: String?,
+    val wardId: String?, val staffId: String?, val emrPatientId: String?,
+    val online: Boolean = false, val battery: Int? = null, val lastSeenAt: String? = null,
+)
+/** GET /api/patients/{id} */
+data class PatientDetailDto(
+    val emrPatientId: String, val name: String, val roomName: String?, val bedNo: Int?,
+    val fallHighRisk: Boolean = false, val diagnosis: String? = null, val status: String? = null, val tagId: String?,
+    val emrStale: Boolean = false,
+)
+/** GET /api/drafts?emrPatientId=&date= 한 건 (목록용). 필드 현재 값만 있고 발화·근거는 없다 */
+data class DraftSummaryDto(
+    val draftId: String, val captureId: String, val version: Int, val status: String, val templateType: String?,
+    val capturedAt: String?, val confirmedAt: String?, val fields: List<DraftFieldValue> = emptyList(),
+)
+data class DraftFieldValue(val fieldKey: String, val value: String?)
+/** GET /api/drafts/{id} (검토용 상세) 중 앱이 쓰는 부분 */
+data class DraftReviewDto(
+    val draftId: String, val captureId: String, val version: Int, val status: String, val templateType: String?,
+    val confirmedAt: String?, val confirmedBy: String?, val copiedAt: String?,
+    val patientMatch: PatientMatchDto?, val utterances: List<UtteranceDto> = emptyList(), val fields: List<DraftFieldValue> = emptyList(),
+)
+data class PatientMatchDto(val status: String?, val method: String?, val patientId: String?, val reason: String?, val candidates: List<PatientCandidateDto> = emptyList())
+data class PatientCandidateDto(val tagId: String?, val patientId: String?, val displayName: String?, val roomName: String?, val bedNo: Int?)
+data class UtteranceDto(val sequence: Int, val speaker: String?, val text: String?, val startMs: Long?, val endMs: Long?)
+/** PATCH /api/drafts/{id}/fields */
+data class DraftFieldsUpdateRequest(val version: Int, val fields: List<DraftFieldValue>)
+data class DraftUpdateResponse(val draftId: String, val version: Int, val status: String, val updatedAt: String?)
+/** GET /api/alerts?emrPatientId=&page=&size= (S15P31C101-605). 토큰의 병동, 발생 시각 최신순, OPEN·CONFIRMED·CLOSED 모두 */
+data class AlertPageDto(val items: List<AlertSummaryDto> = emptyList(), val page: Int = 0, val size: Int = 0, val totalElements: Long = 0, val totalPages: Int = 0)
+data class AlertSummaryDto(
+    val alertId: String, val type: String?, val status: String?, val result: String?, val emrPatientId: String?,
+    val roomName: String?, val bedNo: Int?, val fallHighRisk: Boolean?, val source: String?,
+    val occurredAt: String?, val arrivedAt: String?, val arrivedBy: String?, val confirmedAt: String?, val confirmedBy: String?, val closedAt: String?,
+) {
+    fun toEvent() = SafetyEvent(
+        id = alertId,
+        kind = when (type) { "FALL" -> "fall"; "FALL_SUSPECT" -> "fall_suspected"; else -> type?.lowercase() ?: "fall_suspected" },
+        status = status?.lowercase() ?: "open", result = result,
+        emrPatientId = emrPatientId ?: "", occurredAt = occurredAt ?: "", zoneId = null, roomLabel = roomName,
+        bedLabel = bedNo?.let { "${it}번 침상" }, evidence = "",
+        arrivedBy = arrivedBy, arrivedAt = arrivedAt, closedAt = closedAt, draftId = null,
+    )
+}
+/** POST /api/alerts/{id}/confirm. result: FALL / NOT_FALL */
+data class AlertConfirmRequest(val result: String)
+data class AlertConfirmResponse(val alertId: String, val status: String, val result: String?, val confirmedAt: String?, val confirmedBy: String?)
+
+/** 서버 초안 → 앱 Draft. status는 앱에서 소문자, 환자는 매칭된 환자(없으면 빈 문자열), 구술 원문은 발화를 이어 붙인다 */
+fun DraftReviewDto.toDraft(): Draft {
+    val f = fields.associate { it.fieldKey to (it.value ?: "") }
+    val dictation = utterances.sortedBy { it.sequence }.joinToString("\n") { u ->
+        val who = when (u.speaker) { "NURSE" -> "간호사"; "PATIENT" -> "환자"; "OTHER" -> "기타"; else -> "미상" }
+        "$who: ${u.text.orEmpty()}"
+    }
+    return Draft(
+        id = draftId, version = version, status = status.lowercase(), source = DraftSource("capture", captureId),
+        emrPatientId = patientMatch?.patientId ?: "",
+        focus = f["focus"] ?: "", data = f["data"] ?: "", action = f["action"] ?: "", response = f["response"] ?: "",
+        dictation = dictation, generatedBy = "llm", fallCheckResult = null,
+        confirmedBy = confirmedBy, confirmedAt = confirmedAt, copiedAt = copiedAt,
+    )
+}
+
+fun DraftSummaryDto.toDraft(emrPatientId: String): Draft {
+    val f = fields.associate { it.fieldKey to (it.value ?: "") }
+    return Draft(
+        id = draftId, version = version, status = status.lowercase(), source = DraftSource("capture", captureId),
+        emrPatientId = emrPatientId,
+        focus = f["focus"] ?: "", data = f["data"] ?: "", action = f["action"] ?: "", response = f["response"] ?: "",
+        dictation = "", generatedBy = "llm", fallCheckResult = null,
+        confirmedBy = null, confirmedAt = confirmedAt, copiedAt = null,
+    )
+}

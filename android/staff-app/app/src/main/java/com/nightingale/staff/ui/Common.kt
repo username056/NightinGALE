@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.VisualTransformation
 import com.nightingale.staff.ui.theme.Blue
 import com.nightingale.staff.ui.theme.Gray100
 import com.nightingale.staff.ui.theme.Gray200
@@ -147,9 +148,9 @@ fun SecondaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolea
 }
 
 @Composable
-fun AppTextField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, minLines: Int = 1) {
+fun AppTextField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, minLines: Int = 1, visualTransformation: VisualTransformation = VisualTransformation.None) {
     OutlinedTextField(
-        value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, enabled = enabled, minLines = minLines, singleLine = minLines == 1,
+        value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, enabled = enabled, minLines = minLines, singleLine = minLines == 1, visualTransformation = visualTransformation,
         shape = RoundedCornerShape(12.dp),
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Blue, unfocusedBorderColor = Gray200, disabledBorderColor = Gray100, disabledTextColor = Gray700),
     )
