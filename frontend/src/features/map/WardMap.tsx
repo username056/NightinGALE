@@ -1,6 +1,6 @@
 // 병동 지도. 좌표(m)를 viewBox 에 그대로 쓰고, 남은 폭을 채우도록 비율을 지켜 늘린다(계획서 3절).
 // 그리는 순서: 구역 → 침상 → 벽·출입문 → 장치(앵커·mmWave) → 구역 라벨 → 환자 위치
-import { useId } from 'react'
+import { useId, type CSSProperties } from 'react'
 import type { Patient, Position, SafetyEventKind, WardLayout } from '../../api/types.ts'
 import { centroid, polygonArea, viewBoxOf } from '../../lib/geometry.ts'
 import { FloorPlanLayer } from './FloorPlanLayer.tsx'
@@ -29,6 +29,7 @@ interface Props {
 }
 
 const NONE: ReadonlyMap<string, SafetyEventKind> = new Map()
+const MOVE_HALF_SECOND = { '--marker-move': '0.5s' } as CSSProperties
 
 export function WardMap({
   layout,
@@ -46,7 +47,8 @@ export function WardMap({
   const [minX, minY, maxX, maxY] = layout.bounds
 
   return (
-    <div className={styles.map}>
+    // 평면도(실험실): 위치가 0.5초마다 오므로 마커도 0.5초에 걸쳐 이어서 옮긴다
+    <div className={styles.map} style={layout.plan ? MOVE_HALF_SECOND : undefined}>
       <svg
         className={styles.svg}
         viewBox={viewBoxOf(layout.bounds, PADDING_M, layout.plan ? PLAN_LEGEND_M : 0)}

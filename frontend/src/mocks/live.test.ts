@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { pointInPolygon } from '../lib/geometry.ts'
 import { LAB_ANCHORS, labLayout, toMap } from './labLayout.ts'
-import { parseLiveMessage } from './live.ts'
+import { applyLiveText, parseLiveMessage, parseRangeMessage } from './live.ts'
 import { MockWard } from './ward.ts'
 
 beforeEach(() => {
@@ -58,6 +58,20 @@ describe('parseLiveMessage', () => {
   })
 })
 
+describe('parseRangeMessage', () => {
+  test('ng-relay 가 넘겨준 uwb.range 를 읽고, 위치 메시지는 null', () => {
+    const payload = {
+      anchorId: 'c33-02',
+      tagId: 'patient-tag-01',
+      gatewayId: 'c33-02',
+      receivedAt: '2026-11-09T01:00:00Z',
+      ranges: [{ ms: 1, status: 0, distanceCm: 120 }],
+    }
+    expect(parseRangeMessage(JSON.stringify({ type: 'uwb.range', payload }))).toEqual(payload)
+    expect(parseRangeMessage('{"x":1,"y":2,"state":"valid","measuredAt":"t"}')).toBeNull()
+  })
+})
+
 describe('MockWard 실험실 모드', () => {
   function setup() {
     const ward = new MockWard()
@@ -109,5 +123,93 @@ describe('MockWard 실험실 모드', () => {
       status: 'not_monitoring',
       reason: 'position_unknown',
     })
+  })
+})
+
+describe('서버 병동 WebSocket 봉투(?lab=1)', () => {
+  function setup() {
+    const ward = new MockWard()
+    ward.useLab(labLayout, 'patient-tag-01')
+    const messages: { type: string; payload: Record<string, unknown> }[] = []
+    ward.connect((text) => messages.push(JSON.parse(text)))
+    const send = (type: string, payload: Record<string, unknown>) =>
+      applyLiveText(ward, 'patient-tag-01', JSON.stringify({ type, seq: 1, ts: 't', payload }))
+    return { ward, messages, send }
+  }
+  const serverPosition = (x: number, y: number, emrPatientId = 'P-REAL-1') => ({
+    targetId: 'patient-tag-01',
+    targetKind: 'patient_tag',
+    emrPatientId,
+    x,
+    y,
+    zoneId: 'room-101',
+    state: 'valid',
+    measuredAt: '2026-11-09T05:00:00Z',
+    replay: false,
+  })
+
+  test('위치 서버가 계산한 position.updated 를 박OO 위치로 넣는다(다른 태그는 무시)', () => {
+    const { messages, send } = setup()
+    send('position.updated', serverPosition(10.5, 3.1))
+    send('position.updated', { ...serverPosition(1, 1), targetId: 'tag-other' })
+    const sent = messages.filter((m) => m.type === 'position.updated')
+    expect(sent).toHaveLength(1)
+    expect(sent[0].payload).toMatchObject({
+      emrPatientId: 'p-park',
+      x: 10.5,
+      y: 3.1,
+      replay: false,
+    })
+  })
+
+  test('서버 낙상 경보를 박OO 경보로 옮기고, 서버에서 닫히면 닫는다', () => {
+    const { ward, messages, send } = setup()
+    send('position.updated', serverPosition(10.5, 3.1)) // 서버에서 태그에 연결된 환자를 알게 된다
+    send('safety.event.created', {
+      id: 'srv-1',
+      kind: 'fall_suspected',
+      status: 'open',
+      emrPatientId: 'P-REAL-1',
+    })
+    send('safety.event.created', {
+      id: 'srv-2',
+      kind: 'fall',
+      status: 'open',
+      emrPatientId: 'P-OTHER',
+    })
+    const open = ward.snapshot().openEvents
+    expect(open.filter((e) => e.emrPatientId === 'p-park').map((e) => e.kind)).toEqual([
+      'fall_suspected',
+    ])
+    expect(open.find((e) => e.emrPatientId === 'p-park')?.evidence).toBe(
+      '태그 가속도 낙상 판정(서버)',
+    )
+    send('safety.event.updated', {
+      id: 'srv-1',
+      kind: 'fall_suspected',
+      status: 'closed',
+      result: 'FALL',
+      emrPatientId: 'P-REAL-1',
+      closedAt: '2026-11-09T05:01:00Z',
+    })
+    expect(ward.snapshot().openEvents.some((e) => e.emrPatientId === 'p-park')).toBe(false)
+    expect(messages.filter((m) => m.type === 'safety.event.updated').at(-1)?.payload).toMatchObject(
+      {
+        status: 'closed',
+        result: 'FALL',
+      },
+    )
+  })
+
+  test('uwb.range 봉투는 앵커 신호로 보낸다', () => {
+    const { messages, send } = setup()
+    send('uwb.range', {
+      anchorId: 'B',
+      tagId: 'patient-tag-01',
+      gatewayId: 'c33-03',
+      receivedAt: '2026-11-09T05:00:00Z',
+      ranges: [{ ms: 1, status: 0, distanceCm: 410 }],
+    })
+    expect(messages.some((m) => m.type === 'uwb.range')).toBe(true)
   })
 })

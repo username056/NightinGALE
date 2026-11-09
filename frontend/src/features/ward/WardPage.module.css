@@ -35,6 +35,49 @@
   border-left: 1px solid var(--color-border);
 }
 
+/*
+ * 앵커 신호가 있는 화면(실험실 모드): 오른쪽 열을 바탕색으로 두고 환자·미처리·장치 상태를
+ * 둥근 카드로 띄운다. 앵커 신호는 내용만큼, 환자·미처리가 남은 높이를 나눈다
+ */
+.side[data-signals] {
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 8px;
+  background: var(--color-bg);
+}
+
+.side[data-signals] .panel {
+  overflow: hidden;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+}
+
+.side[data-signals] .panel + .panel {
+  border-top: 1px solid var(--color-border);
+}
+
+/* 장치 상태(앵커 신호): 환자·미처리와 다른 데이터라 제목을 작게 둔 별도 카드 */
+.system {
+  min-height: 0;
+}
+
+.systemCard {
+  overflow: hidden;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+}
+
+.systemTitle {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+  border-bottom: 1px solid var(--color-border);
+}
+
 .panel {
   display: flex;
   flex-direction: column;

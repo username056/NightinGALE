@@ -6,6 +6,7 @@ import type {
   PatientChange,
   Position,
   SafetyEvent,
+  UwbRangePayload,
   Visit,
 } from '../api/types.ts'
 
@@ -29,6 +30,8 @@ export interface MessagePayloads {
   'device.status': DeviceStatus
   'monitoring.changed': MonitoringChange
   'patient.changed': PatientChange
+  /** 앵커가 잰 거리(백엔드 nightingale.fall.uwb-debug 가 켜져 있을 때만). 앵커 신호 상태에 쓴다 */
+  'uwb.range': UwbRangePayload
 }
 
 export type MessageType = keyof MessagePayloads

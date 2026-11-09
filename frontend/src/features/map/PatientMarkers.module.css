@@ -1,6 +1,7 @@
 /* 단위는 m(viewBox). 상태별 색은 index.css 의 --position-* */
+/* 새 위치까지 이어서 움직이는 시간. 재생(0.2초 간격)은 0.2초, 실험실 평면도(서버 0.5초 간격)는 지도가 0.5초로 바꾼다 */
 .marker {
-  transition: transform 0.2s linear;
+  transition: transform var(--marker-move, 0.2s) linear;
 }
 
 .dot {

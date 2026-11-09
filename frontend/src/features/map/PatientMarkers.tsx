@@ -2,7 +2,7 @@
 // valid 실선, degraded 반투명, stale 점선 + "n초 전", unknown 은 점 없이 마지막 구역에 이름만.
 // 열린 경보가 있는 환자는 경보 종류의 모양·색(AlertShape), 고른 환자는 고리로 강조한다.
 // 누르면 환자 카드와 함께 강조된다.
-import type { KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import type { Patient, Position, SafetyEventKind, WardLayout } from '../../api/types.ts'
 import type { Projection } from '../../lib/geometry.ts'
 import { formatAgo, formatTimeWithSeconds } from '../../lib/time.ts'
@@ -13,6 +13,10 @@ import { svgPoint, zoneLabelPoint } from './projection.ts'
 
 /** 구역 이름 아래로 위치 미상 환자를 한 줄씩 쌓는 간격(m) */
 const LINE_M = 0.42
+/** 이보다 크게 움직이거나 구역이 바뀌면 이어서 옮기지 않고 바로 옮긴다(벽을 미끄러져 통과하는 것처럼 보이지 않게) */
+const SNAP_M = 2
+
+type Seen = Record<string, { x: number; y: number; zoneId: string | null; gen: number }>
 
 interface Props {
   layout: WardLayout
@@ -41,6 +45,28 @@ export function PatientMarkers({
   const tags = positions.filter((p) => p.targetKind === 'patient_tag')
   const located = tags.filter((p) => p.state !== 'unknown' && p.x !== null && p.y !== null)
   const lost = tags.filter((p) => !located.includes(p))
+
+  // 마커는 CSS transition 으로 새 위치까지 이어서 움직인다(--marker-move). 크게 튀거나 구역이 바뀌면 key 를 바꿔
+  // 새로 그린다(바로 옮김). 직전 위치는 렌더 중 상태 조정으로 기억한다
+  const [seen, setSeen] = useState<Seen>({})
+  let next: Seen | null = null
+  for (const p of located) {
+    const prev = seen[p.targetId]
+    const jump =
+      prev &&
+      (Math.hypot(p.x! - prev.x, p.y! - prev.y) > SNAP_M || (prev.zoneId ?? null) !== p.zoneId)
+    if (!prev || prev.x !== p.x || prev.y !== p.y || prev.zoneId !== p.zoneId) {
+      next ??= { ...seen }
+      next[p.targetId] = {
+        x: p.x!,
+        y: p.y!,
+        zoneId: p.zoneId,
+        gen: (prev?.gen ?? 0) + (jump ? 1 : 0),
+      }
+    }
+  }
+  const current = next ?? seen
+  if (next) setSeen(next)
 
   // 위치 미상은 마지막 구역별로 모은다. 구역도 모르면 도면 아래 여백에 둔다
   const byZone = new Map<string | null, Position[]>()
@@ -100,7 +126,7 @@ export function PatientMarkers({
         const alertKind = p.emrPatientId ? alerted.get(p.emrPatientId) : undefined
         return (
           <g
-            key={p.targetId}
+            key={`${p.targetId}:${current[p.targetId]?.gen ?? 0}`}
             className={styles.marker}
             data-state={p.state}
             // CSS transform 이라 새 위치로 부드럽게 옮겨 간다. SVG 안에서 px 는 viewBox 단위(m)다

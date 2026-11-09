@@ -196,3 +196,49 @@ describe('applyMessage: 종류별', () => {
     expect(next.positions).toBe(state.positions)
   })
 })
+
+describe('applyMessage: uwb.range(앵커 신호)', () => {
+  const range = (seq: number, receivedAt: string, ranges: [number, number][]) =>
+    envelope(seq, 'uwb.range', {
+      anchorId: 'B',
+      tagId: 'patient-tag-01',
+      gatewayId: 'c33-03',
+      receivedAt,
+      ranges: ranges.map(([status, distanceCm], i) => ({ ms: i * 108, status, distanceCm })),
+    })
+
+  test('앵커별로 묶음 수·성공 수·마지막 거리를 쌓는다', () => {
+    let s = applyMessage(
+      base(),
+      range(11, '2026-10-28T12:40:00.000Z', [
+        [0, 410],
+        [0, 412],
+      ]),
+    )
+    s = applyMessage(
+      s,
+      range(12, '2026-10-28T12:40:00.500Z', [
+        [0, 415],
+        [2, 0xffff],
+      ]),
+    )
+    const b = s.anchorSignals.B
+    expect(b.batches).toEqual([
+      [Date.parse('2026-10-28T12:40:00.000Z'), 2, 2],
+      [Date.parse('2026-10-28T12:40:00.500Z'), 1, 2],
+    ])
+    expect(b.lastDistanceCm).toBe(415)
+    expect(b.lastAt).toBe(Date.parse('2026-10-28T12:40:00.500Z'))
+  })
+
+  test('10초 지난 묶음은 버리고, 실패만 온 묶음은 마지막 거리를 바꾸지 않는다', () => {
+    let s = applyMessage(base(), range(11, '2026-10-28T12:40:00Z', [[0, 410]]))
+    s = applyMessage(s, range(12, '2026-10-28T12:40:11Z', [[2, 0xffff]]))
+    expect(s.anchorSignals.B.batches).toHaveLength(1)
+    expect(s.anchorSignals.B.lastDistanceCm).toBe(410)
+  })
+
+  test('스냅샷에서 시작하면 비어 있다', () => {
+    expect(base().anchorSignals).toEqual({})
+  })
+})
