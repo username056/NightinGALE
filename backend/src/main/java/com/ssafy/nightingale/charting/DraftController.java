@@ -3,6 +3,8 @@ package com.ssafy.nightingale.charting;
 import com.ssafy.nightingale.charting.dto.DraftConfirmRequest;
 import com.ssafy.nightingale.charting.dto.DraftConfirmResponse;
 import com.ssafy.nightingale.charting.dto.DraftCopyCompleteResponse;
+import com.ssafy.nightingale.charting.dto.DraftDiscardRequest;
+import com.ssafy.nightingale.charting.dto.DraftDiscardResponse;
 import com.ssafy.nightingale.charting.dto.DraftFieldsUpdateRequest;
 import com.ssafy.nightingale.charting.dto.DraftHistoryResponse;
 import com.ssafy.nightingale.charting.dto.DraftPatientAssignRequest;
@@ -13,6 +15,7 @@ import com.ssafy.nightingale.charting.dto.DraftUpdateResponse;
 import com.ssafy.nightingale.charting.send.DraftResendService;
 import com.ssafy.nightingale.charting.service.DraftConfirmService;
 import com.ssafy.nightingale.charting.service.DraftCopyService;
+import com.ssafy.nightingale.charting.service.DraftDiscardService;
 import com.ssafy.nightingale.charting.service.DraftQueryService;
 import com.ssafy.nightingale.charting.service.DraftService;
 import com.ssafy.nightingale.global.exception.BusinessException;
@@ -62,6 +65,7 @@ public class DraftController {
   private final DraftConfirmService draftConfirmService;
   private final DraftCopyService draftCopyService;
   private final DraftResendService draftResendService;
+  private final DraftDiscardService draftDiscardService;
 
   @Operation(
       summary = "환자별 차팅 초안 목록",
@@ -344,6 +348,36 @@ public class DraftController {
       throw new BusinessException(ErrorCode.COMMON_UNAUTHORIZED);
     }
     return draftConfirmService.confirm(draftId, request.version(), nurse.staffId());
+  }
+
+  @Operation(
+      summary = "확정 전 차팅 초안 폐기",
+      description =
+          "권한: NURSE. DRAFT 라운딩 초안만 폐기한다. 초안·STT·접수는 삭제하고 음성 자산 감사 행은 남긴다. "
+              + "RustFS 객체는 커밋 뒤 비동기로 삭제하며 실패하면 회수 스케줄러가 재시도한다. "
+              + "이미 폐기된 초안의 재호출은 404이며 앱은 삭제 완료로 처리한다.",
+      security = @SecurityRequirement(name = "bearer"))
+  @ApiResponse(
+      responseCode = "200",
+      content =
+          @Content(
+              mediaType = MediaType.APPLICATION_JSON_VALUE,
+              schema = @Schema(implementation = DraftDiscardResponse.class),
+              examples = @ExampleObject(value = DraftApiExamples.DISCARDED)))
+  @ApiResponse(responseCode = "400", description = "version 누락·음수")
+  @ApiResponse(responseCode = "401", description = "토큰 없음·만료")
+  @ApiResponse(responseCode = "403", description = "NURSE가 아님")
+  @ApiResponse(responseCode = "404", description = "초안 없음·이미 폐기됨")
+  @ApiResponse(responseCode = "409", description = "DRAFT 아님·버전 충돌·FALL_FOLLOWUP 폐기 불가")
+  @PostMapping("/{draftId}/discard")
+  public DraftDiscardResponse discard(
+      @Parameter(hidden = true) @AuthenticationPrincipal NurseRef nurse,
+      @PathVariable UUID draftId,
+      @Valid @RequestBody DraftDiscardRequest request) {
+    if (nurse == null) {
+      throw new BusinessException(ErrorCode.COMMON_UNAUTHORIZED);
+    }
+    return draftDiscardService.discard(draftId, request.version(), nurse.staffId());
   }
 
   @Operation(

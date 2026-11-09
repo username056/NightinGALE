@@ -54,6 +54,7 @@ public enum ErrorCode {
   CHARTING_AUDIO_NOT_UPLOADED(HttpStatus.CONFLICT, "저장소에 음성 파일이 아직 없습니다. 업로드를 마친 뒤 다시 요청하세요."),
   CHARTING_AUDIO_UPLOAD_MISMATCH(HttpStatus.CONFLICT, "업로드한 파일이 발급 때 알린 형식·크기·체크섬과 다릅니다."),
   CHARTING_AUDIO_FAILED(HttpStatus.CONFLICT, "검증에 실패한 음성 자산입니다. 새 업로드 ID 로 처음부터 다시 올리세요."),
+  CHARTING_AUDIO_DELETED(HttpStatus.CONFLICT, "초안 폐기로 삭제된 음성입니다. 새로 녹음해 다시 올려 주세요."),
   CHARTING_AUDIO_NOT_PLAYABLE(HttpStatus.CONFLICT, "재생할 수 있는 상태의 음성이 아닙니다."),
   CHARTING_STORAGE_UNAVAILABLE(
       HttpStatus.SERVICE_UNAVAILABLE, "음성 저장소를 쓸 수 없어 처리하지 못했습니다. 잠시 후 다시 시도하세요."),
@@ -63,6 +64,7 @@ public enum ErrorCode {
   CHARTING_CAPTURE_NOT_FOUND(HttpStatus.NOT_FOUND, "구술 접수를 찾을 수 없습니다."),
   CHARTING_DRAFT_VERSION_CONFLICT(HttpStatus.CONFLICT, "초안이 다른 요청에서 수정되었습니다. 최신 초안을 다시 조회하세요."),
   CHARTING_DRAFT_NOT_EDITABLE(HttpStatus.CONFLICT, "DRAFT 상태의 초안만 수정할 수 있습니다."),
+  CHARTING_DRAFT_NOT_DISCARDABLE(HttpStatus.CONFLICT, "낙상 후처리 초안은 폐기할 수 없습니다."),
   CHARTING_PATIENT_NOT_ASSIGNED(HttpStatus.CONFLICT, "환자를 지정한 뒤 초안을 확정하세요."),
   CHARTING_FOCUS_REQUIRED(HttpStatus.BAD_REQUEST, "Focus 필드는 비워 둘 수 없습니다."),
   CHARTING_ALERT_NOT_CONFIRMED(HttpStatus.CONFLICT, "현장 확인이 끝난 경보만 후처리 기록으로 확정할 수 있습니다."),

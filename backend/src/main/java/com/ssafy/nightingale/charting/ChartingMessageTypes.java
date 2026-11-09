@@ -12,5 +12,8 @@ public final class ChartingMessageTypes {
   /** 환자 미정(REVIEW_REQUIRED) 초안 저장 완료. payload {@code {dictationId(=captureId), draftId}} */
   public static final String BINDING_NEEDED = "charting.binding.needed";
 
+  /** 미처리 목록 내용이 바뀜. payload {@code {}} */
+  public static final String PENDING_CHANGED = "pending.changed";
+
   private ChartingMessageTypes() {}
 }

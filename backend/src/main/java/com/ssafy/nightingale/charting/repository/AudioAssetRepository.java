@@ -3,8 +3,10 @@ package com.ssafy.nightingale.charting.repository;
 import com.ssafy.nightingale.charting.AudioAssetStatus;
 import com.ssafy.nightingale.charting.domain.AudioAsset;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -15,6 +17,17 @@ public interface AudioAssetRepository extends JpaRepository<AudioAsset, UUID> {
 
   Optional<AudioAsset> findByOwnerStaffIdAndClientUploadId(
       String ownerStaffId, UUID clientUploadId);
+
+  List<AudioAsset>
+      findByStatusAndObjectDeletedAtIsNullAndDeletedAtLessThanEqualOrderByDeletedAtAscIdAsc(
+          AudioAssetStatus status, Instant deletedBefore, Pageable pageable);
+
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query(
+      "update AudioAsset a set a.objectDeletedAt = :now, a.updatedAt = :now"
+          + " where a.id = :id and a.status = :deleted and a.objectDeletedAt is null")
+  int markObjectDeleted(
+      @Param("id") UUID id, @Param("deleted") AudioAssetStatus deleted, @Param("now") Instant now);
 
   /**
    * 상태 전이. 현재 상태가 {@code from} 일 때만 바꿈

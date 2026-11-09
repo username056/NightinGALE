@@ -96,6 +96,11 @@ nightingale:
     create-bucket: false # local·prod 프로파일에서 true
     upload-url-ttl: 30m # 업로드 URL 유효 시간
     playback-url-ttl: 30m # 재생 URL 유효 시간. 재생 버튼을 누를 때 발급, 만료되면 다시 발급
+    deletion-recovery-interval: 1m # 폐기 뒤 삭제되지 않은 RustFS 객체 회수 간격
+    deletion-grace: 1m # 커밋 직후 worker와 겹치지 않게 회수 전 기다리는 시간
+    deletion-batch-size: 20
+    deletion-worker-threads: 1
+    deletion-queue-capacity: 100
   emr:
     base-url: ${EMR_BASE_URL:http://localhost:8091} # Mock EMR (compose 의 mock-emr)
     timeout: 3s

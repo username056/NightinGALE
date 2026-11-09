@@ -75,6 +75,11 @@ final class DraftApiExamples {
       {"draftId":"11111111-1111-1111-1111-111111111111","status":"CONFIRMED","confirmedAt":"2026-11-06T02:00:00Z","confirmedBy":"N-0001"}
       """;
 
+  static final String DISCARDED =
+      """
+      {"draftId":"11111111-1111-1111-1111-111111111111","discardedAt":"2026-11-09T06:30:00Z"}
+      """;
+
   static final String COPIED =
       """
       {"draftId":"11111111-1111-1111-1111-111111111111","status":"COPIED","copiedAt":"2026-11-06T02:10:00Z","copiedBy":"N-0001"}

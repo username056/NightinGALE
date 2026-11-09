@@ -85,7 +85,7 @@ public class CaptureWriteService {
     return capture.getId();
   }
 
-  /** 404 → 403 → 409(READY 아님) → 409(이미 사용) 순서로 판정한다. */
+  /** 404 → 403 → 409(폐기됨) → 409(READY 아님) → 409(이미 사용) 순서로 판정한다. */
   private AudioAsset usableAudio(String staffId, UUID audioAssetId) {
     AudioAsset audio =
         audioAssetRepository
@@ -93,6 +93,9 @@ public class CaptureWriteService {
             .orElseThrow(() -> new BusinessException(ErrorCode.CHARTING_AUDIO_NOT_FOUND));
     if (!audio.getOwnerStaffId().equals(staffId)) {
       throw new BusinessException(ErrorCode.CHARTING_AUDIO_NOT_OWNED);
+    }
+    if (audio.getStatus() == AudioAssetStatus.DELETED) {
+      throw new BusinessException(ErrorCode.CHARTING_AUDIO_DELETED);
     }
     // READY 면 길이가 있다(ck_audio_asset_ready_duration). null 은 방어용으로 READY 아님과 같이 본다
     if (audio.getStatus() != AudioAssetStatus.READY || audio.getDurationMs() == null) {

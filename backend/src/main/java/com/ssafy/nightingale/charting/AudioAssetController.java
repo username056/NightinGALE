@@ -61,12 +61,13 @@ public class AudioAssetController {
               + "응답의 status 는 요청 시점 기준이고 최종 상태는 complete 응답으로 확인한다"
               + "(재발급 직후 다른 complete 가 끝나도 PENDING·새 URL 이 올 수 있으며, 같은 파일을 다시 올려도 결과는 같다). "
               + "오류: 400 COMMON_INVALID_REQUEST, 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN, "
-              + "409 CHARTING_AUDIO_UPLOAD_ID_REUSED(같은 ID 에 다른 파일 정보)·CHARTING_AUDIO_FAILED(새 ID 로 다시), "
+              + "409 CHARTING_AUDIO_UPLOAD_ID_REUSED(같은 ID 에 다른 파일 정보)·CHARTING_AUDIO_FAILED(새 ID 로 다시)·"
+              + "CHARTING_AUDIO_DELETED(초안 폐기로 삭제된 음성), "
               + "503 CHARTING_STORAGE_UNAVAILABLE")
   @SecurityRequirement(name = "bearer")
   @ApiResponse(responseCode = "200", description = "발급 또는 기존 자산")
   @ApiResponse(responseCode = "400", description = "요청 값 오류(체크섬 없음·형식 틀림, 허용 안 된 형식, 100 MiB 초과)")
-  @ApiResponse(responseCode = "409", description = "업로드 ID 재사용, 실패한 자산")
+  @ApiResponse(responseCode = "409", description = "업로드 ID 재사용, 검증 실패·초안 폐기로 삭제된 음성")
   @ApiResponse(responseCode = "503", description = "저장소 공개 주소 미설정·장애")
   @PostMapping
   public AudioUploadCreateResponse issueUpload(
@@ -82,12 +83,14 @@ public class AudioAssetController {
               + "이미 READY 면 처음 결과 그대로. "
               + "오류: 404 CHARTING_AUDIO_NOT_FOUND, 403 CHARTING_AUDIO_NOT_OWNED, "
               + "409 CHARTING_AUDIO_NOT_UPLOADED(아직 업로드 전, 잠시 뒤 재시도)·CHARTING_AUDIO_UPLOAD_MISMATCH·"
-              + "CHARTING_AUDIO_FAILED(새 clientUploadId 로 처음부터), 503 CHARTING_STORAGE_UNAVAILABLE(재시도)")
+              + "CHARTING_AUDIO_FAILED(새 clientUploadId 로 처음부터)·"
+              + "CHARTING_AUDIO_DELETED(초안 폐기로 삭제된 음성), "
+              + "503 CHARTING_STORAGE_UNAVAILABLE(재시도)")
   @SecurityRequirement(name = "bearer")
   @ApiResponse(responseCode = "200", description = "READY")
   @ApiResponse(responseCode = "403", description = "다른 직원의 음성")
   @ApiResponse(responseCode = "404", description = "음성 자산 없음")
-  @ApiResponse(responseCode = "409", description = "업로드 전, 불일치, 실패한 자산")
+  @ApiResponse(responseCode = "409", description = "업로드 전, 불일치, 검증 실패·초안 폐기로 삭제된 음성")
   @ApiResponse(responseCode = "503", description = "저장소 장애. 상태는 그대로라 재시도 가능")
   @PostMapping("/{audioAssetId}/complete")
   public AudioAssetResponse complete(

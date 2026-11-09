@@ -91,6 +91,7 @@ public class AudioAssetService {
     return switch (asset.getStatus()) {
       case READY -> AudioUploadCreateResponse.ready(asset.getId());
       case FAILED -> throw new BusinessException(ErrorCode.CHARTING_AUDIO_FAILED);
+      case DELETED -> throw new BusinessException(ErrorCode.CHARTING_AUDIO_DELETED);
       case UPLOAD_PENDING -> {
         requireUploadSigning();
         yield presign(asset);
@@ -152,6 +153,7 @@ public class AudioAssetService {
         return readyResponse(asset);
       }
       case FAILED -> throw new BusinessException(ErrorCode.CHARTING_AUDIO_FAILED);
+      case DELETED -> throw new BusinessException(ErrorCode.CHARTING_AUDIO_DELETED);
       case UPLOAD_PENDING -> {
         // 아래에서 저장소 확인
       }
@@ -229,6 +231,7 @@ public class AudioAssetService {
     return switch (current.getStatus()) {
       case READY -> readyResponse(current);
       case FAILED -> throw new BusinessException(ErrorCode.CHARTING_AUDIO_FAILED);
+      case DELETED -> throw new BusinessException(ErrorCode.CHARTING_AUDIO_DELETED);
       case UPLOAD_PENDING ->
           throw new IllegalStateException("전이 0건인데 아직 UPLOAD_PENDING: " + audioAssetId);
     };
