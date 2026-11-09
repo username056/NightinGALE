@@ -2,6 +2,8 @@
 interface ImportMetaEnv {
   readonly VITE_API_BASE: string
   readonly VITE_USE_MOCK: string
+  /** 목 실험실 모드. ng-relay --pos-ws 주소(예: ws://localhost:8765). 비우면 기존 재생 */
+  readonly VITE_LAB_POS_URL?: string
 }
 
 interface ImportMeta {

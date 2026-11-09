@@ -63,6 +63,33 @@ export interface WardLayout {
   beds: Bed[]
   doors: Door[]
   mmwaveSensors: MmwaveSensor[]
+  /** 평면도 표현(선택). 있으면 지도가 벽 두께·문·창을 건축 평면도처럼 그린다. 지금은 목 실험실 도면만 쓴다 */
+  plan?: FloorPlan
+}
+
+/** 두께 있는 벽·창. thickness 는 m */
+export interface PlanWall extends Wall {
+  thickness: number
+}
+
+/**
+ * 문. a→b 가 벽의 트인 구간이다. side 는 문이 열리는(미닫이는 문짝이 놓이는) 쪽:
+ * 1 이면 a→b 진행 방향의 왼쪽, -1 이면 오른쪽(지도 좌표, y 위로)
+ */
+export interface PlanOpening {
+  id: string
+  a: Coord
+  b: Coord
+  kind: 'sliding' | 'swing' | 'double'
+  side: 1 | -1
+}
+
+export interface FloorPlan {
+  walls: PlanWall[]
+  openings: PlanOpening[]
+  windows: PlanWall[]
+  /** 막힌 벽체·샤프트. 빗금으로 칠한다 */
+  solids: { id: string; polygon: Coord[] }[]
 }
 
 // ---- 사람·장치 ----

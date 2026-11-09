@@ -2,7 +2,8 @@
 // 그리는 순서: 구역 → 침상 → 벽·출입문 → 장치(앵커·mmWave) → 구역 라벨 → 환자 위치
 import { useId } from 'react'
 import type { Patient, Position, SafetyEventKind, WardLayout } from '../../api/types.ts'
-import { viewBoxOf } from '../../lib/geometry.ts'
+import { centroid, polygonArea, viewBoxOf } from '../../lib/geometry.ts'
+import { FloorPlanLayer } from './FloorPlanLayer.tsx'
 import { MapLegend } from './MapLegend.tsx'
 import { PatientMarkers } from './PatientMarkers.tsx'
 import { projectionOf, svgPoint, svgPolygon, zoneLabelPoint } from './projection.ts'
@@ -10,6 +11,8 @@ import styles from './WardMap.module.css'
 
 /** 도면 둘레 여백(m). 바깥 벽에 붙은 앵커가 잘리지 않게 */
 const PADDING_M = 0.4
+/** 평면도 표현일 때 아래에 더 두는 여백(m). 왼쪽 아래 범례가 바깥벽·창을 가리지 않게 */
+const PLAN_LEGEND_M = 1.2
 /** 침상 크기(m). 도면에는 중심점만 있다 */
 const BED_W = 0.9
 const BED_H = 1.9
@@ -46,7 +49,7 @@ export function WardMap({
     <div className={styles.map}>
       <svg
         className={styles.svg}
-        viewBox={viewBoxOf(layout.bounds, PADDING_M)}
+        viewBox={viewBoxOf(layout.bounds, PADDING_M, layout.plan ? PLAN_LEGEND_M : 0)}
         preserveAspectRatio="xMidYMid meet"
         role="img"
         aria-label="병동 지도"
@@ -69,6 +72,8 @@ export function WardMap({
             </polygon>
           ))}
         </g>
+
+        {layout.plan && <FloorPlanLayer plan={layout.plan} projection={projection} />}
 
         <g aria-label="침상">
           {layout.beds.map((b) => {
@@ -151,6 +156,21 @@ export function WardMap({
 
         <g aria-label="구역 이름">
           {layout.zones.map((z) => {
+            if (layout.plan) {
+              // 평면도 표현: 실 이름·면적을 실 가운데에, 모든 실 같은 크기로
+              const mid = centroid(z.polygon)
+              const c = svgPoint(projection, mid.x, mid.y)
+              return (
+                <g key={z.id}>
+                  <text x={c.x} y={c.y - 0.2} textAnchor="middle" className={styles.zoneLabel}>
+                    {z.label}
+                  </text>
+                  <text x={c.x} y={c.y + 0.25} textAnchor="middle" className={styles.zoneArea}>
+                    {polygonArea(z.polygon).toFixed(1)} m²
+                  </text>
+                </g>
+              )
+            }
             const at = zoneLabelPoint(projection, z)
             return (
               <text

@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'vitest'
-import { centroid, distance, toSvgPoint, toSvgPolygon, viewBoxOf, type Bounds } from './geometry.ts'
+import {
+  centroid,
+  distance,
+  pointInPolygon,
+  polygonArea,
+  toSvgPoint,
+  toSvgPolygon,
+  viewBoxOf,
+  type Bounds,
+} from './geometry.ts'
 
 const bounds: Bounds = [0, 0, 12, 7.4]
 
@@ -48,4 +57,37 @@ test('centroid 는 꼭짓점 평균이다', () => {
 
 test('distance', () => {
   expect(distance({ x: 0, y: 0 }, { x: 3, y: 4 })).toBe(5)
+})
+
+describe('pointInPolygon', () => {
+  const square: [number, number][] = [
+    [0, 0],
+    [2, 0],
+    [2, 2],
+    [0, 2],
+  ]
+  test('안과 밖을 가른다', () => {
+    expect(pointInPolygon({ x: 1, y: 1 }, square)).toBe(true)
+    expect(pointInPolygon({ x: 3, y: 1 }, square)).toBe(false)
+    expect(pointInPolygon({ x: 1, y: -0.1 }, square)).toBe(false)
+  })
+})
+
+describe('polygonArea', () => {
+  test('사각형 넓이', () => {
+    expect(
+      polygonArea([
+        [0, 0],
+        [7.3, 0],
+        [7.3, 8.1],
+        [0, 8.1],
+      ]),
+    ).toBeCloseTo(59.13, 2)
+  })
+})
+
+describe('viewBoxOf 아래 여백', () => {
+  test('아래에만 더한다', () => {
+    expect(viewBoxOf([0, 0, 10, 5], 0.5, 1)).toBe('-0.5 -0.5 11 7')
+  })
 })
