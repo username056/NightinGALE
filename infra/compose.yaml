@@ -50,6 +50,9 @@ services:
       POSITION_MQTT_URL: tcp://mosquitto:1883
       POSITION_MQTT_USERNAME: backend
       POSITION_MQTT_PASSWORD: ${MQTT_BACKEND_PASSWORD:?.env 에 MQTT_BACKEND_PASSWORD 가 없다. bash server/init-env.sh 로 채운다}
+      # 같은 태그 위치를 다시 보내기까지의 최소 간격(기본 500ms). 위치 서버가 0.5초마다 내는데 500ms 로 두면 도착이 조금만 빨라도
+      #   버려져 0.5초·1.1초가 번갈아 왔다(11/09 실측 1.35 Hz) → 화면 마커가 끊겨 보였다. 400ms 면 0.5초마다 모두 보낸다
+      NIGHTINGALE_POSITIONING_MINBROADCASTINTERVAL: ${NIGHTINGALE_POSITIONING_MINBROADCASTINTERVAL:-400ms}
       # 로그를 서버 폴더에도 파일로 남긴다. 재배포로 컨테이너를 새로 만들어도 지워지지 않는다. 14일, 합계 1 GB 까지
       LOGGING_FILE_NAME: /logs/backend.log
       LOGGING_LOGBACK_ROLLINGPOLICY_MAXHISTORY: 14
