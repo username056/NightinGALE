@@ -61,6 +61,7 @@
   --map-toilet: #f0f0f3;
   --map-zone-stroke: #cdced6; /* slate7 */
   --map-wall: #60646c;
+  --map-plan-wall: #2b2e33; /* 평면도 벽(진하게) */
   --map-device: #6e56cf; /* violet9 */
   /* 마커 테두리·이름 글자 뒤 바탕 */
   --map-halo: #ffffff;
@@ -163,6 +164,7 @@
   --map-toilet: #212225;
   --map-zone-stroke: #43484e; /* slate7 */
   --map-wall: #777b84;
+  --map-plan-wall: #b0b4ba;
   --map-device: #8e7ce6;
   --map-halo: #18191b;
   --surface-translucent: rgb(24 25 27 / 90%);

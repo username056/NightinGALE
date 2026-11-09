@@ -6,4 +6,6 @@ export const config = {
   apiBase: env.VITE_API_BASE ?? '',
   /** 기본은 목. 'false' 일 때만 실제 서버를 쓴다. */
   useMock: env.VITE_USE_MOCK !== 'false',
+  /** 목 실험실 모드: 실험실 도면 + ng-relay 가 보내는 실제 태그 위치. 비우면 truth.csv 재생 */
+  labPositionUrl: env.VITE_LAB_POS_URL ?? '',
 }

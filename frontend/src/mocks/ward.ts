@@ -18,10 +18,13 @@ import type {
   PendingItem,
   PendingList,
   Position,
+  PositionState,
   SafetyEvent,
+  WardLayout,
   WardSnapshot,
 } from '../api/types.ts'
 import { TOKEN_EXPIRED_CLOSE_CODE } from '../api/auth.ts'
+import { pointInPolygon } from '../lib/geometry.ts'
 import type { MessagePayloads, MessageType } from '../realtime/envelope.ts'
 import { mockLayout } from './layout.ts'
 import type { Frame } from './replay.ts'
@@ -49,6 +52,9 @@ export class MockWard {
   private readonly tokens = new Map<string, { expiresAt: number; nurse: AuthNurse }>()
   private readonly now: () => number
   private replayTimers: ReturnType<typeof setTimeout>[] = []
+  private layout: WardLayout = mockLayout
+  /** 실험실 모드에서 실제 위치를 받는 태그. 이 태그 말고는 지도에 위치를 두지 않는다 */
+  private liveTagId: string | null = null
 
   constructor(now: () => number = Date.now) {
     this.now = now
@@ -65,6 +71,7 @@ export class MockWard {
    */
   reset() {
     this.data = createSeed(this.now())
+    this.keepLiveOnly()
     this.seq = 0
     this.closeAll(SERVICE_RESTART_CLOSE_CODE)
   }
@@ -115,7 +122,7 @@ export class MockWard {
       wardId: d.wardId,
       wardName: d.wardName,
       seq: this.seq,
-      layout: mockLayout,
+      layout: this.layout,
       nurses: d.nurses,
       patients: d.patients,
       positions: d.positions,
@@ -481,8 +488,46 @@ export class MockWard {
     this.replayTimers = []
   }
 
+  // ---- 실험실 모드 (VITE_LAB_POS_URL) ----
+
+  /** 실험실 도면으로 바꾸고, tagId 말고 다른 환자의 시드 위치는 지운다. 재생과 같이 쓰지 않는다 */
+  useLab(layout: WardLayout, tagId: string) {
+    this.stopReplay()
+    this.layout = layout
+    this.liveTagId = tagId
+    this.keepLiveOnly()
+  }
+
+  private keepLiveOnly() {
+    if (!this.liveTagId) return
+    this.data.positions = this.data.positions.filter((p) => p.targetId === this.liveTagId)
+  }
+
+  /** 실제 측정 위치(지도 좌표). 구역은 좌표가 든 구역, 없거나 위치 미상이면 마지막 구역 */
+  pushLivePosition(
+    tagId: string,
+    m: { x: number | null; y: number | null; state: PositionState; measuredAt: string },
+  ) {
+    const patient = this.data.patients.find((p) => p.tagId === tagId)
+    const last = this.data.positions.find((p) => p.targetId === tagId)
+    const at = m.x !== null && m.y !== null ? { x: m.x, y: m.y } : null
+    const zone = at ? this.layout.zones.find((z) => pointInPolygon(at, z.polygon)) : undefined
+    const unknown = m.state === 'unknown' || !at
+    this.setPosition({
+      targetId: tagId,
+      targetKind: 'patient_tag',
+      emrPatientId: patient?.emrPatientId ?? null,
+      x: unknown ? null : m.x,
+      y: unknown ? null : m.y,
+      zoneId: zone?.id ?? last?.zoneId ?? patient?.zoneId ?? null,
+      state: unknown ? 'unknown' : m.state,
+      measuredAt: m.measuredAt,
+      replay: false,
+    })
+  }
+
   private applyFrame(frame: Frame, tagId: string, emrPatientId: string | null, startedAt: number) {
-    const position: Position = {
+    this.setPosition({
       targetId: tagId,
       targetKind: 'patient_tag',
       emrPatientId,
@@ -492,14 +537,20 @@ export class MockWard {
       state: frame.state,
       measuredAt: new Date(startedAt + frame.measuredAtMs).toISOString(),
       replay: true,
-    }
-    const index = this.data.positions.findIndex((p) => p.targetId === tagId)
+    })
+  }
+
+  private setPosition(position: Position) {
+    const index = this.data.positions.findIndex((p) => p.targetId === position.targetId)
     if (index >= 0) this.data.positions[index] = position
     else this.data.positions.push(position)
     this.emit('position.updated', structuredClone(position))
     // 실제로는 서버가 판정한다(POS-07). 목은 위치 미상 구간을 감시 안 됨으로 본다
-    if (emrPatientId) {
-      this.updateMonitoring(emrPatientId, frame.state === 'unknown' ? 'position_unknown' : null)
+    if (position.emrPatientId) {
+      this.updateMonitoring(
+        position.emrPatientId,
+        position.state === 'unknown' ? 'position_unknown' : null,
+      )
     }
   }
 

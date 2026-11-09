@@ -99,3 +99,49 @@
 :global([data-density='far']) .zoneLabel {
   font-size: 0.46px;
 }
+
+/* ---- 평면도 표현(layout.plan) ---- */
+
+.planWall {
+  stroke: var(--map-plan-wall);
+  stroke-linecap: square;
+}
+
+.planWindowGap {
+  stroke: var(--color-surface);
+  stroke-linecap: butt;
+}
+
+.planGlass {
+  stroke: var(--map-plan-wall);
+  stroke-width: 0.025;
+}
+
+.planLeaf {
+  stroke: var(--map-plan-wall);
+  stroke-width: 0.05;
+  stroke-linecap: round;
+}
+
+.planSwing {
+  fill: none;
+  stroke: var(--map-plan-wall);
+  stroke-width: 0.02;
+  stroke-dasharray: 0.08 0.06;
+}
+
+.planSolid {
+  stroke: var(--map-plan-wall);
+  stroke-width: 0.03;
+}
+
+.planHatch {
+  stroke: var(--map-zone-stroke);
+  stroke-width: 0.03;
+}
+
+.zoneArea {
+  font-size: 0.24px;
+  fill: var(--color-muted);
+  pointer-events: none;
+}

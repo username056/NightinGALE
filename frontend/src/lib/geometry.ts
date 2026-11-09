@@ -31,10 +31,10 @@ export function toSvgPolygon(polygon: Coord[], projection: Projection): string {
     .join(' ')
 }
 
-/** 여백(m)을 둔 viewBox 속성 */
-export function viewBoxOf([minX, minY, maxX, maxY]: Bounds, padding = 0): string {
+/** 여백(m)을 둔 viewBox 속성. extraBottom 은 아래에만 더 두는 여백(m) */
+export function viewBoxOf([minX, minY, maxX, maxY]: Bounds, padding = 0, extraBottom = 0): string {
   const w = maxX - minX + padding * 2
-  const h = maxY - minY + padding * 2
+  const h = maxY - minY + padding * 2 + extraBottom
   return `${-padding} ${-padding} ${round(w)} ${round(h)}`
 }
 
@@ -43,6 +43,26 @@ export function centroid(polygon: Coord[]): Point {
   const n = polygon.length || 1
   const sum = polygon.reduce((acc, [x, y]) => ({ x: acc.x + x, y: acc.y + y }), { x: 0, y: 0 })
   return { x: sum.x / n, y: sum.y / n }
+}
+
+/** 다각형 넓이(신발끈 공식, m²) */
+export function polygonArea(polygon: Coord[]): number {
+  let sum = 0
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    sum += (polygon[j][0] + polygon[i][0]) * (polygon[j][1] - polygon[i][1])
+  }
+  return Math.abs(sum) / 2
+}
+
+/** 점이 다각형 안에 있는가(광선 교차). 경계 위 점은 어느 쪽이든 될 수 있다 */
+export function pointInPolygon(p: Point, polygon: Coord[]): boolean {
+  let inside = false
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i]
+    const [xj, yj] = polygon[j]
+    if (yi > p.y !== yj > p.y && p.x < ((xj - xi) * (p.y - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
 }
 
 export function distance(a: Point, b: Point): number {

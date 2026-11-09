@@ -68,12 +68,26 @@ pnpm build             # 타입 검사 + 빌드
 pnpm add <패키지>       # 의존성 추가 (개발용은 pnpm add -D)
 ```
 
+### 실험실 모드 (UWB 실측 위치)
+
+목 모드 위에서 지도만 실험실 평면도(`src/mocks/data/lab-layout.json`)로 바꾸고, 박OO 태그(`patient-tag-01`) 위치를 노트북의 ng-relay 가 계산한 실측 위치로 받는다(S15P31C101-619). 재생은 멈춘다.
+
+```bash
+ng-relay --alerts-only --pos --pos-ws 8765 --url https://server.example.com --origin https://server.example.com   # 위치 계산·전송
+VITE_LAB_POS_URL=ws://localhost:8765 pnpm dev                                                                       # 웹
+```
+
+- 받는 메시지: `{"x", "y", "state", "measuredAt"}`(지도 좌표 m, y 위로). 끊기면 위치 미상으로 두고 2초마다 다시 붙는다.
+- 도면 JSON 은 ng-relay(`--layout`)도 읽어 벽 통과 검사에 쓴다. 고치면 ng-relay 를 다시 켠다.
+- 평면도 표현(`layout.plan`, `features/map/FloorPlanLayer.tsx`)은 도면에 `plan` 이 있을 때만 그린다. 배포 목 지도는 그대로다.
+
 ## 환경 변수
 
 | 이름 | 기본 | 설명 |
 |---|---|---|
 | `VITE_API_BASE` | (빈 값) | REST·WebSocket 기준 주소. 비우면 같은 출처 |
 | `VITE_USE_MOCK` | `true` | 목(MSW·가짜 WebSocket) 사용 여부 |
+| `VITE_LAB_POS_URL` | (빈 값) | 목 실험실 모드. ng-relay `--pos-ws` 주소(예: `ws://localhost:8765`). 비우면 재생 |
 | `DEV_PROXY_TARGET` | `http://localhost:8080` | 개발 서버 프록시 대상. 브라우저로는 안 나간다 |
 
 ## 서버 배포
