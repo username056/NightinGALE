@@ -69,9 +69,12 @@ public class LayoutService {
         wardRepository
             .findByCode(wardCode)
             .orElseThrow(() -> new BusinessException(ErrorCode.WARD_NOT_FOUND));
-    return activeVersion(ward)
-        .map(this::toDocument)
-        .orElseThrow(() -> new BusinessException(ErrorCode.WARD_LAYOUT_NOT_FOUND));
+    return find(ward).orElseThrow(() -> new BusinessException(ErrorCode.WARD_LAYOUT_NOT_FOUND));
+  }
+
+  /** 병동이 지금 쓰는 배치. 배치가 없으면 빈 값. 스냅샷(API-04)이 쓴다 */
+  public Optional<LayoutDocument> find(Ward ward) {
+    return activeVersion(ward).map(this::toDocument);
   }
 
   /**

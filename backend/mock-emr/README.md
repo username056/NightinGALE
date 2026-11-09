@@ -47,6 +47,7 @@ backend 폴더를 IDE 로 열면 `mock-emr` 는 안쪽의 별도 Gradle 프로�
 | MEMR-05 | POST | `/emr/nursing-records` | 간호기록 저장(확정 기록 받기). 헤더 `X-API-KEY`. 처음 받은 `externalId` 면 201, 다시 받으면 저장하지 않고 200. 다른 환자로 다시 오면 409 |
 | MEMR-06 | GET | `/emr/nursing-records?emrPatientId=P-0003` | 환자별 간호기록 목록. 간호 일시 최신순. 키 필요 없음 |
 | MEMR-07 | GET | `/health` | `{"status":"UP"}` |
+| MEMR-08 | GET | `/api/staff?wardId=ward-3` | 병동 직원 명단(직원 ID 순). 비밀번호·loginId 는 넣지 않는다. 모르는 병동은 빈 배열 |
 | 초기화 | POST | `/admin/reset` | 받은 간호기록을 지우고 환자를 시드 값으로 되돌린다. 다음 기록 ID 는 `EMR-REC-0001`. 명세에 없는 Mock EMR 전용 |
 | 화면 | GET | `/` | 입원 환자 명단. 줄마다 병실·침상·낙상 고위험·입원 상태를 고쳐 저장(MEMR-04). 바뀐 칸만 보낸다. '처음 상태로' 버튼(초기화) |
 | 화면 | GET | `/patients/{emrPatientId}` | 환자 정보, 수정(바뀐 칸만 보낸다), 받은 간호기록(5초마다 새로 불러옴) |
@@ -54,6 +55,7 @@ backend 폴더를 IDE 로 열면 `mock-emr` 는 안쪽의 별도 Gradle 프로�
 ```bash
 curl -X POST localhost:8091/api/auth/verify -H "Content-Type: application/json" -d '{"loginId":"nurse01","password":"demo1234"}'
 curl "localhost:8091/api/patients?wardId=ward-3"
+curl "localhost:8091/api/staff?wardId=ward-3"
 curl localhost:8091/api/patients/P-0003
 curl -X PATCH localhost:8091/api/patients/P-0003 -H "Content-Type: application/json" -d '{"bedNo":2,"fallHighRisk":true}'
 curl -X POST localhost:8091/emr/nursing-records -H "X-API-KEY: local-mock-emr-api-key-change-me" -H "Content-Type: application/json" \
@@ -179,7 +181,7 @@ src/main/java/com/ssafy/nightingale/mockemr/
 ├── MockEmrApplication.java
 ├── common/   config(MockEmrProperties: mock-emr.*, OpenAPI, WebConfig), error(ErrorCode, MockEmrException, ApiExceptionHandler),
 │             security(ApiKeyInterceptor: 간호기록 저장 키 확인), seed(SeedLoader: 시드 읽기·중복 검사)
-├── staff/    POST /api/auth/verify
+├── staff/    POST /api/auth/verify, GET /api/staff
 ├── patient/  GET /api/patients, GET·PATCH /api/patients/{id}
 ├── nursing/  POST·GET /emr/nursing-records
 ├── reset/    POST /admin/reset (처음 상태로)
