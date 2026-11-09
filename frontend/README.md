@@ -81,7 +81,7 @@ pnpm add <패키지>       # 의존성 추가 (개발용은 pnpm add -D)
 ng-relay --alerts-only --pos --pos-ws 8765 --url https://server.example.com --origin https://server.example.com   # 위치 계산·전송
 ```
 
-- 로컬에서 실제 서버로 붙으려면 `DEV_PROXY_TARGET=https://server.example.com pnpm dev`.
+- 로컬(`localhost:5173`)에서 배포 서버로는 붙지 않는다(운영 서버가 localhost 출처의 REST·WebSocket 을 403 으로 거절). 로컬 확인은 ng-relay 출처를 쓴다.
 - 팀 시연용 재생(김OO·박OO·이OO, 305호 → 출입문)은 주소에 `?lab=0`, 다시 실험실은 `?lab=1`. 탭을 닫기 전까지 기억한다.
 - 서버 낙상 경보는 서버에서 그 태그에 연결된 환자(또는 환자 미확인) 것만 오OO 경보로 옮기고, 서버에서 닫히면 같이 닫는다.
 - 도면 JSON 은 위치 서버(`backend/positioning-service`)·ng-relay 도 읽는다. 고치면 둘 다 다시 띄운다.
