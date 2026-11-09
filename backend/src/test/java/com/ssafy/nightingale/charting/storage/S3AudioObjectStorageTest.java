@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import com.ssafy.nightingale.common.config.NightingaleProperties;
 import com.ssafy.nightingale.common.storage.S3StorageConfig;
 import java.time.Duration;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.services.s3.S3Client;
 
@@ -23,6 +24,9 @@ class S3AudioObjectStorageTest {
 
   private static final String CHECKSUM = "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=";
   private static final Duration TTL = Duration.ofMinutes(30);
+
+  /** 업로드와 다른 값. 재생 서명이 playback-url-ttl 을 쓰는지 구분 */
+  private static final Duration PLAYBACK_TTL = Duration.ofMinutes(20);
 
   @Test
   void blankPublicEndpointStartsWithoutSigning() {
@@ -44,6 +48,17 @@ class S3AudioObjectStorageTest {
             () -> storage(storageProps("http://localhost:9000", Duration.ZERO, "key", "secret")))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("upload-url-ttl");
+  }
+
+  @Test
+  void nonPositivePlaybackTtlFailsAtStartup() {
+    assertThatThrownBy(
+            () ->
+                storage(
+                    storageProps(
+                        "http://localhost:9000", TTL, Duration.ofSeconds(-1), "key", "secret")))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("playback-url-ttl");
   }
 
   @Test
@@ -70,6 +85,31 @@ class S3AudioObjectStorageTest {
         .anyMatch(name -> name.equalsIgnoreCase("content-type"));
   }
 
+  /** 재생 URL 은 공개 주소·path-style 로, 만료는 playback-url-ttl */
+  @Test
+  void playbackUrlIsSignedOnThePublicEndpointWithThePlaybackTtl() {
+    Instant before = Instant.now();
+    AudioObjectStorage.PresignedPlayback playback =
+        storage(storageProps("http://192.168.0.10:9000", TTL, "key", "secret"))
+            .presignPlayback("recordings/a");
+
+    assertThat(playback.url().getHost()).isEqualTo("192.168.0.10");
+    assertThat(playback.url().getPath()).isEqualTo("/recordings/recordings/a");
+    assertThat(playback.url().getQuery())
+        .contains("X-Amz-Expires=" + PLAYBACK_TTL.toSeconds())
+        .contains("X-Amz-Signature=")
+        .containsPattern("X-Amz-SignedHeaders=host(&|$)");
+    assertThat(playback.expiresAt())
+        .isBetween(before.plus(PLAYBACK_TTL).minusSeconds(1), Instant.now().plus(PLAYBACK_TTL));
+  }
+
+  @Test
+  void blankPublicEndpointCannotSignPlayback() {
+    assertThatThrownBy(
+            () -> storage(storageProps("", TTL, "key", "secret")).presignPlayback("recordings/a"))
+        .isInstanceOf(StorageUnavailableException.class);
+  }
+
   private static S3AudioObjectStorage storage(NightingaleProperties.Storage storage) {
     NightingaleProperties props =
         new NightingaleProperties(null, null, storage, null, null, null, null, null);
@@ -78,6 +118,15 @@ class S3AudioObjectStorageTest {
 
   private static NightingaleProperties.Storage storageProps(
       String publicEndpoint, Duration uploadTtl, String accessKey, String secretKey) {
+    return storageProps(publicEndpoint, uploadTtl, PLAYBACK_TTL, accessKey, secretKey);
+  }
+
+  private static NightingaleProperties.Storage storageProps(
+      String publicEndpoint,
+      Duration uploadTtl,
+      Duration playbackTtl,
+      String accessKey,
+      String secretKey) {
     return new NightingaleProperties.Storage(
         true,
         "http://localhost:9000",
@@ -89,6 +138,6 @@ class S3AudioObjectStorageTest {
         true,
         false,
         uploadTtl,
-        Duration.ofMinutes(5));
+        playbackTtl);
   }
 }

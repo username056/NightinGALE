@@ -56,8 +56,8 @@ import tools.jackson.databind.ObjectMapper;
  * </ol>
  *
  * <p>역할이 정해진 API({@code POST /api/captures}, {@code GET /api/captures/{id}/draft}, 초안 API, 경보 현장
- * 확인, 음성 업로드 발급·완료는 NURSE)는 사용자 체인 두 개 모두에서 검사한다. {@code permit-all} 이어도 토큰 없이는 401, 다른 역할은 403 이고,
- * 본문 검증(400)보다 먼저 판정한다.
+ * 확인, 음성 업로드·재생은 NURSE)는 사용자 체인 두 개 모두에서 검사한다. {@code permit-all} 이어도 토큰 없이는 401, 다른 역할은 403 이고, 본문
+ * 검증(400)보다 먼저 판정한다.
  */
 @Configuration
 @EnableWebSecurity
@@ -80,12 +80,21 @@ public class SecurityConfig {
    * CHT-01 원본 음성 업로드 발급·완료. 간호사(NURSE)만
    *
    * <ul>
-   *   <li>발급·완료 두 경로만. 재생(S15P31C101-547)은 대시보드에서 수간호사도 들을 수 있어 역할을 따로 정함
+   *   <li>발급·완료 두 경로만. 재생은 {@link #AUDIO_PLAYBACK_PATH}
    * </ul>
    */
   private static final String[] AUDIO_UPLOAD_PATHS = {
     "/api/audio-assets", "/api/audio-assets/*/complete"
   };
+
+  /**
+   * 원본 음성 재생 URL. 간호사(NURSE)만
+   *
+   * <ul>
+   *   <li>초안 조회({@link #DRAFTS_PATH})와 같은 역할. 수간호사 허용은 초안 조회와 같이 결정
+   * </ul>
+   */
+  private static final String AUDIO_PLAYBACK_PATH = "/api/audio-assets/*/playback";
 
   /** ALM-04 경보 현장 확인(S15P31C101-596). 간호사(NURSE)만 */
   private static final String ALERT_CONFIRM_PATH = "/api/alerts/*/confirm";
@@ -172,6 +181,8 @@ public class SecurityConfig {
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)
                     .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.GET, AUDIO_PLAYBACK_PATH)
+                    .hasRole(NURSE_ROLE)
                     .requestMatchers(DRAFTS_PATH)
                     .hasRole(NURSE_ROLE)
                     .anyRequest()
@@ -213,6 +224,8 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, DICTATION_RESOLVE_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, AUDIO_UPLOAD_PATHS)
+                    .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.GET, AUDIO_PLAYBACK_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(DRAFTS_PATH)
                     .hasRole(NURSE_ROLE)

@@ -1,8 +1,11 @@
 package com.ssafy.nightingale.charting;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -22,8 +25,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -61,7 +66,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * CHT-01 원본 음성 업로드 발급·완료(S15P31C101-541)
+ * CHT-01 원본 음성 업로드 발급·완료, 재생 URL
  *
  * <ul>
  *   <li>compose 와 같은 RustFS 이미지에 실제로 서명 URL 로 PUT
@@ -361,7 +366,79 @@ class AudioUploadApiTest {
         .andExpect(jsonPath("$.code").value("COMMON_INVALID_REQUEST"));
   }
 
+  // --- 재생 URL. test 프로파일은 permit-all=true 체인 ---
+
+  /** 소유자 제한 없음. 받은 URL 로 저장소에서 바로 받고, 플레이어처럼 구간 요청(Range)도 됨 */
+  @Test
+  void anotherNurseCanPlayReadyAudioIncludingRanges() throws Exception {
+    byte[] file = randomAudio();
+    String audioAssetId = uploadReady(file);
+    Instant before = Instant.now();
+
+    JsonNode playback =
+        body(
+            playback(audioAssetId, tokenOf(STAFF_PREFIX + UUID.randomUUID()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", containsString("no-store"))));
+
+    assertThat(playback.has("objectKey")).isFalse();
+    Duration ttl = props.storage().playbackUrlTtl();
+    assertThat(Instant.parse(playback.get("expiresAt").asString()))
+        .isBetween(before.plus(ttl).minusSeconds(1), Instant.now().plus(ttl));
+    URI url = URI.create(playback.get("playbackUrl").asString());
+
+    HttpResponse<byte[]> whole =
+        HTTP.send(
+            HttpRequest.newBuilder(url).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+    assertThat(whole.statusCode()).isEqualTo(200);
+    assertThat(whole.body()).isEqualTo(file);
+
+    HttpResponse<byte[]> range =
+        HTTP.send(
+            HttpRequest.newBuilder(url).header("Range", "bytes=0-99").GET().build(),
+            HttpResponse.BodyHandlers.ofByteArray());
+    assertThat(range.statusCode()).isEqualTo(206);
+    assertThat(range.body()).isEqualTo(Arrays.copyOf(file, 100));
+  }
+
+  @Test
+  void audioThatIsNotReadyIsNotPlayable() throws Exception {
+    byte[] file = randomAudio();
+    JsonNode issued = body(issue(request(file)).andExpect(status().isOk()));
+
+    playback(issued.get("audioAssetId").asString(), token)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CHARTING_AUDIO_NOT_PLAYABLE"));
+  }
+
+  @Test
+  void unknownAudioHasNoPlaybackUrl() throws Exception {
+    playback(UUID.randomUUID().toString(), token)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("CHARTING_AUDIO_NOT_FOUND"));
+  }
+
+  /** permit-all 체인도 역할 검사. 토큰 없음 401, 수간호사 403 */
+  @Test
+  void playbackNeedsANurse() throws Exception {
+    String audioAssetId = uploadReady(randomAudio());
+
+    mockMvc
+        .perform(get("/api/audio-assets/" + audioAssetId + "/playback"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+    playback(audioAssetId, tokenOf(STAFF_PREFIX + UUID.randomUUID(), "HEAD_NURSE"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+  }
+
   // --- 도움 메서드 ---
+
+  private ResultActions playback(String audioAssetId, String bearer) throws Exception {
+    return mockMvc.perform(
+        get("/api/audio-assets/" + audioAssetId + "/playback")
+            .header("Authorization", "Bearer " + bearer));
+  }
 
   private ResultActions issue(ObjectNode body) throws Exception {
     return mockMvc.perform(
@@ -439,8 +516,12 @@ class AudioUploadApiTest {
   }
 
   private String tokenOf(String staff) {
+    return tokenOf(staff, "NURSE");
+  }
+
+  private String tokenOf(String staff, String role) {
     return tokenService
-        .issue(new NurseRef(staff, "테스트 간호사", "NURSE", "ward-3", Shift.DAY), Instant.now())
+        .issue(new NurseRef(staff, "테스트 간호사", role, "ward-3", Shift.DAY), Instant.now())
         .value();
   }
 

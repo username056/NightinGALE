@@ -13,12 +13,14 @@ import static org.mockito.Mockito.verify;
 
 import com.ssafy.nightingale.charting.AudioAssetStatus;
 import com.ssafy.nightingale.charting.domain.AudioAsset;
+import com.ssafy.nightingale.charting.dto.AudioPlaybackResponse;
 import com.ssafy.nightingale.charting.dto.AudioUploadCompleteRequest;
 import com.ssafy.nightingale.charting.dto.AudioUploadCreateRequest;
 import com.ssafy.nightingale.charting.dto.AudioUploadCreateResponse;
 import com.ssafy.nightingale.charting.repository.AudioAssetRepository;
 import com.ssafy.nightingale.charting.storage.AudioObjectStorage;
 import com.ssafy.nightingale.charting.storage.AudioObjectStorage.ObjectHead;
+import com.ssafy.nightingale.charting.storage.AudioObjectStorage.PresignedPlayback;
 import com.ssafy.nightingale.charting.storage.AudioObjectStorage.PresignedUpload;
 import com.ssafy.nightingale.charting.storage.StorageUnavailableException;
 import com.ssafy.nightingale.global.exception.BusinessException;
@@ -37,7 +39,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * 업로드 발급·완료의 분기
+ * 업로드 발급·완료, 재생 URL 발급의 분기
  *
  * <ul>
  *   <li>실제 RustFS 에서는 만들기 어려운 경우(HEAD 불일치, 체크섬 미반환, 저장소 오류, 전이 경쟁)를 가짜 저장소로 확인
@@ -298,6 +300,51 @@ class AudioAssetServiceTest {
     assertError(
         () -> service.issueUpload(STAFF_ID, createRequest(SIZE)),
         ErrorCode.CHARTING_STORAGE_UNAVAILABLE);
+  }
+
+  // --- playback ---
+
+  /** 소유자 검사 없음. 다른 간호사가 올린 음성도 같은 경로로 발급 */
+  @Test
+  void readyAudioGetsAPlaybackUrlWithoutAnOwnerCheck() {
+    URI url = URI.create("http://localhost:9000/recordings/" + KEY + "?X-Amz-Signature=x");
+    Instant expiresAt = Instant.now().plusSeconds(1800);
+    given(repository.findById(ASSET_ID)).willReturn(Optional.of(asset(AudioAssetStatus.READY)));
+    given(storage.presignPlayback(KEY)).willReturn(new PresignedPlayback(url, expiresAt));
+
+    AudioPlaybackResponse response = service.issuePlayback(ASSET_ID);
+
+    assertThat(response.playbackUrl()).isEqualTo(url);
+    assertThat(response.expiresAt()).isEqualTo(expiresAt);
+  }
+
+  @Test
+  void unknownAudioHasNoPlaybackUrl() {
+    given(repository.findById(ASSET_ID)).willReturn(Optional.empty());
+
+    assertError(() -> service.issuePlayback(ASSET_ID), ErrorCode.CHARTING_AUDIO_NOT_FOUND);
+    verify(storage, never()).presignPlayback(anyString());
+  }
+
+  @Test
+  void audioThatIsNotReadyIsNotPlayable() {
+    for (AudioAssetStatus status : AudioAssetStatus.values()) {
+      if (status == AudioAssetStatus.READY) {
+        continue;
+      }
+      given(repository.findById(ASSET_ID)).willReturn(Optional.of(asset(status)));
+
+      assertError(() -> service.issuePlayback(ASSET_ID), ErrorCode.CHARTING_AUDIO_NOT_PLAYABLE);
+    }
+    verify(storage, never()).presignPlayback(anyString());
+  }
+
+  @Test
+  void playbackSigningFailureIsStorageUnavailable() {
+    given(repository.findById(ASSET_ID)).willReturn(Optional.of(asset(AudioAssetStatus.READY)));
+    given(storage.presignPlayback(KEY)).willThrow(new StorageUnavailableException("미설정"));
+
+    assertError(() -> service.issuePlayback(ASSET_ID), ErrorCode.CHARTING_STORAGE_UNAVAILABLE);
   }
 
   // --- 도움 메서드 ---
