@@ -245,5 +245,19 @@
         ]
       }
     ]
-  }
+  },
+  "signalAnchors": [
+    {
+      "id": "A",
+      "aliases": ["c33-02"]
+    },
+    {
+      "id": "B",
+      "aliases": []
+    },
+    {
+      "id": "C",
+      "aliases": []
+    }
+  ]
 }

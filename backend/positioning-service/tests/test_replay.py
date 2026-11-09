@@ -1,0 +1,67 @@
+"""11/09 실험 방 복도 왕복 거리 기록을 다시 넣어 ng-relay(로컬 시험 도구)와 같은 위치가 나오는지 본다.
+
+fixtures/*.csv: 0.5초마다 앵커별 거리 중앙값(m, 빈 칸은 그 주기에 거리 없음)과 ng-relay 가 낸 지도 좌표·상태.
+"""
+import csv
+import os
+import math
+from pathlib import Path
+
+import pytest
+
+from posserver import layout as layout_mod
+from posserver.engine import Settings, TagTracker
+from posserver.lib import load
+
+FIXTURES = sorted((Path(__file__).parent / "fixtures").glob("corridor_*.csv"))
+# 레포에서는 공통 도면 파일, 이미지 안(check 단계)에서는 LAYOUT_PATH
+LAYOUT = Path(os.environ.get("LAYOUT_PATH") or Path(__file__).resolve().parents[3] / "frontend" / "src" / "mocks" / "data" / "lab-layout.json")
+
+
+def tracker():
+    solve_xy, PositionFilter = load()
+    # ng-relay 의 방 경계(--room)와 같게 둔다
+    lay = layout_mod.load(LAYOUT, room=(-0.3, -0.34, 7.0, 7.75))
+    return TagTracker(lay, Settings(), solve_xy, PositionFilter), lay
+
+
+@pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.stem)
+def test_same_as_ng_relay(path):
+    tr, lay = tracker()
+    rows = list(csv.DictReader(path.open()))
+    worst = 0.0
+    for i, row in enumerate(rows):
+        now = 1000 + 0.5 * (i + 1)
+        for a in "ABC":
+            tr.buf[a].clear()
+            if row["d" + a]:
+                tr.add(a, [float(row["d" + a])], now)
+        est = tr.tick(now)
+        if row["state"] == "none":
+            assert est is None
+            continue
+        assert est is not None and est.state == row["state"], f"tick {i}"
+        X, Y = lay.to_map(est.x, est.y)
+        worst = max(worst, math.dist((X, Y), (float(row["x_m"]), float(row["y_m"]))))
+    assert worst <= 0.1, worst
+
+
+def test_room_from_layout_matches_anchor_zone():
+    lay = layout_mod.load(LAYOUT)
+    x0, y0, x1, y1 = lay.room
+    assert (x0, x1) == pytest.approx((-0.3, 7.0), abs=0.01)
+    assert (y0, y1) == pytest.approx((-0.35, 7.75), abs=0.01)
+    assert lay.anchor_name("c33-02") == "A"  # 앵커 A 거리는 게이트웨이 ID 로 온다
+    assert lay.anchor_name("B") == "B" and lay.anchor_name("x") is None
+
+
+def test_unknown_after_long_gap():
+    tr, _ = tracker()
+    for i in range(4):
+        now = 1000 + 0.5 * i
+        for a, d in zip("ABC", (5.5, 4.9, 3.6)):
+            tr.add(a, [d], now)
+        tr.tick(now)
+    assert tr.tick(1000 + 5).state == "stale"
+    est = tr.tick(1000 + 40)
+    assert est.state == "unknown" and est.x is None

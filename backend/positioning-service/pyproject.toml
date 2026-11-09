@@ -1,0 +1,13 @@
+[project]
+name = "nightingale-positioning"
+version = "0.1.0"
+description = "UWB 거리(MQTT nightingale/ranges) → 위치(MQTT nightingale/positions)"
+requires-python = ">=3.12"
+dependencies = ["paho-mqtt>=2.1"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
