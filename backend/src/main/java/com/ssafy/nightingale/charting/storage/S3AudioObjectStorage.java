@@ -4,6 +4,7 @@ import com.ssafy.nightingale.common.config.NightingaleProperties;
 import com.ssafy.nightingale.common.storage.S3StorageConfig;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URL;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,11 +21,14 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
@@ -35,7 +39,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
  *   <li>조회(HEAD)는 내부 주소 {@code endpoint} 의 {@link S3Client}
  *   <li>서명은 공개 주소 {@code publicEndpoint} 의 {@link S3Presigner}. 서명에 host 가 들어가 내부 주소로 대신 서명 불가
  *   <li>Presigner 는 S3Client 의 path-style 설정을 읽지 않아 따로 켬. 안 켜면 버킷이 서브도메인으로 들어가 IP 주소에서 실패
- *   <li>공개 주소가 비어 있으면 Presigner 없이 기동. 업로드 URL 발급만 실패
+ *   <li>공개 주소가 비어 있으면 Presigner 없이 기동. 업로드·재생 URL 발급만 실패
  * </ul>
  */
 @Slf4j
@@ -66,13 +70,14 @@ public class S3AudioObjectStorage implements AudioObjectStorage, DisposableBean 
    * 서명기 생성
    *
    * <ul>
-   *   <li>공개 주소가 비어 있으면 서명기 없이 기동(의도된 미설정). 업로드 URL 발급만 503
+   *   <li>공개 주소가 비어 있으면 서명기 없이 기동(의도된 미설정). 업로드·재생 URL 발급만 503
    *   <li>값이 있는데 형식이 틀리면 기동 실패. 오타를 운영 중 503 으로 숨기지 않고 배포 때 드러냄
    * </ul>
    */
   private static S3Presigner createPresigner(NightingaleProperties.Storage storage) {
     if (!StringUtils.hasText(storage.publicEndpoint())) {
-      log.warn("nightingale.storage.public-endpoint(S3_PUBLIC_ENDPOINT) 미설정. 음성 업로드 URL 발급은 503");
+      log.warn(
+          "nightingale.storage.public-endpoint(S3_PUBLIC_ENDPOINT) 미설정. 음성 업로드·재생 URL 발급은 503");
       return null;
     }
     return S3Presigner.builder()
@@ -137,7 +142,7 @@ public class S3AudioObjectStorage implements AudioObjectStorage, DisposableBean 
                   .signatureDuration(storage.uploadUrlTtl())
                   .putObjectRequest(put)
                   .build());
-      return new PresignedUpload(toUri(signed), signed.expiration(), appHeaders(signed));
+      return new PresignedUpload(toUri(signed.url()), signed.expiration(), appHeaders(signed));
     } catch (SdkException e) {
       // 자격 증명 조회 실패 등. 500 대신 503(자산 상태 그대로, 재시도 가능)
       throw new StorageUnavailableException("업로드 URL 서명 실패", e);
@@ -158,11 +163,32 @@ public class S3AudioObjectStorage implements AudioObjectStorage, DisposableBean 
     return Map.copyOf(headers);
   }
 
-  private static URI toUri(PresignedPutObjectRequest signed) {
+  @Override
+  public PresignedPlayback presignPlayback(String objectKey) {
+    if (presigner == null) {
+      throw new StorageUnavailableException("저장소 공개 주소(S3_PUBLIC_ENDPOINT) 미설정");
+    }
+    GetObjectRequest get =
+        GetObjectRequest.builder().bucket(storage.bucket()).key(objectKey).build();
     try {
-      return signed.url().toURI();
+      PresignedGetObjectRequest signed =
+          presigner.presignGetObject(
+              GetObjectPresignRequest.builder()
+                  .signatureDuration(storage.playbackUrlTtl())
+                  .getObjectRequest(get)
+                  .build());
+      return new PresignedPlayback(toUri(signed.url()), signed.expiration());
+    } catch (SdkException e) {
+      // 자격 증명 조회 실패 등. 500 대신 503
+      throw new StorageUnavailableException("재생 URL 서명 실패", e);
+    }
+  }
+
+  private static URI toUri(URL url) {
+    try {
+      return url.toURI();
     } catch (URISyntaxException e) {
-      throw new IllegalStateException("서명된 업로드 URL 형식 오류", e);
+      throw new IllegalStateException("서명된 URL 형식 오류", e);
     }
   }
 

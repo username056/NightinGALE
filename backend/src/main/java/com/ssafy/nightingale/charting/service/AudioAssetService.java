@@ -3,12 +3,14 @@ package com.ssafy.nightingale.charting.service;
 import com.ssafy.nightingale.charting.AudioAssetStatus;
 import com.ssafy.nightingale.charting.domain.AudioAsset;
 import com.ssafy.nightingale.charting.dto.AudioAssetResponse;
+import com.ssafy.nightingale.charting.dto.AudioPlaybackResponse;
 import com.ssafy.nightingale.charting.dto.AudioUploadCompleteRequest;
 import com.ssafy.nightingale.charting.dto.AudioUploadCreateRequest;
 import com.ssafy.nightingale.charting.dto.AudioUploadCreateResponse;
 import com.ssafy.nightingale.charting.repository.AudioAssetRepository;
 import com.ssafy.nightingale.charting.storage.AudioObjectStorage;
 import com.ssafy.nightingale.charting.storage.AudioObjectStorage.ObjectHead;
+import com.ssafy.nightingale.charting.storage.AudioObjectStorage.PresignedPlayback;
 import com.ssafy.nightingale.charting.storage.AudioObjectStorage.PresignedUpload;
 import com.ssafy.nightingale.charting.storage.StorageUnavailableException;
 import com.ssafy.nightingale.global.exception.BusinessException;
@@ -25,7 +27,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 /**
- * CHT-01 원본 음성 업로드 URL 발급·완료 검증(S15P31C101-541)
+ * CHT-01 원본 음성 업로드 URL 발급·완료 검증, 재생 URL 발급
  *
  * <ul>
  *   <li>같은 {@code staffId + clientUploadId} 재요청은 기존 자산으로 합침
@@ -230,6 +232,34 @@ public class AudioAssetService {
       case UPLOAD_PENDING ->
           throw new IllegalStateException("전이 0건인데 아직 UPLOAD_PENDING: " + audioAssetId);
     };
+  }
+
+  /**
+   * 재생 URL 발급
+   *
+   * <ul>
+   *   <li>권한: NURSE 전체. 작성자 본인 제한 없음(초안 조회와 같음)
+   *   <li>순서: 404 → READY 아님 409 → 서명. READY 외 상태는 하나씩 나열하지 않고 모두 409
+   *   <li>초안 상태와 무관. 확정·전송·복사 뒤에도 READY 인 동안 재생(보존 기간 정책 확정 시 변경)
+   *   <li>서명 전 저장소 HEAD 없음. DB READY 기준이라 객체가 유실됐으면 재생할 때 저장소가 404
+   *   <li>발급한 URL 은 로그에 남기지 않음(서명이 곧 열람 권한)
+   * </ul>
+   */
+  public AudioPlaybackResponse issuePlayback(UUID audioAssetId) {
+    AudioAsset asset =
+        audioAssetRepository
+            .findById(audioAssetId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.CHARTING_AUDIO_NOT_FOUND));
+    if (asset.getStatus() != AudioAssetStatus.READY) {
+      throw new BusinessException(ErrorCode.CHARTING_AUDIO_NOT_PLAYABLE);
+    }
+    try {
+      PresignedPlayback playback = storage.presignPlayback(asset.getObjectKey());
+      return new AudioPlaybackResponse(playback.url(), playback.expiresAt());
+    } catch (StorageUnavailableException e) {
+      log.warn("audio playback presign failed audioAssetId={}", asset.getId(), e);
+      throw new BusinessException(ErrorCode.CHARTING_STORAGE_UNAVAILABLE);
+    }
   }
 
   private static AudioAssetResponse readyResponse(AudioAsset asset) {
