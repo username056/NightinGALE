@@ -25,7 +25,7 @@ export async function enableMocks(): Promise<{ ward: MockWard; socketFactory: So
     ward.useLab(labLayout, LAB_TAG)
     startLiveFeed(ward, config.labPositionUrl, LAB_TAG)
   } else if (labModeEnabled()) {
-    // 실험실 모드(기본): 실험실 도면에 오OO(실험 태그) 한 명. 서버 위치 서버가 계산한 위치·앵커 신호·낙상 경보를 실제 서버
+    // 실험실 모드(기본): 실험실 도면에 박OO(실험 태그) 한 명. 서버 위치 서버가 계산한 위치·앵커 신호·낙상 경보를 실제 서버
     // 병동 WebSocket 에서 받는다. 목 로그인 화면에서 넣은 계정으로 실제 서버에도 로그인한다(목 계정 = 서버 시드 계정)
     ward.useLab(labLayout, LAB_TAG)
     const mockLogin = ward.login.bind(ward)
