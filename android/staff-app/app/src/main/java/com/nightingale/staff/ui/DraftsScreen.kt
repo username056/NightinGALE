@@ -61,14 +61,16 @@ fun DraftsScreen(c: AppContainer, openId: String?, onOpen: (String?) -> Unit) {
         return
     }
     val captures by c.captures.state.collectAsState()
+    // 미처리 중 차팅 관련만(환자 지정 필요·검토 대기·EMR 복사 전). 미확인 경보는 경보 탭에 있다
+    val chartingPending = st.pending.filter { it.kind != "unconfirmed_event" }
     val linked = captures.mapNotNull { it.draftId }.toSet()   // 위 음성 카드에 같이 보여 주는 기록
     val drafts = st.drafts.values.filter { it.id !in linked }.sortedWith(compareBy<Draft> { it.status != "draft" }.thenByDescending { it.confirmedAt ?: it.id })
     val waiting = drafts.count { it.status == "draft" }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("대화 기록", subtitle = (if (drafts.isEmpty()) "방문 녹음이 끝나면 여기에 쌓입니다" else "서버에 정리된 기록 ${drafts.size}건") + if (st.pending.isNotEmpty()) " · 미처리 ${st.pending.size}건" else "")
+        ScreenHeader("대화 기록", subtitle = (if (drafts.isEmpty()) "방문 녹음이 끝나면 여기에 쌓입니다" else "서버에 정리된 기록 ${drafts.size}건") + if (chartingPending.isNotEmpty()) " · 미처리 ${chartingPending.size}건" else "")
         LazyColumn {
             item { VisitStatusCards(c) { onOpen(it) } }
-            if (st.pending.isNotEmpty()) item { PendingSection(st.pending, st) { onOpen(it) } }
+            if (chartingPending.isNotEmpty()) item { PendingSection(chartingPending, st) { onOpen(it) } }
             if (drafts.isEmpty()) item { EmptyState("녹음이 끝나면 STT 대화 내용이 위 카드에, 서버가 정리한 기록이 여기에 나옵니다") }
             items(drafts, key = { it.id }) { d ->
                 val p = st.patient(d.emrPatientId)
