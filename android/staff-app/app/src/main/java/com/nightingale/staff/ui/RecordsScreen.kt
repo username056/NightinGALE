@@ -1,6 +1,7 @@
 package com.nightingale.staff.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nightingale.speech.Speaker
 import com.nightingale.staff.AppContainer
+import com.nightingale.staff.data.Draft
 import com.nightingale.staff.record.CaptureStatus
 import com.nightingale.staff.record.VisitCapture
 import com.nightingale.staff.ui.theme.Blue
@@ -32,8 +34,8 @@ import com.nightingale.staff.ui.theme.Red
 import com.nightingale.staff.ui.theme.RedLight
 
 /**
- * 지금 근접 방문·녹음 상태와 방문 녹음의 음성 처리·접수 상태. 초안 탭 맨 위에 붙는다.
- * (예전 "기록" 탭의 방문·기록 목록은 뺐다. 기록은 초안 탭, 경보 내역은 경보 탭에서 본다)
+ * 지금 근접 방문·녹음 상태와 방문 녹음의 음성 처리·접수 상태. 대화 기록 탭 맨 위에 붙는다.
+ * (예전 "기록" 탭의 방문·기록 목록은 뺐다. 기록은 대화 기록 탭, 경보 내역은 경보 탭에서 본다)
  */
 @Composable
 fun VisitStatusCards(c: AppContainer, onOpenDraft: (String) -> Unit = {}) {
@@ -87,62 +89,104 @@ fun VisitStatusCards(c: AppContainer, onOpenDraft: (String) -> Unit = {}) {
 
 /** 방문 녹음 한 건: 폰 STT 대화 내용 + 서버가 정리한 기록(Focus DAR)을 한 카드에 */
 @Composable
-private fun CaptureCard(v: VisitCapture, patientName: String, draft: com.nightingale.staff.data.Draft?, onOpen: () -> Unit, onResend: () -> Unit) {
-    AppCard(onClick = if (draft != null) onOpen else null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("$patientName · ${v.startedAt.toTime()}", style = MaterialTheme.typography.titleSmall, color = Gray900, modifier = Modifier.weight(1f))
+private fun CaptureCard(v: VisitCapture, patientName: String, draft: Draft?, onOpen: () -> Unit, onResend: () -> Unit) {
+    RecordCard(
+        title = "$patientName · ${v.startedAt.toTime()}",
+        pill = {
             when (v.status) {
                 CaptureStatus.DONE, CaptureStatus.SENT -> Pill(v.status.label, GreenLight, Green)
                 CaptureStatus.WAITING, CaptureStatus.PROCESSING, CaptureStatus.SENDING -> Pill(v.status.label, BlueLight, Blue)
                 CaptureStatus.NO_SPEECH -> Pill(v.status.label, Gray100, Gray700)
                 CaptureStatus.MODEL_MISSING, CaptureStatus.FAILED, CaptureStatus.SEND_FAILED -> Pill(v.status.label, RedLight, Red)
             }
-        }
+        },
+        lines = v.utterances.map { speakerLabel(it.speaker) to it.text },
+        draft = draft, showCharting = v.status == CaptureStatus.SENT,   // 서버가 정리한 기록은 같은 접수에서 만들어진 것
+        onOpen = if (draft != null) onOpen else null,
+    ) {
         if (v.message.isNotBlank()) Text(v.message, style = MaterialTheme.typography.bodySmall, color = Gray500)
         if (v.status == CaptureStatus.SEND_FAILED) TextButton(onClick = onResend) { Text("다시 보내기", color = Blue) }
         if (v.lowConfidence) Text("간호사 음성이 등록되지 않아 화자를 추정했습니다", style = MaterialTheme.typography.bodySmall, color = Orange)
-        if (v.utterances.isNotEmpty()) Spacer(Modifier.height(8.dp))
-        v.utterances.forEach { u ->
+    }
+}
+
+/**
+ * 음성 카드가 없는 서버 기록(앱 데이터가 지워졌거나 다른 폰에서 녹음한 것)도 녹음 직후와 같은 모양으로 보여 준다.
+ * 대화 줄은 서버 발화 원문(상세 응답)에서 가져온다
+ */
+@Composable
+fun ServerRecordCard(d: Draft, patientName: String, onOpen: () -> Unit) {
+    val lines = d.dictation.lines().filter { it.isNotBlank() }.map { l -> l.substringBefore(": ") to l.substringAfter(": ", l) }
+    RecordCard(
+        title = patientName + (d.capturedAt?.let { " · ${it.toTime()}" } ?: ""),
+        pill = { Pill(CaptureStatus.SENT.label, GreenLight, Green) },
+        lines = lines, draft = d, showCharting = true, onOpen = onOpen,
+    ) {
+        if (lines.isEmpty()) Text("대화 원문을 서버에서 불러오는 중", style = MaterialTheme.typography.bodySmall, color = Gray500)
+    }
+}
+
+/** 카드 본체: 제목·상태 → 덧붙임(메시지·버튼) → 대화 줄(화자 · 말) → 서버 차팅 */
+@Composable
+private fun RecordCard(
+    title: String, pill: @Composable () -> Unit, lines: List<Pair<String, String>>, draft: Draft?, showCharting: Boolean,
+    onOpen: (() -> Unit)?, extra: @Composable ColumnScope.() -> Unit,
+) {
+    AppCard(onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Gray900, modifier = Modifier.weight(1f))
+            pill()
+        }
+        extra()
+        if (lines.isNotEmpty()) Spacer(Modifier.height(8.dp))
+        lines.forEach { (who, text) ->
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                Text(speakerLabel(u.speaker), style = MaterialTheme.typography.labelMedium, color = Blue, modifier = Modifier.padding(end = 10.dp))
-                Text(u.text, style = MaterialTheme.typography.bodyMedium, color = Gray700)
+                Text(who, style = MaterialTheme.typography.labelMedium, color = Blue, modifier = Modifier.padding(end = 10.dp))
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = Gray700)
             }
         }
-        // 서버가 정리한 기록 (같은 접수에서 만들어진 것)
-        if (v.status == CaptureStatus.SENT) {
-            Spacer(Modifier.height(10.dp))
-            val filled = draft != null && listOf(draft.focus, draft.data, draft.action, draft.response).any { it.isNotBlank() }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("서버 차팅", style = MaterialTheme.typography.titleSmall, color = Gray900, modifier = Modifier.weight(1f))
-                when {
-                    draft == null -> Pill("정리 대기", Gray100, Gray700)
-                    draft.generationState == "WAITING_PATIENT" -> Pill("환자 지정 필요 (웹)", RedLight, Red)
-                    draft.generationState == "FAILED" -> Pill("AI 정리 실패", RedLight, Red)
-                    !filled -> Pill("AI 정리 중", Gray100, Gray700)
-                    draft.status == "draft" -> Pill("AI 참고본 · 검토 대기 (웹)", GreenLight, Green)
-                    else -> Pill(draftStatusLabel(draft.status), GreenLight, Green)
-                }
+        if (showCharting) ServerChartingSection(draft)
+    }
+}
+
+/** 서버가 정리한 기록(Focus DAR) 부분. 아직 없으면 정리 대기, AI가 못 채웠으면 그 이유 */
+@Composable
+private fun ServerChartingSection(draft: Draft?) {
+    Column {
+        Spacer(Modifier.height(10.dp))
+        val filled = draft != null && listOf(draft.focus, draft.data, draft.action, draft.response).any { it.isNotBlank() }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("서버 차팅", style = MaterialTheme.typography.titleSmall, color = Gray900, modifier = Modifier.weight(1f))
+            when {
+                draft == null -> Pill("정리 대기", Gray100, Gray700)
+                draft.generationState == "WAITING_PATIENT" -> Pill("환자 지정 필요 (웹)", RedLight, Red)
+                draft.generationState == "FAILED" -> Pill("AI 정리 실패", RedLight, Red)
+                !filled && draft.generationState == "READY" -> Pill("정리할 항목 없음", Gray100, Gray700)   // AI가 끝났는데 뽑은 항목이 없음(인사만 한 대화 등)
+                !filled -> Pill("AI 정리 중", Gray100, Gray700)
+                draft.status == "draft" -> Pill("AI 참고본 · 검토 대기 (웹)", GreenLight, Green)
+                else -> Pill(draftStatusLabel(draft.status), GreenLight, Green)
             }
-            if (filled) {
-                Spacer(Modifier.height(4.dp))
-                listOf("F" to draft!!.focus, "D" to draft.data, "A" to draft.action, "R" to draft.response).forEach { (k, value) ->
-                    if (value.isNotBlank()) Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
-                        Text(k, style = MaterialTheme.typography.labelMedium, color = Blue, modifier = Modifier.padding(end = 10.dp))
-                        Text(value, style = MaterialTheme.typography.bodyMedium, color = Gray700)
-                    }
-                }
-            } else if (draft != null) {
-                Text(
-                    when (draft.generationState) {
-                        "WAITING_PATIENT" -> "태그에 연결된 환자가 없어 정리를 미룹니다. 웹에서 환자를 지정하면 AI가 정리합니다"
-                        "FAILED" -> "서버 AI 정리가 실패했어요. 웹에서 다시 생성할 수 있어요"
-                        else -> "서버 AI가 대화에서 간호 항목을 정리하는 중이에요"
-                    },
-                    style = MaterialTheme.typography.bodySmall, color = Gray500,
-                )
-            }
-            if (draft != null && draft.emrPatientId.isBlank()) Text("환자 미정 · 태그에 연결된 환자가 서버에 없음", style = MaterialTheme.typography.bodySmall, color = Orange)
         }
+        if (filled) {
+            Spacer(Modifier.height(4.dp))
+            listOf("F" to draft!!.focus, "D" to draft.data, "A" to draft.action, "R" to draft.response).forEach { (k, value) ->
+                if (value.isNotBlank()) Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
+                    Text(k, style = MaterialTheme.typography.labelMedium, color = Blue, modifier = Modifier.padding(end = 10.dp))
+                    Text(value, style = MaterialTheme.typography.bodyMedium, color = Gray700)
+                }
+            }
+        } else if (draft != null) {
+            Text(
+                when (draft.generationState) {
+                    "WAITING_PATIENT" -> "태그에 연결된 환자가 없어 정리를 미룹니다. 웹에서 환자를 지정하면 AI가 정리합니다"
+                    "FAILED" -> "서버 AI 정리가 실패했어요. 웹에서 다시 생성할 수 있어요"
+                    "READY" -> "서버 AI가 대화에서 간호 항목을 찾지 못했어요. 증상·조치를 말하면 채워집니다"
+                    else -> "서버 AI가 대화에서 간호 항목을 정리하는 중이에요"
+                },
+                style = MaterialTheme.typography.bodySmall, color = Gray500,
+            )
+        }
+        if (draft != null && draft.emrPatientId.isBlank()) Text("환자 미정 · 태그에 연결된 환자가 서버에 없음", style = MaterialTheme.typography.bodySmall, color = Orange)
     }
 }
 

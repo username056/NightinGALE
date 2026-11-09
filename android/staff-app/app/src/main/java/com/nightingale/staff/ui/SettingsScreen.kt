@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.nightingale.staff.data.TagProfile
 import com.nightingale.staff.AppContainer
 import com.nightingale.staff.data.VisitEndRequest
 import com.nightingale.staff.data.VisitStartRequest
@@ -146,8 +147,8 @@ fun SettingsScreen(c: AppContainer) {
                 Column(Modifier.weight(1f)) {
                     Text("BLE로 연결 후 측거", style = MaterialTheme.typography.titleSmall, color = Gray900)
                     Text(
-                        if (useBleLink) "태그(NG-TAG-주소)에 BLE로 붙어 내 주소를 보내고 태그가 세션을 열면 측거 · ${link.phase}" + (link.message.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
-                        else "끄면 태그 코드에 적힌 폰 주소로 바로 UWB 세션을 엽니다",
+                        if (useBleLink) "태그(NG-TAG-주소)에 BLE로 붙어 내 주소를 보내고 태그가 세션을 열면 측거 · ${link.phase}" + (link.message.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") + " · 앵커 3개 태그 펌웨어는 지원 안 함"
+                        else "꺼 두면 태그 펌웨어가 항상 열어 둔 폰 세션으로 바로 측거합니다(앵커 3개 태그는 이 방식)",
                         style = MaterialTheme.typography.bodySmall, color = Gray500,
                     )
                 }
@@ -166,6 +167,17 @@ fun SettingsScreen(c: AppContainer) {
                     AppTextField(sessionId, { sessionId = it }, "세션 ID", Modifier.weight(1.4f))
                     AppTextField(channel, { channel = it }, "채널", Modifier.weight(0.8f))
                     AppTextField(preamble, { preamble = it }, "프리앰블", Modifier.weight(1f))
+                }
+                Text(
+                    "태그 펌웨어 값: 태그 ${TagProfile.TAG_ADDRESS} · 내 ${TagProfile.MY_ADDRESS} · 세션 ${TagProfile.SESSION_ID} · 채널 ${TagProfile.CHANNEL} · 프리앰블 ${TagProfile.PREAMBLE}. 측거가 안 되면 두 주소를 ${TagProfile.TAG_ADDRESS_ALT} · ${TagProfile.MY_ADDRESS_ALT} 로 바꿔 보세요",
+                    style = MaterialTheme.typography.bodySmall, color = Gray500,
+                )
+                SecondaryButton("태그 펌웨어 값으로 채우기", Modifier.fillMaxWidth()) {
+                    tagAddr = TagProfile.TAG_ADDRESS; myAddr = TagProfile.MY_ADDRESS; sessionId = TagProfile.SESSION_ID
+                    channel = TagProfile.CHANNEL.toString(); preamble = TagProfile.PREAMBLE.toString()
+                    if (useBleLink) { useBleLink = false; s.useBleLink = false }
+                    s.proximityTagAddress = tagAddr; s.myUwbAddress = myAddr; s.uwbSessionId = sessionId
+                    s.uwbChannel = TagProfile.CHANNEL; s.uwbPreamble = TagProfile.PREAMBLE
                 }
             }
             Spacer(Modifier.height(12.dp))

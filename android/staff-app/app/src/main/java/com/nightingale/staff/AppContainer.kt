@@ -22,6 +22,7 @@ import com.nightingale.staff.uwb.TagRanger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** 앱 전체 부품을 하나로 묶는 싱글턴. 화면이 바뀌어도 서버 연결·측거 상태가 유지된다 */
@@ -75,6 +76,13 @@ class AppContainer private constructor(context: Context) {
                     if (filled || d?.status == "copied" || d?.generationState == "WAITING_PATIENT" || d?.generationState == "FAILED") return@launch
                     if (n < 12) kotlinx.coroutines.delay(10_000)
                 }
+            }
+        }
+        // 앱을 다시 켜면 폰에 남은 음성 카드에 서버 기록을 다시 붙인다(서버에 연결된 뒤 한 번)
+        scope.launch {
+            store.state.first { it.connection == "실시간 연결됨" }
+            captures.resumeServerSync { id ->
+                try { store.putDraft(api().draft(id)) } catch (e: Exception) { android.util.Log.w("Capture", "draft $id", e) }
             }
         }
     }

@@ -62,30 +62,21 @@ fun DraftsScreen(c: AppContainer, openId: String?, onOpen: (String?) -> Unit) {
     }
     val captures by c.captures.state.collectAsState()
     val linked = captures.mapNotNull { it.draftId }.toSet()   // 위 음성 카드에 같이 보여 주는 기록
-    val drafts = st.drafts.values.filter { it.id !in linked }.sortedWith(compareBy<Draft> { it.status != "draft" }.thenByDescending { it.confirmedAt ?: it.id })
-    val waiting = drafts.count { it.status == "draft" }
+    // 음성 카드가 없는 서버 기록(앱 데이터가 지워졌거나 다른 폰에서 녹음). 녹음 시각 순으로 음성 카드와 같은 모양으로 보여 준다
+    val drafts = st.drafts.values.filter { it.id !in linked }.sortedByDescending { it.capturedAt ?: it.confirmedAt ?: "" }
+    val total = captures.size + drafts.size
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("대화 기록", subtitle = (if (drafts.isEmpty()) "방문 녹음이 끝나면 여기에 쌓입니다" else "서버에 정리된 기록 ${drafts.size}건"))
+        ScreenHeader("대화 기록", subtitle = if (total == 0) "방문 녹음이 끝나면 여기에 쌓입니다" else "기록 ${total}건")
         LazyColumn {
             item { VisitStatusCards(c) { onOpen(it) } }
-            if (drafts.isEmpty()) item { EmptyState("녹음이 끝나면 STT 대화 내용이 위 카드에, 서버가 정리한 기록이 여기에 나옵니다") }
+            if (total == 0) item { EmptyState("녹음이 끝나면 STT 대화 내용과 서버가 정리한 기록이 한 카드로 나옵니다") }
             items(drafts, key = { it.id }) { d ->
                 val p = st.patient(d.emrPatientId)
-                val pending = d.status == "draft"
-                AppCard(onClick = { onOpen(d.id) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconCircle(R.drawable.ic_edit, if (pending) OrangeLight else GreenLight, if (pending) Orange else Green)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(p?.let { "${it.name} · ${it.roomLabel}" } ?: d.emrPatientId.ifBlank { "환자 미정 (태그에 연결된 환자 없음)" }, style = MaterialTheme.typography.titleMedium, color = Gray900)
-                            Text(
-                                (if (d.source.kind == "event") "경보 기록" else "방문 기록") + " · " + d.focus.ifBlank { if (pending) "서버가 아직 항목을 못 채움 (대화 원문은 눌러서 확인)" else "항목 없음" },
-                                style = MaterialTheme.typography.bodyMedium, color = Gray700,
-                            )
-                        }
-                        if (pending) Pill("검토 대기", OrangeLight, Orange) else Pill(draftStatusLabel(d.status), GreenLight, Green)
-                    }
+                // 목록 응답에는 발화 원문이 없다. 상세를 한 번 받아 대화 줄을 채운다
+                LaunchedEffect(d.id, d.dictation.isBlank()) {
+                    if (d.dictation.isBlank()) try { c.store.putDraft(c.store.api.draft(d.id)) } catch (_: Exception) {}
                 }
+                ServerRecordCard(d, p?.let { "${it.name} · ${it.roomLabel}" } ?: d.emrPatientId.ifBlank { "환자 미정 (태그에 연결된 환자 없음)" }) { onOpen(d.id) }
             }
         }
     }
