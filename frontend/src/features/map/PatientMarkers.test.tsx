@@ -99,3 +99,24 @@ test('재생 데이터에는 재생 배지를 붙인다', () => {
   ).toBeInTheDocument()
   expect(within(markers.getByRole('button', { name: /김OO/ })).queryByText('재생')).toBeNull()
 })
+
+test('조금 움직이면 같은 마커가 이어서 움직이고, 2 m 넘게 튀거나 구역이 바뀌면 새로 그린다', () => {
+  const one = (x: number, y: number, zoneId = 'room-101') => (
+    <WardMap
+      layout={mockLayout}
+      patients={patients}
+      now={NOW}
+      positions={[positionFixture({ targetId: 'tag-p-a', emrPatientId: 'p-a', x, y, zoneId })]}
+    />
+  )
+  const { rerender } = render(one(3, 5.4))
+  const marker = () => screen.getByRole('button', { name: /김OO/ })
+  const first = marker()
+  rerender(one(3.4, 5.6))
+  expect(marker()).toBe(first) // 같은 요소: transition 으로 이어서 옮긴다
+  rerender(one(6.4, 5.6))
+  const jumped = marker()
+  expect(jumped).not.toBe(first) // 3 m: 새로 그려 바로 옮긴다
+  rerender(one(6.5, 5.6, 'corridor'))
+  expect(marker()).not.toBe(jumped) // 구역이 바뀜
+})

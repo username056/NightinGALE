@@ -20,6 +20,7 @@ import type {
   Position,
   PositionState,
   SafetyEvent,
+  UwbRangePayload,
   WardLayout,
   WardSnapshot,
 } from '../api/types.ts'
@@ -31,6 +32,16 @@ import type { Frame } from './replay.ts'
 import { createSeed, type MockData } from './seed.ts'
 
 export type Conflict = { conflict: Draft }
+
+/** 실제 서버의 safety.event payload 중 실험실 모드가 쓰는 것(backend SafetyEventPayload) */
+export interface ServerEvent {
+  id: string
+  kind: string
+  status?: string
+  result?: SafetyEvent['result']
+  emrPatientId?: string | null
+  closedAt?: string | null
+}
 
 /** "전달 안 됨"·수신 수는 서버가 정한다(계획서 6절). 목은 이 시간 뒤 2대 수신으로 바꾼다 */
 const DELIVERY_DELAY_MS = 1500
@@ -55,6 +66,10 @@ export class MockWard {
   private layout: WardLayout = mockLayout
   /** 실험실 모드에서 실제 위치를 받는 태그. 이 태그 말고는 지도에 위치를 두지 않는다 */
   private liveTagId: string | null = null
+  /** 서버에서 그 태그에 연결된 환자(position.updated 의 emrPatientId). 이 환자의 경보만 옮겨 온다 */
+  private serverPatientId: string | null = null
+  /** 서버 경보 ID → 목 경보 ID */
+  private readonly mirrored = new Map<string, string>()
 
   constructor(now: () => number = Date.now) {
     this.now = now
@@ -507,7 +522,11 @@ export class MockWard {
   pushLivePosition(
     tagId: string,
     m: { x: number | null; y: number | null; state: PositionState; measuredAt: string },
+    serverPatientId?: string | null,
   ) {
+    if (serverPatientId !== undefined && serverPatientId !== null) {
+      this.serverPatientId = serverPatientId
+    }
     const patient = this.data.patients.find((p) => p.tagId === tagId)
     const last = this.data.positions.find((p) => p.targetId === tagId)
     const at = m.x !== null && m.y !== null ? { x: m.x, y: m.y } : null
@@ -552,6 +571,48 @@ export class MockWard {
         position.state === 'unknown' ? 'position_unknown' : null,
       )
     }
+  }
+
+  /** 실험실 모드: ng-relay 가 넘겨준 서버의 uwb.range 를 그대로 보낸다(앵커 신호 상태) */
+  pushUwbRange(payload: UwbRangePayload) {
+    this.emit('uwb.range', payload)
+  }
+
+  /**
+   * 실험실 모드: 실제 서버의 낙상 경보를 목의 실험 태그 환자 경보로 옮긴다(지도 마커가 경보 모양이 된다).
+   * 서버에서 그 태그에 연결된 환자의 경보, 또는 환자 미확인(null) 경보만 옮긴다. 아직 연결 환자를 모르면 낙상 경보를 모두 옮긴다.
+   * 서버에서 닫히면(closedAt) 목 경보도 닫는다
+   */
+  mirrorServerEvent(tagId: string, event: ServerEvent) {
+    if (event.kind !== 'fall' && event.kind !== 'fall_suspected') return
+    if (event.emrPatientId && this.serverPatientId && event.emrPatientId !== this.serverPatientId) {
+      return
+    }
+    const patient = this.data.patients.find((p) => p.tagId === tagId)
+    if (!patient) return
+    const mockId = this.mirrored.get(event.id)
+    const current = mockId ? this.data.events.find((e) => e.id === mockId) : undefined
+    if (!current) {
+      if (event.closedAt) return
+      const created = this.createEvent({ kind: event.kind, emrPatientId: patient.emrPatientId })
+      if (!created) return
+      this.mirrored.set(event.id, created.id)
+      // 목 예시 근거(mmWave)가 아니라 실제 판정 근거. 서버 경보는 태그 가속도(낙상 AI)로 난다
+      const mock = this.data.events.find((e) => e.id === created.id)
+      if (mock) {
+        mock.evidence = '태그 가속도 낙상 판정(서버)'
+        this.emit('safety.event.updated', structuredClone(mock))
+      }
+      return
+    }
+    if (current.closedAt) return
+    if (event.status === 'confirmed' || event.status === 'closed') current.status = event.status
+    if (event.result !== undefined) current.result = event.result
+    if (event.closedAt) {
+      current.status = 'closed'
+      current.closedAt = this.iso()
+    }
+    this.emit('safety.event.updated', structuredClone(current))
   }
 
   /** 테스트·시연 패널이 임의 봉투를 보낼 때 */

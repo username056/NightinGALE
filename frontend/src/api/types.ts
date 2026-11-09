@@ -65,6 +65,29 @@ export interface WardLayout {
   mmwaveSensors: MmwaveSensor[]
   /** 평면도 표현(선택). 있으면 지도가 벽 두께·문·창을 건축 평면도처럼 그린다. 지금은 목 실험실 도면만 쓴다 */
   plan?: FloorPlan
+  /**
+   * 신호 상태를 보일 UWB 앵커(선택). 있으면 지도 오른쪽 아래에 앵커별 수신 상태를 띄운다.
+   * aliases 는 uwb.range 의 anchorId 가 다를 때(FD-01 로 온 거리는 게이트웨이 ID, 예: c33-02)
+   */
+  signalAnchors?: { id: string; aliases: string[] }[]
+}
+
+// ---- UWB 거리(uwb.range, 백엔드 UwbDebugRelay) ----
+
+/** 앵커 한 번 측거. status 0 이고 distanceCm 이 0xFFFF 가 아니면 성공 */
+export interface UwbRange {
+  ms: number
+  status: number
+  distanceCm: number
+}
+
+export interface UwbRangePayload {
+  /** 거리를 잰 앵커(예: A). FD-01 로 온 것은 게이트웨이 ID */
+  anchorId: string
+  tagId: string
+  gatewayId: string
+  receivedAt: IsoTime
+  ranges: UwbRange[]
 }
 
 /** 두께 있는 벽·창. thickness 는 m */

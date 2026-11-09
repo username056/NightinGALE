@@ -34,7 +34,24 @@ export interface WardState {
   pendingRevision: number
   /** EMR 이 바뀌어 환자 목록을 다시 조회해야 할 때마다 1씩 오른다(patient.changed) */
   patientsRevision: number
+  /** uwb.range 의 anchorId → 최근 수신. 스냅샷에는 없고 봉투로만 쌓는다 */
+  anchorSignals: Record<string, AnchorSignal>
 }
+
+/** 앵커 하나의 최근 수신 기록. 판정은 화면에서 지금 시각과 함께 한다(features/map/anchorSignal.ts) */
+export interface AnchorSignal {
+  /** 마지막으로 받은 시각(ms, 서버 수신 시각) */
+  lastAt: number
+  /** 받은 묶음마다 [수신 시각 ms, 성공 수, 전체 수]. 최근 SIGNAL_WINDOW_MS 만 둔다 */
+  batches: [at: number, ok: number, total: number][]
+  /** 마지막 성공 거리(cm). 아직 없으면 null */
+  lastDistanceCm: number | null
+}
+
+export const SIGNAL_WINDOW_MS = 10_000
+
+const isOkRange = (r: { status: number; distanceCm: number }) =>
+  r.status === 0 && r.distanceCm !== 0xffff
 
 function byKey<T>(items: T[], key: (item: T) => string): Record<string, T> {
   return Object.fromEntries(items.map((item) => [key(item), item]))
@@ -58,6 +75,7 @@ export function fromSnapshot(s: WardSnapshot): WardState {
     monitoring: byKey(s.monitoring, (m) => m.emrPatientId),
     pendingRevision: 0,
     patientsRevision: 0,
+    anchorSignals: {},
   }
 }
 
@@ -115,6 +133,24 @@ export function applyMessage(state: WardState, env: Envelope): WardState {
 
     case 'patient.changed':
       return { ...next, patientsRevision: state.patientsRevision + 1 }
+
+    case 'uwb.range': {
+      const p = msg.payload
+      const at = Date.parse(p.receivedAt)
+      if (!p.anchorId || Number.isNaN(at)) return next
+      const prev = state.anchorSignals[p.anchorId]
+      const ok = p.ranges.filter(isOkRange)
+      const batches = [
+        ...(prev?.batches ?? []),
+        [at, ok.length, p.ranges.length] as [number, number, number],
+      ].filter(([t]) => at - t <= SIGNAL_WINDOW_MS)
+      const signal: AnchorSignal = {
+        lastAt: Math.max(at, prev?.lastAt ?? 0),
+        batches,
+        lastDistanceCm: ok.at(-1)?.distanceCm ?? prev?.lastDistanceCm ?? null,
+      }
+      return { ...next, anchorSignals: { ...state.anchorSignals, [p.anchorId]: signal } }
+    }
 
     default:
       return next

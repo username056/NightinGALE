@@ -18,6 +18,7 @@ import { BindingPanel } from '../drafts/BindingPanel.tsx'
 import { DraftPanel } from '../drafts/DraftPanel.tsx'
 import type { Selection } from '../drafts/selection.ts'
 import { SidePanel } from '../drafts/SidePanel.tsx'
+import { AnchorSignals } from '../devices/AnchorSignals.tsx'
 import { WardMap } from '../map/WardMap.tsx'
 import { PatientList } from '../patients/PatientList.tsx'
 import { usePatients } from '../patients/usePatients.ts'
@@ -116,7 +117,7 @@ function WardBody({
         />
         {demo && <DemoPanel ward={ward} onReset={reset} />}
       </main>
-      <aside className={styles.side}>
+      <aside className={styles.side} data-signals={ward.layout.signalAnchors ? '' : undefined}>
         <section className={styles.panel} aria-labelledby="patients-title">
           <h2 id="patients-title" className={styles.panelTitle}>
             환자
@@ -139,6 +140,21 @@ function WardBody({
             />
           </div>
         </section>
+        {ward.layout.signalAnchors && (
+          // 환자·업무 패널과 성격이 다른 장치 상태라, 바탕 위에 따로 띄운 카드로 나눈다
+          <section className={styles.system} aria-labelledby="signals-title">
+            <div className={styles.systemCard}>
+              <h2 id="signals-title" className={styles.systemTitle}>
+                장치 · 앵커 신호
+              </h2>
+              <AnchorSignals
+                anchors={ward.layout.signalAnchors}
+                signals={ward.anchorSignals}
+                now={now}
+              />
+            </div>
+          </section>
+        )}
       </aside>
 
       {/* 미처리 항목을 누르면 오른쪽 열을 덮으며 열린다(계획서 3절). 아래 목록은 그대로 살아 있다 */}

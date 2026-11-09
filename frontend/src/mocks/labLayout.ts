@@ -52,4 +52,6 @@ export const labLayout: WardLayout = {
   doors: [],
   mmwaveSensors: [],
   plan,
+  // 앵커 A 는 낙상 게이트웨이라 거리가 FD-01 로 오고 anchorId 가 게이트웨이 ID(c33-02)다
+  signalAnchors: lab.signalAnchors,
 }
