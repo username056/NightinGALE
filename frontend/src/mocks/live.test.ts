@@ -81,6 +81,20 @@ describe('MockWard 실험실 모드', () => {
     return { ward, messages }
   }
 
+  test('환자는 실험 태그를 단 오OO 한 명뿐이고 시드 방문·초안·미처리가 없다', () => {
+    const { ward } = setup()
+    const snap = ward.snapshot()
+    expect(snap.patients.map((p) => [p.name, p.roomLabel, p.bedLabel, p.tagId])).toEqual([
+      ['오OO', '305호', '1번 침상', 'patient-tag-01'],
+    ])
+    expect(snap.lastVisits).toEqual([])
+    expect(snap.openEvents).toEqual([])
+    expect(ward.pending().items).toEqual([])
+    expect(snap.devices.filter((d) => d.kind === 'patient_tag').map((d) => d.label)).toEqual([
+      '오OO 태그',
+    ])
+  })
+
   test('실험실 도면을 쓰고 다른 환자의 시드 위치는 없앤다', () => {
     const { ward } = setup()
     const snap = ward.snapshot()
@@ -100,7 +114,7 @@ describe('MockWard 실험실 모드', () => {
     })
     const sent = messages.find((m) => m.type === 'position.updated')!.payload
     expect(sent).toMatchObject({
-      emrPatientId: 'p-park',
+      emrPatientId: 'p-oh',
       x: 10,
       y: 9,
       zoneId: 'corridor',
@@ -155,7 +169,7 @@ describe('서버 병동 WebSocket 봉투(?lab=1)', () => {
     const sent = messages.filter((m) => m.type === 'position.updated')
     expect(sent).toHaveLength(1)
     expect(sent[0].payload).toMatchObject({
-      emrPatientId: 'p-park',
+      emrPatientId: 'p-oh',
       x: 10.5,
       y: 3.1,
       replay: false,
@@ -178,10 +192,10 @@ describe('서버 병동 WebSocket 봉투(?lab=1)', () => {
       emrPatientId: 'P-OTHER',
     })
     const open = ward.snapshot().openEvents
-    expect(open.filter((e) => e.emrPatientId === 'p-park').map((e) => e.kind)).toEqual([
+    expect(open.filter((e) => e.emrPatientId === 'p-oh').map((e) => e.kind)).toEqual([
       'fall_suspected',
     ])
-    expect(open.find((e) => e.emrPatientId === 'p-park')?.evidence).toBe(
+    expect(open.find((e) => e.emrPatientId === 'p-oh')?.evidence).toBe(
       '태그 가속도 낙상 판정(서버)',
     )
     send('safety.event.updated', {
@@ -192,7 +206,7 @@ describe('서버 병동 WebSocket 봉투(?lab=1)', () => {
       emrPatientId: 'P-REAL-1',
       closedAt: '2026-11-09T05:01:00Z',
     })
-    expect(ward.snapshot().openEvents.some((e) => e.emrPatientId === 'p-park')).toBe(false)
+    expect(ward.snapshot().openEvents.some((e) => e.emrPatientId === 'p-oh')).toBe(false)
     expect(messages.filter((m) => m.type === 'safety.event.updated').at(-1)?.payload).toMatchObject(
       {
         status: 'closed',

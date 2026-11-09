@@ -33,6 +33,9 @@ import { createSeed, type MockData } from './seed.ts'
 
 export type Conflict = { conflict: Draft }
 
+/** 실험실 모드의 환자(오OO, 실험 태그를 단 환자) */
+export const LAB_PATIENT_ID = 'p-oh'
+
 /** 실제 서버의 safety.event payload 중 실험실 모드가 쓰는 것(backend SafetyEventPayload) */
 export interface ServerEvent {
   id: string
@@ -503,9 +506,17 @@ export class MockWard {
     this.replayTimers = []
   }
 
-  // ---- 실험실 모드 (VITE_LAB_POS_URL) ----
+  // ---- 실험실 모드 (기본, ?lab=0 이면 재생) ----
 
-  /** 실험실 도면으로 바꾸고, tagId 말고 다른 환자의 시드 위치는 지운다. 재생과 같이 쓰지 않는다 */
+  /** 실험실 모드인지 */
+  get labActive(): boolean {
+    return this.liveTagId !== null
+  }
+
+  /**
+   * 실험실 도면으로 바꾸고 환자를 실험 태그를 단 오OO 한 명으로 줄인다(305호 1번 침상). 다른 환자의 시드 위치·방문·초안·구술·
+   * 장치는 지운다. 재생과 같이 쓰지 않는다. 리셋해도 유지한다
+   */
   useLab(layout: WardLayout, tagId: string) {
     this.stopReplay()
     this.layout = layout
@@ -514,8 +525,59 @@ export class MockWard {
   }
 
   private keepLiveOnly() {
-    if (!this.liveTagId) return
-    this.data.positions = this.data.positions.filter((p) => p.targetId === this.liveTagId)
+    const tagId = this.liveTagId
+    if (!tagId) return
+    const d = this.data
+    const patient: Patient = {
+      emrPatientId: LAB_PATIENT_ID,
+      name: '오OO',
+      zoneId: 'room-101',
+      roomLabel: '305호',
+      bedLabel: '1번 침상',
+      fallHighRisk: true,
+      tagId,
+    }
+    d.patients = [patient]
+    d.positions = [
+      {
+        targetId: tagId,
+        targetKind: 'patient_tag',
+        emrPatientId: patient.emrPatientId,
+        x: null,
+        y: null,
+        zoneId: patient.zoneId,
+        state: 'unknown',
+        measuredAt: this.iso(),
+        replay: false,
+      },
+    ]
+    d.events = []
+    d.visits = []
+    d.drafts = []
+    d.dictations = []
+    d.monitoring = [
+      { emrPatientId: patient.emrPatientId, status: 'monitoring', reason: null, since: this.iso() },
+    ]
+    const anchors = (this.layout.signalAnchors ?? []).map((a) => a.id)
+    d.devices = [
+      ...anchors.map((id) => ({
+        deviceId: `anchor-${id}`,
+        kind: 'anchor' as const,
+        label: `앵커 ${id}`,
+        online: true,
+        battery: null,
+        lastSeenAt: this.iso(),
+      })),
+      ...d.devices.filter((x) => x.kind === 'nurse_phone'),
+      {
+        deviceId: tagId,
+        kind: 'patient_tag',
+        label: '오OO 태그',
+        online: true,
+        battery: 80,
+        lastSeenAt: this.iso(),
+      },
+    ]
   }
 
   /** 실제 측정 위치(지도 좌표). 구역은 좌표가 든 구역, 없거나 위치 미상이면 마지막 구역 */
