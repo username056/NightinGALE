@@ -33,8 +33,8 @@ import { createSeed, type MockData } from './seed.ts'
 
 export type Conflict = { conflict: Draft }
 
-/** 실험실 모드의 환자(오OO, 실험 태그를 단 환자) */
-export const LAB_PATIENT_ID = 'p-oh'
+/** 실험실 모드의 환자(박OO, 실험 태그를 단 환자. 서버 EMR P-0002 와 같은 사람·병실·침상) */
+export const LAB_PATIENT_ID = 'p-park'
 
 /** 실제 서버의 safety.event payload 중 실험실 모드가 쓰는 것(backend SafetyEventPayload) */
 export interface ServerEvent {
@@ -514,7 +514,7 @@ export class MockWard {
   }
 
   /**
-   * 실험실 도면으로 바꾸고 환자를 실험 태그를 단 오OO 한 명으로 줄인다(305호 1번 침상). 다른 환자의 시드 위치·방문·초안·구술·
+   * 실험실 도면으로 바꾸고 환자를 실험 태그를 단 박OO 한 명으로 줄인다(305호 1번 침상). 다른 환자의 시드 위치·방문·초안·구술·
    * 장치는 지운다. 재생과 같이 쓰지 않는다. 리셋해도 유지한다
    */
   useLab(layout: WardLayout, tagId: string) {
@@ -530,7 +530,7 @@ export class MockWard {
     const d = this.data
     const patient: Patient = {
       emrPatientId: LAB_PATIENT_ID,
-      name: '오OO',
+      name: '박OO',
       zoneId: 'room-101',
       roomLabel: '305호',
       bedLabel: '1번 침상',
@@ -572,7 +572,7 @@ export class MockWard {
       {
         deviceId: tagId,
         kind: 'patient_tag',
-        label: '오OO 태그',
+        label: '박OO 태그',
         online: true,
         battery: 80,
         lastSeenAt: this.iso(),
