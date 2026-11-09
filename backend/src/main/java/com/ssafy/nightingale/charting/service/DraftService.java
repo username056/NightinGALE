@@ -93,6 +93,7 @@ public class DraftService {
     return new DraftReviewResponse(
         draft.getId(),
         draft.getCaptureId(),
+        capture.getStaffId(),
         draft.getVersion(),
         draft.getStatus(),
         capture.getTemplateType(),

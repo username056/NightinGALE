@@ -66,14 +66,20 @@ public class PendingService {
             draft ->
                 items.add(
                     PendingItemResponse.DraftReview.of(
-                        draft.draftId(), draft.emrPatientId(), draft.createdAt())));
+                        draft.draftId(),
+                        draft.emrPatientId(),
+                        draft.staffId(),
+                        draft.createdAt())));
     draftPendingReader
         .copyNeeded(patientIds)
         .forEach(
             draft ->
                 items.add(
                     PendingItemResponse.UncopiedRecord.of(
-                        draft.draftId(), draft.emrPatientId(), draft.confirmedAt())));
+                        draft.draftId(),
+                        draft.emrPatientId(),
+                        draft.staffId(),
+                        draft.confirmedAt())));
     return new PendingListResponse(items);
   }
 

@@ -139,8 +139,10 @@ class PendingApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.items[2].kind").value("draft_review"))
         .andExpect(jsonPath("$.items[2].draftId").value(review.toString()))
         .andExpect(jsonPath("$.items[2].emrPatientId").value(patient))
+        .andExpect(jsonPath("$.items[2].staffId").value(staffId))
         .andExpect(jsonPath("$.items[3].kind").value("uncopied_record"))
         .andExpect(jsonPath("$.items[3].draftId").value(failed.toString()))
+        .andExpect(jsonPath("$.items[3].staffId").value(staffId))
         .andExpect(jsonPath("$.items[3].confirmedAt").exists());
   }
 
