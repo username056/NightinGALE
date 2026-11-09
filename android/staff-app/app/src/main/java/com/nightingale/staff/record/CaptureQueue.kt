@@ -6,12 +6,17 @@ import android.content.res.Configuration
 import android.media.MediaRecorder
 import android.util.Log
 import com.nightingale.speech.CaptureOutcome
+import com.nightingale.speech.CaptureResult
 import com.nightingale.speech.Mode
 import com.nightingale.speech.ModelMissingException
 import com.nightingale.speech.NurseVoiceStore
 import com.nightingale.speech.SpeechConfig
 import com.nightingale.speech.SpeechProcessor
 import com.nightingale.speech.Utterance
+import com.nightingale.staff.data.ApiException
+import com.nightingale.staff.data.AudioUploadCompleteRequest
+import com.nightingale.staff.data.AudioUploadCreateRequest
+import com.nightingale.staff.data.NightingaleApi
 import com.nightingale.staff.data.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,11 +29,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
+import java.util.Base64
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.ceil
 
 enum class CaptureStatus(val label: String) {
-    WAITING("대기"), PROCESSING("처리 중"), DONE("완료"), NO_SPEECH("말소리 없음"), MODEL_MISSING("모델 없음"), FAILED("실패"),
+    WAITING("대기"), PROCESSING("처리 중"), DONE("완료"), SENDING("전송 중"), SENT("접수됨"), SEND_FAILED("전송 실패"),
+    NO_SPEECH("말소리 없음"), MODEL_MISSING("모델 없음"), FAILED("실패"),
 }
 
 /** 방문 녹음 한 건의 음성 처리 상태. 기록 탭에 보여 준다. 메모리에만 있어 앱을 끄면 사라진다 */
@@ -40,24 +53,40 @@ data class VisitCapture(
     val utterances: List<Utterance> = emptyList(),
     val lowConfidence: Boolean = false,
     val message: String = "",
+    val captureId: String? = null,     // 서버 접수 ID (전송 뒤)
+    val draftId: String? = null,       // 서버가 만든 기록 ID (폴링으로 찾은 뒤). 같은 카드에 서버 정리 내용을 붙인다
 )
 
 /**
  * 끝난 방문 녹음을 한 번에 한 건씩 폰에서 처리한다 (STT + 화자 분리 + 역할 배정, speech-core).
  * - 녹음이 연달아 끝나도(환자가 바뀜) 엔진을 동시에 쓰지 않게 큐로 받는다
- * - 원본 음성은 speech-core 가 처리 후 지운다. 개발용 설정(Settings.keepRecordings)을 켜면 files/recordings 에 남긴다. 서버 전송은 아직 없다
+ * - 처리가 끝나면 원본 음성을 올리고 발화를 /api/captures 로 접수한다. 원본은 접수 뒤 지운다
+ * - 전송이 실패하면 원본과 결과를 메모리에 두고 기록 탭에서 다시 보낸다. 재시도해도 같은 ID 를 써 중복 접수되지 않는다. 앱을 끄면 사라진다
+ * - 개발용 설정(Settings.keepRecordings)을 켜면 원본을 지우지 않고 files/recordings 에 남긴다
  * - 모델은 처음 처리할 때 올리고, 앱이 백그라운드로 가면 메모리를 비운다 (Fold5 PSS 약 700MB)
  */
 class CaptureQueue(
     private val context: Context,
     private val scope: CoroutineScope,
     private val settings: Settings,
+    private val api: () -> NightingaleApi,
+    /** UWB 주소 → 서버 장치 코드(patient-tag-01). 접수 candidateTagIds 에 들어간다 */
+    private val tagCode: (String) -> String = { it },
 ) : ComponentCallbacks2 {
+    /** 접수 뒤 서버가 초안을 만들면 (captureId, draftId) 로 알린다 */
+    var onDraftReady: ((String, String) -> Unit)? = null
     private val voices = NurseVoiceStore(context)
     private val modelsDir = context.getExternalFilesDir("models") ?: File(context.filesDir, "models")
     private val processor = SpeechProcessor(SpeechConfig(modelsDir), voices)
     private val engineLock = Mutex()
     private val queue = Channel<RecordingResult>(Channel.UNLIMITED)
+
+    /** 접수하지 못한 녹음. 다시 보낼 때 같은 ID 를 쓴다 */
+    private class PendingSend(val recording: RecordingResult, val result: CaptureResult, val audioSec: Double, val summary: String) {
+        val clientUploadId = UUID.randomUUID().toString()
+        val clientCaptureId = UUID.randomUUID().toString()
+    }
+    private val pending = ConcurrentHashMap<String, PendingSend>()
 
     private val _state = MutableStateFlow<List<VisitCapture>>(emptyList())
     val state: StateFlow<List<VisitCapture>> = _state.asStateFlow()
@@ -91,32 +120,123 @@ class CaptureQueue(
         val id = r.file.name
         set(id) { it.copy(status = CaptureStatus.PROCESSING) }
         val t = System.currentTimeMillis()
-        val keep = settings.keepRecordings && r.visitId != TEST_VISIT
         val done: (VisitCapture) -> VisitCapture = try {
             val nurseId = settings.staffId.takeIf { it in voices.enrolledIds() }
             val outcome = engineLock.withLock {
                 withContext(Dispatchers.Default) {
-                    processor.process(r.file, Mode.DIALOGUE, Instant.parse(r.startedAt), nurseId, deleteAudio = !keep)
+                    processor.process(r.file, Mode.DIALOGUE, Instant.parse(r.startedAt), nurseId, deleteAudio = false) // 접수 뒤 지운다
                 }
             }
             Log.i(TAG, "$id ${outcome.javaClass.simpleName} timing=${outcome.trace.timingMs} diarizer=${outcome.trace.diarizer}")
             when (outcome) {
-                is CaptureOutcome.Success -> { c ->
-                    c.copy(
-                        status = CaptureStatus.DONE, utterances = outcome.result.utterances,
-                        lowConfidence = outcome.result.lowConfidenceSpeakerIndexes.isNotEmpty(),
-                        message = "%.1f초 녹음을 %.1f초에 처리".format(outcome.trace.audioSec, (System.currentTimeMillis() - t) / 1000.0),
-                    )
+                is CaptureOutcome.Success -> {
+                    val summary = "%.1f초 녹음을 %.1f초에 처리".format(outcome.trace.audioSec, (System.currentTimeMillis() - t) / 1000.0)
+                    set(id) {
+                        it.copy(
+                            status = CaptureStatus.DONE, utterances = outcome.result.utterances,
+                            lowConfidence = outcome.result.lowConfidenceSpeakerIndexes.isNotEmpty(), message = summary,
+                        )
+                    }
+                    val p = PendingSend(r, outcome.result, outcome.trace.audioSec, summary)
+                    pending[id] = p
+                    send(id, p)
+                    return
                 }
                 is CaptureOutcome.NoSpeech -> { c -> c.copy(status = CaptureStatus.NO_SPEECH, message = "말소리를 인식하지 못했습니다") }
                 is CaptureOutcome.Failed -> failure(outcome.error)
             }
         } catch (e: Exception) {
-            if (!keep) r.file.delete()
             failure(e)
         }
         set(id, done)
-        if (keep) keepOriginal(r.file)
+        discardOriginal(r)
+    }
+
+    /** 전송에 실패한 녹음을 다시 보낸다 */
+    fun resend(id: String) {
+        val p = pending[id] ?: return
+        scope.launch { send(id, p) }
+    }
+
+    private suspend fun send(id: String, p: PendingSend) {
+        val r = p.recording
+        // 서버 업로드 허용 형식이 아니면 처리 결과만 남긴다 (시연용 wav)
+        val mime = if (r.file.extension.equals("m4a", ignoreCase = true)) "audio/mp4" else null
+        if (mime == null) {
+            pending.remove(id)
+            set(id) { it.copy(message = "${p.summary} · ${r.file.extension} 은 전송하지 않음") }
+            discardOriginal(r)
+            return
+        }
+        set(id) { it.copy(status = CaptureStatus.SENDING, message = p.summary) }
+        val server = api()
+        try {
+            val captureId = withContext(Dispatchers.IO) {
+                val checksum = sha256Base64(r.file)
+                val durationMs = audioDurationMs(p.audioSec, p.result.utterances)
+                val asset = server.createAudioUpload(AudioUploadCreateRequest(p.clientUploadId, mime, r.file.length(), checksum))
+                if (asset.status != "READY") {
+                    server.uploadAudio(asset.uploadUrl!!, asset.uploadHeaders.orEmpty(), r.file)
+                    server.completeAudioUpload(asset.audioAssetId, AudioUploadCompleteRequest(checksum, durationMs))
+                }
+                server.submitCapture(captureBody(p, asset.audioAssetId)).captureId
+            }
+            Log.i(TAG, "$id 접수 captureId=$captureId")
+            pending.remove(id)
+            set(id) { it.copy(status = CaptureStatus.SENT, captureId = captureId, message = "${p.summary} · 접수됨") }
+            scope.launch { pollDraft(id, captureId, p.summary) }
+            discardOriginal(r)
+        } catch (e: Exception) {
+            Log.w(TAG, "$id 전송 실패", e)
+            val why = if (e is ApiException && e.code == 401) "로그인이 필요합니다" else e.message.orEmpty()
+            set(id) { it.copy(status = CaptureStatus.SEND_FAILED, message = "${p.summary} · $why") }
+        }
+    }
+
+    /** 접수 뒤 초안은 서버가 비동기로 만든다(알림 없음). 1초마다 최대 30번 물어 draftId 가 오면 알린다 */
+    private suspend fun pollDraft(id: String, captureId: String, summary: String) {
+        repeat(30) {
+            kotlinx.coroutines.delay(1000)
+            val draftId = try { api().captureDraft(captureId) } catch (e: Exception) { null }
+            if (draftId != null) {
+                set(id) { it.copy(draftId = draftId, message = "$summary · 서버가 정리 중") }
+                onDraftReady?.invoke(captureId, draftId)
+                return
+            }
+        }
+        set(id) { it.copy(message = "$summary · 접수됨. 서버 기록은 아직 정리 중") }
+    }
+
+    /** /api/captures 본문. 모듈이 채운 capturedAt·utterances 에 앱이 아는 값을 더한다 */
+    private fun captureBody(p: PendingSend, audioAssetId: String): String = p.result.toJson()
+        .put("clientCaptureId", p.clientCaptureId)
+        .put("templateType", "ROUNDING")
+        // 지금은 태그를 한 번에 하나만 감시한다
+        .put("candidateTagIds", JSONArray(listOf(settings.proximityTagAddress).filter { it.isNotBlank() }.map(tagCode)))
+        .put("alertId", JSONObject.NULL)
+        .put("audio", JSONObject().put("audioAssetId", audioAssetId))
+        .toString()
+
+    private fun sha256Base64(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        return Base64.getEncoder().encodeToString(digest.digest())
+    }
+
+    /** 서버는 발화 끝이 음성 길이를 넘으면 거절한다. 디코딩 길이를 올림하고, 혹시 넘는 발화가 있으면 거기에 맞춘다 */
+    private fun audioDurationMs(audioSec: Double, utterances: List<Utterance>): Long =
+        maxOf(ceil(audioSec * 1000).toLong(), utterances.maxOfOrNull { it.endMs } ?: 0L, 1L)
+
+    /** 원본을 지운다. 개발용 보관을 켰으면 옮긴다 */
+    private suspend fun discardOriginal(r: RecordingResult) {
+        if (settings.keepRecordings && r.visitId != TEST_VISIT) keepOriginal(r.file) else r.file.delete()
     }
 
     /** adb 로 꺼낼 수 있는 앱 외부 폴더로 옮긴다. noBackup 폴더는 다음 앱 시작 때 비워진다 */

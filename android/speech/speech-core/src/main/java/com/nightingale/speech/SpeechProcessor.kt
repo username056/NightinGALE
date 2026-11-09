@@ -11,7 +11,7 @@ import java.time.Instant
  * 16kHz 모노 변환 → VAD·STT → (DIALOGUE) 화자 분리 → 병합 → 역할 배정 → 변환 규칙 → 원본 삭제
  *
  * - 네트워크를 쓰지 않는다
- * - 원본 음성은 성공·실패 모두 처리 후 지운다 (deleteAudio = false 는 벤치마크 전용)
+ * - 원본 음성은 성공·실패 모두 처리 후 지운다. 업로드하는 앱은 deleteAudio = false 로 부르고 직접 지운다
  * - 무거운 작업이라 메인 스레드에서 부르지 않는다. 엔진은 처음 쓸 때 만들고 [close] 까지 재사용한다
  */
 class SpeechProcessor(

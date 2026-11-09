@@ -5,6 +5,7 @@ import android.media.RingtoneManager
 import android.os.VibrationEffect
 import android.os.VibratorManager
 import com.nightingale.staff.data.FakeApi
+import com.nightingale.staff.data.LoginRequest
 import com.nightingale.staff.data.NightingaleApi
 import com.nightingale.staff.data.RemoteApi
 import com.nightingale.staff.data.SafetyEvent
@@ -35,16 +36,20 @@ class AppContainer private constructor(context: Context) {
     /** 설정에 따라 가짜 서버 또는 실서버. 주소·토큰이 바뀌면 새로 만든다 */
     fun api(): NightingaleApi {
         if (settings.useFake) { fake.startTicker(); return fake }
-        val key = settings.serverUrl + "|" + settings.token
-        if (remote == null || remoteKey != key) { remote = RemoteApi(settings.serverUrl, settings.token); remoteKey = key }
+        val key = settings.serverUrl + "|" + settings.token + "|" + settings.patientIds
+        if (remote == null || remoteKey != key) { remote = RemoteApi(settings.serverUrl, settings.token, settings.patientIdList); remoteKey = key }
         return remote!!
     }
+
+    /** UWB 주소 → 서버 장치 코드. 서버 장치 목록에 주소가 없으면 설정의 태그 장치 코드. 가짜 서버는 주소 그대로 */
+    fun tagCode(addr: String): String =
+        store.state.value.tagCodeFor(addr, if (settings.useFake) addr else settings.proximityTagCode.ifBlank { addr })
 
     val store = WardStore(scope) { api() }
     val ranger = TagRanger(appContext)
     val proximity = ProximityMonitor(scope, ranger, settings, store)
     val recorder = VisitRecorder(appContext)
-    val captures = CaptureQueue(appContext, scope, settings)
+    val captures = CaptureQueue(appContext, scope, settings, { api() }, { addr -> tagCode(addr) })
     val link = TagLink(appContext)
     val map: FloorMap = FloorMapLoader.load(appContext, "map_ward.json")
 
@@ -57,11 +62,36 @@ class AppContainer private constructor(context: Context) {
         // BLE 짝 맺기: 태그가 세션을 열었다고 하면 폰 측거 시작, 끊기면 측거만 멈춤
         link.onReady = { proximity.start() }
         link.onLost = { proximity.pauseRanging("BLE 끊김 · 태그 다시 찾는 중") }
-        // 녹음이 끝나면 폰에서 STT·화자 분리. 서버 전송은 아직 없다
+        // 녹음이 끝나면 폰에서 STT·화자 분리 후 서버에 접수. 서버가 초안을 만들면 받아 둔다(초안 탭·기록 탭)
         recorder.onRecordingFinished = captures::submit
+        // 서버 기록은 먼저 비어서 만들어지고 LLM이 항목을 나중에 채운다. 채워질 때까지 10초마다(최대 2분) 다시 받는다
+        captures.onDraftReady = { _, draftId ->
+            scope.launch {
+                repeat(13) { n ->
+                    val d = try { api().draft(draftId) } catch (e: Exception) { android.util.Log.w("Capture", "draft $draftId", e); null }
+                    if (d != null) store.putDraft(d)
+                    val filled = d != null && listOf(d.focus, d.data, d.action, d.response).any { it.isNotBlank() }
+                    if (filled || d?.status == "copied") return@launch
+                    if (n < 12) kotlinx.coroutines.delay(10_000)
+                }
+            }
+        }
     }
 
-    fun reconnect() = store.connect(settings.wardId)
+    /** 실서버인데 토큰이 없으면 연결을 시도하지 않고 로그인을 기다린다 */
+    fun reconnect() {
+        if (!settings.useFake && settings.token.isBlank()) { store.disconnect("로그인 필요 (설정 탭)"); return }
+        store.connect(settings.wardId)
+    }
+
+    /** 실서버 로그인. 비밀번호는 저장하지 않고 토큰과 근무자 정보만 설정에 남긴다 */
+    suspend fun login(loginId: String, password: String) {
+        val r = RemoteApi(settings.serverUrl, null).login(LoginRequest(loginId, password))
+        settings.token = r.accessToken
+        settings.staffId = r.nurse.staffId
+        settings.staffName = r.nurse.name
+        settings.wardId = r.nurse.wardId
+    }
 
     /** 앱을 켜면(권한을 받은 뒤) 설정의 태그 주소·내 주소로 근접 감시를 자동으로 시작한다 */
     fun autoStart() { if (settings.autoStart) startProximity() }

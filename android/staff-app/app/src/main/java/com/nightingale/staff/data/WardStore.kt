@@ -23,12 +23,28 @@ data class WardState(
     val patients: List<Patient> = emptyList(),
     val positions: Map<String, Position> = emptyMap(),      // targetId → 최신 위치
     val openEvents: List<SafetyEvent> = emptyList(),
-    val visits: List<Visit> = emptyList(),                   // 오늘 본 방문(스냅샷 + visit.changed)
-    val drafts: Map<String, Draft> = emptyMap(),             // draftId → 초안 (charting.draft.ready로 받은 것)
+    val history: List<SafetyEvent> = emptyList(),            // 닫힌 경보(경보 내역). 앱이 켜진 뒤 받은 것만, 최근 50건
+    val visits: List<Visit> = emptyList(),                   // 오늘 본 방문(스냅샷 + visit.changed + 앱이 직접 연 방문)
+    val drafts: Map<String, Draft> = emptyMap(),             // draftId → 초안
     val pending: List<PendingItem> = emptyList(),
 ) {
     fun patient(emrPatientId: String?): Patient? = patients.firstOrNull { it.emrPatientId == emrPatientId }
     fun zoneLabel(zoneId: String?): String? = layout?.zones?.firstOrNull { it.id == zoneId }?.label
+
+    /**
+     * UWB 주소("33:33")를 서버 장치 코드("patient-tag-01")로. 서버 장치 목록에 그 주소가 등록돼 있으면 그 장치,
+     * 없으면 fallback(설정의 태그 장치 코드). 가짜 서버는 주소를 그대로 태그 ID로 쓴다
+     */
+    fun tagCodeFor(uwbAddress: String, fallback: String = uwbAddress): String {
+        val want = normalizeAddr(uwbAddress)
+        return patients.firstOrNull { p -> p.tagUwbAddress != null && normalizeAddr(p.tagUwbAddress) == want }?.tagId ?: fallback
+    }
+    fun patientByTagAddress(uwbAddress: String, tagCode: String = uwbAddress): Patient? {
+        val want = normalizeAddr(uwbAddress)
+        return patients.firstOrNull { p -> (p.tagUwbAddress != null && normalizeAddr(p.tagUwbAddress) == want) || p.tagId == uwbAddress || p.tagId == tagCode }
+    }
+
+    private fun normalizeAddr(a: String) = a.replace(":", "").replace("-", "").trim().uppercase()
 }
 
 /**
@@ -66,6 +82,14 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
                         return@launch
                     }
                     _state.update { it.copy(connection = "연결 끊김 (${e.code})", error = e.message) }
+                } catch (e: ApiException) {
+                    Log.w(TAG, "connect", e)
+                    if (e.code == 401 || e.code == 403) {
+                        // 토큰이 없거나 틀림. 계속 두드리지 않고 로그인을 기다린다
+                        _state.update { it.copy(connection = "로그인 필요", error = e.message) }
+                        return@launch
+                    }
+                    _state.update { it.copy(connection = "오류", error = e.message) }
                 } catch (e: Exception) {
                     Log.w(TAG, "connect", e)
                     _state.update { it.copy(connection = "오류", error = e.message) }
@@ -75,9 +99,9 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
         }
     }
 
-    fun disconnect() {
+    fun disconnect(reason: String = "연결 안 됨") {
         job?.cancel(); job = null
-        _state.update { it.copy(connection = "연결 안 됨") }
+        _state.update { it.copy(connection = reason) }
     }
 
     private suspend fun loadSnapshot() {
@@ -85,8 +109,24 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
         _state.update {
             it.copy(
                 wardName = s.wardName, lastSeq = s.seq, layout = s.layout, patients = s.patients,
-                positions = s.positions.associateBy { p -> p.targetId },
-                openEvents = s.openEvents, visits = mergeVisits(it.visits, s.lastVisits),
+                positions = if (s.positions.isEmpty()) it.positions else s.positions.associateBy { p -> p.targetId },
+                openEvents = if (s.openEvents.isEmpty()) it.openEvents else s.openEvents,
+                visits = mergeVisits(it.visits, s.lastVisits),
+            )
+        }
+        loadAlerts()
+    }
+
+    /** 서버 경보 목록(S15P31C101-605)으로 열린 경보와 경보 내역을 채운다. 목록 API가 없는 서버면 그대로 둔다 */
+    suspend fun loadAlerts() {
+        val all = try { api.alerts() } catch (e: Exception) { Log.w(TAG, "alerts", e); return }
+        if (all.isEmpty()) return
+        _state.update { s ->
+            val open = all.filter { it.status == "open" && it.closedAt == null && it.result == null }
+            val done = all.filter { it !in open }
+            s.copy(
+                openEvents = open.sortedByDescending { it.occurredAt },
+                history = (done + s.history).distinctBy { it.id }.sortedByDescending { it.occurredAt }.take(50),
             )
         }
     }
@@ -100,6 +140,13 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
                 try { putDraft(api.draft(item.draftId)) } catch (_: Exception) {}
             }
         } catch (e: Exception) { Log.w(TAG, "pending", e) }
+    }
+
+    /** 환자별 오늘 초안을 서버에서 받아 둔다(실서버는 초안 생성 알림이 없어 접수 뒤·화면 열 때 부른다) */
+    suspend fun loadDrafts(emrPatientId: String): Int {
+        val ds = api.todayDrafts(emrPatientId)
+        ds.forEach { putDraft(it) }
+        return ds.size
     }
 
     private suspend fun apply(env: Envelope) {
@@ -116,20 +163,14 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
                 _state.update { it.copy(positions = it.positions + (pos.targetId to pos)) }
             }
             "safety.event.created" -> {
-                val e = gson.fromJson(p, SafetyEvent::class.java)
+                val e = gson.fromJson(p, SafetyEventDto::class.java).toEvent()
                 _state.update { it.copy(openEvents = upsert(it.openEvents, e) { x -> x.id }) }
                 _newEvents.tryEmit(e)
             }
-            "safety.event.updated" -> {
-                val e = gson.fromJson(p, SafetyEvent::class.java)
-                _state.update { s ->
-                    val list = if (e.closedAt != null) s.openEvents.filter { it.id != e.id } else upsert(s.openEvents, e) { x -> x.id }
-                    s.copy(openEvents = list)
-                }
-            }
+            "safety.event.updated" -> putEvent(gson.fromJson(p, SafetyEventDto::class.java).toEvent())
             "visit.changed" -> {
                 val v = gson.fromJson(p, Visit::class.java)
-                _state.update { it.copy(visits = upsert(it.visits, v) { x -> x.id }) }
+                putVisit(v)
             }
             "charting.draft.ready" -> {
                 val id = p.asJsonObject.get("draftId")?.asString ?: return
@@ -138,11 +179,20 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
             }
             "pending.changed" -> loadPending()
             "patient.changed" -> loadSnapshot()
-            else -> {}   // device.status, monitoring.changed 등은 아직 화면이 없다
+            else -> {}   // device.status, monitoring.changed, pattern.detected, uwb.range 등은 아직 화면이 없다
         }
     }
 
     fun putDraft(d: Draft) = _state.update { it.copy(drafts = it.drafts + (d.id to d)) }
+    fun putVisit(v: Visit) = _state.update { it.copy(visits = upsert(it.visits, v) { x -> x.id }) }
+    /** 경보 갱신. 현장 확인(낙상 맞음/아님)이 끝났거나 닫히면 열린 목록에서 빼고 경보 내역으로 옮긴다(하단 배지도 같이 줄어든다) */
+    fun putEvent(e: SafetyEvent) = _state.update { s ->
+        val closed = e.closedAt != null || e.status == "closed" || e.status == "confirmed" || e.result != null
+        if (closed) s.copy(
+            openEvents = s.openEvents.filter { it.id != e.id },
+            history = upsert(s.history, e) { x -> x.id }.sortedByDescending { it.occurredAt }.take(50),
+        ) else s.copy(openEvents = upsert(s.openEvents, e) { x -> x.id })
+    }
 
     private fun <T> upsert(list: List<T>, item: T, key: (T) -> String): List<T> {
         val k = key(item)

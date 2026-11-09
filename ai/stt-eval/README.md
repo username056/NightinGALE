@@ -1,7 +1,7 @@
 # 온디바이스 STT·화자 분리 평가 (ai/stt-eval)
 
 - 간호 차팅 구술을 폰에서 처리할 STT·화자 분리 모델을 **같은 테스트셋, 같은 지표**로 비교해 고르는 코드
-- 원칙: STT·화자 분리는 앱에서 온디바이스로 처리, 서버는 음성을 받지 않음 (S15P31C101-240)
+- 원칙: STT·화자 분리는 앱에서 온디바이스로 처리 (S15P31C101-240). 지금은 검토 근거로 원본 음성도 서버에 올린다 (차팅 v3). 실제 제품에서의 처리와 보존 기간은 미정
 - 출력은 서버 `POST /api/captures` 의 `utterances` 와 같은 형식 (차팅 v3 `UtteranceDto`: `sequence`, `speakerLabel`, `speaker`, `text`, `startMs`, `endMs`, `confidence`)
 - 역할 배정·변환 규칙은 Android `speech-core` 와 같게 구현하고 [parity/capture_cases.json](parity/capture_cases.json) 으로 대조
 
