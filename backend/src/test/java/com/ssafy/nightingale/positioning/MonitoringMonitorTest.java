@@ -164,36 +164,23 @@ class MonitoringMonitorTest {
   }
 
   @Test
-  void aFailedPublishOnTransferKeepsTheOldWardAndRetries() {
+  void aFailedPublishOnTransferMovesTheWardAndRetriesThere() {
     roster(WARD, "P-0001");
     given(links.tagOf("P-0001")).willReturn(Optional.empty());
     monitor.check(T0);
-    RealtimePublisher flaky =
-        new RealtimePublisher() {
-          boolean failed;
-
-          @Override
-          public void broadcast(String wardId, String type, Object payload) {
-            if (!failed) {
-              failed = true;
-              throw new IllegalStateException("channel down");
-            }
-            recorder.broadcast(wardId, type, payload);
-          }
-
-          @Override
-          public long currentSeq(String wardId) {
-            return 0;
-          }
-        };
     MonitoringMonitor flakyMonitor =
-        new MonitoringMonitor(emr, links, livePositions, states, flaky);
+        new MonitoringMonitor(emr, links, livePositions, states, failingOnce());
 
     given(emr.cachedRosters()).willReturn(Map.of(WARD, List.of(), "ward-4", patients("P-0001")));
     assertThat(flakyMonitor.check(T0.plusSeconds(1))).isZero();
-    assertThat(states.of("P-0001")).map(MonitoringStates.Entry::wardCode).contains(WARD);
+    assertThat(states.of("P-0001"))
+        .as("메모리는 먼저 새 병동으로 옮긴다")
+        .map(MonitoringStates.Entry::wardCode)
+        .contains("ward-4");
     assertThat(flakyMonitor.check(T0.plusSeconds(2))).isEqualTo(1);
-    assertThat(states.of("P-0001")).map(MonitoringStates.Entry::wardCode).contains("ward-4");
+    assertThat(recorder.sent.getLast().wardId()).isEqualTo("ward-4");
+    assertThat(lastSent().since()).isEqualTo(T0);
+    assertThat(flakyMonitor.check(T0.plusSeconds(3))).as("보낸 뒤로는 다시 보내지 않는다").isZero();
   }
 
   @Test
@@ -212,20 +199,49 @@ class MonitoringMonitorTest {
   }
 
   @Test
-  void aFailedPublishIsRetriedNextRound() {
+  void aFailedPublishKeepsTheStateAndIsRetriedNextRound() {
     roster(WARD, "P-0001");
     given(links.tagOf("P-0001")).willReturn(Optional.empty());
-    RealtimePublisher flaky =
-        new RealtimePublisher() {
-          boolean failed;
+    MonitoringMonitor flakyMonitor =
+        new MonitoringMonitor(emr, links, livePositions, states, failingOnce());
 
+    assertThat(flakyMonitor.check(T0)).isZero();
+    assertThat(states.of("P-0001"))
+        .as("못 보내도 메모리는 둔다. 스냅샷은 지금 상태를 읽는다")
+        .map(MonitoringStates.Entry::reason)
+        .contains(MonitoringReason.TAG_UNLINKED);
+    assertThat(flakyMonitor.check(T0.plusSeconds(1))).isEqualTo(1);
+    assertThat(lastSent().reason()).isEqualTo(MonitoringReason.TAG_UNLINKED);
+    assertThat(lastSent().since()).as("상태가 시작된 시각 그대로").isEqualTo(T0);
+    assertThat(flakyMonitor.check(T0.plusSeconds(2))).as("보낸 뒤로는 다시 보내지 않는다").isZero();
+  }
+
+  @Test
+  void aFailedPublishIsSupersededByANewerState() {
+    roster(WARD, "P-0001");
+    given(links.tagOf("P-0001")).willReturn(Optional.empty());
+    MonitoringMonitor flakyMonitor =
+        new MonitoringMonitor(emr, links, livePositions, states, failingOnce());
+    assertThat(flakyMonitor.check(T0)).isZero();
+
+    position("tag-1", "P-0001", PositionState.VALID, T0.plusSeconds(1));
+    assertThat(flakyMonitor.check(T0.plusSeconds(1))).isEqualTo(1);
+    assertThat(recorder.sent).singleElement();
+    assertThat(lastSent().status()).isEqualTo(MonitoringStatus.MONITORING);
+    assertThat(flakyMonitor.check(T0.plusSeconds(2))).isZero();
+  }
+
+  @Test
+  void theStateIsStoredBeforeItIsPublished() {
+    // 스냅샷(API-04)은 seq 를 먼저 읽고 상태를 나중에 읽는다. 보내는 순간 메모리가 이미 새 상태여야 그 사이 스냅샷이 옛 상태를 담지 않는다
+    roster(WARD, "P-0001");
+    given(links.tagOf("P-0001")).willReturn(Optional.empty());
+    List<Optional<MonitoringStates.Entry>> storedWhenSent = new java.util.ArrayList<>();
+    RealtimePublisher snapshotting =
+        new RealtimePublisher() {
           @Override
           public void broadcast(String wardId, String type, Object payload) {
-            if (!failed) {
-              failed = true;
-              throw new IllegalStateException("channel down");
-            }
-            recorder.broadcast(wardId, type, payload);
+            storedWhenSent.add(states.of(((MonitoringChanged) payload).emrPatientId()));
           }
 
           @Override
@@ -233,13 +249,16 @@ class MonitoringMonitorTest {
             return 0;
           }
         };
-    MonitoringMonitor flakyMonitor =
-        new MonitoringMonitor(emr, links, livePositions, states, flaky);
 
-    assertThat(flakyMonitor.check(T0)).isZero();
-    assertThat(states.of("P-0001")).as("못 보냈으면 메모리도 두지 않는다").isEmpty();
-    assertThat(flakyMonitor.check(T0.plusSeconds(1))).isEqualTo(1);
-    assertThat(lastSent().since()).isEqualTo(T0.plusSeconds(1));
+    new MonitoringMonitor(emr, links, livePositions, states, snapshotting).check(T0);
+
+    assertThat(storedWhenSent)
+        .singleElement()
+        .satisfies(
+            stored ->
+                assertThat(stored)
+                    .map(MonitoringStates.Entry::reason)
+                    .contains(MonitoringReason.TAG_UNLINKED));
   }
 
   @Test
@@ -298,6 +317,27 @@ class MonitoringMonitorTest {
             Instant.ofEpochMilli(PositionTestSupport.MEASURED_AT_MS),
             false);
     livePositions.compute(tag, before -> new Tracked(last, receivedAt, receivedAt, WARD));
+  }
+
+  /** 처음 한 번만 실패하고 그 뒤로는 recorder 로 보내는 발행기 */
+  private RealtimePublisher failingOnce() {
+    return new RealtimePublisher() {
+      boolean failed;
+
+      @Override
+      public void broadcast(String wardId, String type, Object payload) {
+        if (!failed) {
+          failed = true;
+          throw new IllegalStateException("channel down");
+        }
+        recorder.broadcast(wardId, type, payload);
+      }
+
+      @Override
+      public long currentSeq(String wardId) {
+        return 0;
+      }
+    };
   }
 
   private MonitoringChanged lastSent() {
