@@ -1,0 +1,10 @@
+# 빌드 문맥이 레포 최상위라 필요한 것만 보낸다(Dockerfile 옆 <이름>.dockerignore, BuildKit)
+*
+!backend/positioning-service/pyproject.toml
+!backend/positioning-service/uv.lock
+!backend/positioning-service/posserver
+!backend/positioning-service/tests
+!embedded/uwb/positioning/trilat2d.py
+!embedded/uwb/positioning/position_filter.py
+!frontend/src/mocks/data/lab-layout.json
+**/__pycache__

@@ -168,8 +168,8 @@ services:
     mem_limit: 1g
     # 상태 확인은 이미지의 HEALTHCHECK(/health)를 쓴다
 
-  # 위치 MQTT 브로커 (POS-02). 파이썬 위치 서버가 nightingale/positions 로 발행하고 백엔드가 구독한다
-  #   포트를 열지 않는다(내부망만). 익명 금지, 계정 2개: backend(읽기만)·positioning(쓰기만). 권한은 mosquitto/acl
+  # 위치 MQTT 브로커 (POS-02). 백엔드가 거리를 nightingale/ranges 로 넘기면 위치 서버가 계산해 nightingale/positions 로
+  #   발행하고 백엔드가 구독한다. 포트를 열지 않는다(내부망만). 익명 금지, 계정 2개: backend·positioning. 권한은 mosquitto/acl
   #   비밀번호는 .env 에만 두고, 기동할 때 mosquitto/entrypoint.sh 가 해시 파일을 만든다(해시를 커밋하지 않는다)
   mosquitto:
     build: ./mosquitto
@@ -187,6 +187,26 @@ services:
       timeout: 10s
       retries: 3
       start_period: 10s
+
+  # UWB 위치 서버(S15P31C101-625). 백엔드가 넘긴 거리(nightingale/ranges)로 위치를 계산해 nightingale/positions 로 낸다
+  #   포트를 열지 않는다. 계정 positioning(거리 읽기·위치 쓰기). 도면(공통 lab-layout.json)은 이미지에 들어 있다
+  #   빌드 문맥이 레포 최상위다(위치 팀 계산 코드·도면을 함께 넣는다). 설계: docs/위치추정/서버_위치계산_설계.md
+  positioning:
+    build:
+      context: ..
+      dockerfile: backend/positioning-service/Dockerfile
+      target: runtime
+    image: nightingale-positioning
+    restart: unless-stopped
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Seoul
+      MQTT_HOST: mosquitto
+      MQTT_USERNAME: positioning
+      MQTT_PASSWORD: ${MQTT_POSITIONING_PASSWORD:?.env 에 MQTT_POSITIONING_PASSWORD 가 없다. bash server/init-env.sh 로 채운다}
+    mem_limit: 128m
 
 volumes:
   postgres-data:
