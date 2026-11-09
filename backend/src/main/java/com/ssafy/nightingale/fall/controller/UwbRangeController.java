@@ -26,8 +26,9 @@ public class UwbRangeController {
   @Operation(
       summary = "앵커 UWB 거리 묶음 수신(시험용)",
       description =
-          "권한: GATEWAY(X-Service-Key). 저장하지 않는다. nightingale.fall.uwb-debug 가 켜져 있으면 앵커·태그별로 로그와 병동"
-              + " WebSocket(uwb.range)으로 내보낸다. 꺼져 있어도 200 을 주므로 게이트웨이는 보낸 것을 버퍼에서 지운다.")
+          "권한: GATEWAY(X-Service-Key). 저장하지 않는다. nightingale.fall.ranges-mqtt 가 켜져 있으면 앵커·태그별로 위치 서버용"
+              + " MQTT(nightingale/ranges)로 넘기고, nightingale.fall.uwb-debug 가 켜져 있으면 로그와 병동 WebSocket(uwb.range)으로도"
+              + " 내보낸다. 둘 다 꺼져 있어도 200 을 주므로 게이트웨이는 보낸 것을 버퍼에서 지운다.")
   @ApiResponse(responseCode = "200", description = "받은 측거 수")
   @ApiResponse(responseCode = "400", description = "요청 값 오류")
   @PostMapping

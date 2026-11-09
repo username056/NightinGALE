@@ -40,7 +40,8 @@ final class FallTestData {
         maxLag,
         Duration.ofSeconds(5),
         Duration.ofMinutes(5),
-        false);
+        false,
+        new NightingaleProperties.Mqtt(false, null, null, null, null, null));
   }
 
   /** 순번 {@code fromSeq} 부터 {@code count} 개, 태그 시각은 순번 × 20ms */
