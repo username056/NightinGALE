@@ -133,6 +133,15 @@ nightingale:
     retention: ${NIGHTINGALE_FALL_RETENTION:5m}
     # FD-01 에 함께 온 UWB 측거를 로그·병동 WebSocket(uwb.range)으로 내보낸다(시험용, 저장 안 함)
     uwb-debug: ${NIGHTINGALE_FALL_UWB_DEBUG:false}
+    # 받은 UWB 측거를 위치 서버로 넘긴다(MQTT nightingale/ranges, S15P31C101-625). 위치 구독과 같은 브로커·계정(backend)을 쓰고,
+    # 위치 구독을 켜면 같이 켜진다. 저장하지 않는다
+    ranges-mqtt:
+      enabled: ${UWB_RANGES_MQTT_ENABLED:${POSITION_MQTT_ENABLED:false}}
+      url: ${POSITION_MQTT_URL:tcp://localhost:1883}
+      topic: ${UWB_RANGES_MQTT_TOPIC:nightingale/ranges}
+      client-id: ${UWB_RANGES_MQTT_CLIENT_ID:nightingale-backend-ranges}
+      username: ${POSITION_MQTT_USERNAME:}
+      password: ${POSITION_MQTT_PASSWORD:}
   positioning:
     # 위치 팀 프로그램이 MQTT 로 보내는 계산된 위치(POS-02). 메모리에 태그별 마지막 위치만 두고 position.updated 로 보낸다
     mqtt:

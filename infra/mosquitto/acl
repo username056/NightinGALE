@@ -1,9 +1,11 @@
 # 운영 Mosquitto 토픽 권한 (mosquitto.conf 의 acl_file). 여기 적은 것 말고는 모두 막힌다.
-#   backend: 백엔드가 위치를 구독한다. 읽기만 해서 실수로 위치를 발행할 수 없다
-#   positioning: 파이썬 위치 서버가 계산한 위치를 발행한다. 쓰기만 한다
+#   backend: 위치를 구독하고(읽기), 앵커가 보낸 UWB 거리를 위치 서버로 넘긴다(쓰기). 위치를 발행할 수는 없다
+#   positioning: 파이썬 위치 서버. 거리를 받아(읽기) 계산한 위치를 발행한다(쓰기)
 
 user backend
 topic read nightingale/positions
+topic write nightingale/ranges
 
 user positioning
 topic write nightingale/positions
+topic read nightingale/ranges

@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -30,6 +31,10 @@ import org.springframework.stereotype.Component;
  *   <li>병동 WebSocket: {@code uwb.range}. 태그가 속한 병동으로 보낸다. 웹 대시보드는 쓰지 않는다
  * </ul>
  *
+ * <p>위치 서버로 넘기기: {@code nightingale.fall.ranges-mqtt} 가 켜져 있으면 디버그 설정과 상관없이 받은 측거를 {@link
+ * UwbRangePublisher} 로 MQTT {@code nightingale/ranges} 에 보낸다(서버 위치 계산 S15P31C101-625). 태그를 몰라도
+ * 보낸다(위치 서버가 계산하고, 장치·병동 확인은 위치를 받는 {@code positioning} 모듈이 한다).
+ *
  * <p>정식 앵커 측정 입력(형식·API)은 S15P31C101-497 에서 정한다. 그때 이 경로는 없앤다.
  */
 @Slf4j
@@ -41,15 +46,20 @@ public class UwbDebugRelay {
   private final WardService wardService;
   private final RealtimePublisher realtimePublisher;
 
+  /** 위치 서버로 넘기기. ranges-mqtt 가 꺼져 있으면 없다 */
+  private final UwbRangePublisher rangePublisher;
+
   public UwbDebugRelay(
       NightingaleProperties props,
       DeviceService deviceService,
       WardService wardService,
-      RealtimePublisher realtimePublisher) {
+      RealtimePublisher realtimePublisher,
+      ObjectProvider<UwbRangePublisher> rangePublisher) {
     this.enabled = props.fall().uwbDebug();
     this.deviceService = deviceService;
     this.wardService = wardService;
     this.realtimePublisher = realtimePublisher;
+    this.rangePublisher = rangePublisher.getIfAvailable();
     if (enabled) {
       log.info("nightingale.fall.uwb-debug is on, UWB ranges are logged and sent as uwb.range");
     }
@@ -58,7 +68,11 @@ public class UwbDebugRelay {
   /** FD-01 에 함께 온 측거. 앵커는 보낸 게이트웨이다. 수신을 막지 않도록 실패는 로그만 남긴다. */
   public void relay(String gatewayId, TagAccel tag, Device device, Instant receivedAt) {
     List<UwbRange> ranges = tag.uwb();
-    if (!enabled || ranges == null || ranges.isEmpty()) {
+    if (ranges == null || ranges.isEmpty()) {
+      return;
+    }
+    forward(gatewayId, tag.tagId(), gatewayId, receivedAt, ranges);
+    if (!enabled) {
       return;
     }
     try {
@@ -74,7 +88,7 @@ public class UwbDebugRelay {
    * @return 받은 측거 수. 꺼져 있어도 받기는 하므로(게이트웨이가 버퍼에서 지우게) 요청의 측거 수를 그대로 돌려준다
    */
   public int relay(UwbRangeBatchRequest request, Instant receivedAt) {
-    if (!enabled) {
+    if (!enabled && rangePublisher == null) {
       return request.ranges().size();
     }
     Map<String, List<AnchorRange>> byAnchorTag =
@@ -86,14 +100,18 @@ public class UwbDebugRelay {
                     Collectors.toList()));
     for (List<AnchorRange> group : byAnchorTag.values()) {
       AnchorRange first = group.getFirst();
+      List<UwbRange> ranges =
+          group.stream().map(r -> new UwbRange(r.ms(), r.status(), r.distanceCm())).toList();
+      forward(first.anchorId(), first.tagId(), request.gatewayId(), receivedAt, ranges);
+      if (!enabled) {
+        continue;
+      }
       try {
         Optional<Device> device = deviceService.findByCode(first.tagId());
         if (device.isEmpty()) {
           log.warn("uwb ranges for unknown tag={} anchor={}", first.tagId(), first.anchorId());
           continue;
         }
-        List<UwbRange> ranges =
-            group.stream().map(r -> new UwbRange(r.ms(), r.status(), r.distanceCm())).toList();
         publish(
             first.anchorId(), first.tagId(), request.gatewayId(), device.get(), receivedAt, ranges);
       } catch (RuntimeException e) {
@@ -138,6 +156,19 @@ public class UwbDebugRelay {
                     ward,
                     MessageTypes.UWB_RANGE,
                     new UwbRangePayload(anchorId, tagId, gatewayId, receivedAt, ranges)));
+  }
+
+  /** 위치 서버로 넘긴다. 실패해도 수신·디버그 처리는 계속한다 */
+  private void forward(
+      String anchorId, String tagId, String gatewayId, Instant receivedAt, List<UwbRange> ranges) {
+    if (rangePublisher == null) {
+      return;
+    }
+    try {
+      rangePublisher.publish(anchorId, tagId, gatewayId, receivedAt, ranges);
+    } catch (RuntimeException e) {
+      log.warn("uwb ranges forward failed tag={} anchor={}", tagId, anchorId, e);
+    }
   }
 
   private static boolean isOk(UwbRange r) {

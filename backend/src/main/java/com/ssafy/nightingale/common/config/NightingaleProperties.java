@@ -144,6 +144,8 @@ public record NightingaleProperties(
    *     게이트웨이는 60초까지 쌓아 둔다)보다 길게 둔다
    * @param uwbDebug FD-01 에 함께 온 UWB 측거({@code uwb})를 로그와 병동 WebSocket({@code uwb.range})으로 내보낼지.
    *     시험 중 거리를 보기 위한 것이라 기본은 끔. 저장하지 않는다
+   * @param rangesMqtt 받은 UWB 측거를 위치 서버로 넘기는 MQTT 발행(토픽 {@code nightingale/ranges}, 서버 위치 계산
+   *     S15P31C101-625). uwbDebug 와 상관없이 켜고 끈다. 저장하지 않는다
    */
   public record Fall(
       String aiBaseUrl,
@@ -157,7 +159,8 @@ public record NightingaleProperties(
       @DefaultValue("60s") Duration maxLag,
       @DefaultValue("5s") Duration lagWarn,
       @DefaultValue("5m") Duration retention,
-      @DefaultValue("false") boolean uwbDebug) {
+      @DefaultValue("false") boolean uwbDebug,
+      @DefaultValue Mqtt rangesMqtt) {
 
     /** 창 하나의 샘플 수(50Hz·5초면 250) */
     public int windowSamples() {
@@ -194,7 +197,8 @@ public record NightingaleProperties(
       @DefaultValue("60s") Duration lookupCacheTtl) {}
 
   /**
-   * MQTT 브로커 연결. enabled 가 false 면 구독하지 않는다(테스트, 브로커 없는 서버).
+   * MQTT 브로커 연결. enabled 가 false 면 구독·발행하지 않는다(테스트, 브로커 없는 서버). 위치 구독({@code positioning.mqtt})과
+   * UWB 측거 발행({@code fall.ranges-mqtt})이 같은 모양을 쓴다.
    *
    * @param url {@code tcp://호스트:포트} 또는 {@code ssl://호스트:포트}
    * @param topic 위치 팀이 보내는 토픽. 한 건({@code {...}})이든 여러 건({@code [...]})이든 받는다

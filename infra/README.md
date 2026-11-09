@@ -249,12 +249,12 @@ cd /srv/nightingale && mv frontend frontend.bad && mv frontend.prev frontend && 
 
 ## 위치 MQTT 브로커
 
-파이썬 위치 서버가 계산한 위치를 토픽 `nightingale/positions` 로 발행하고, 백엔드가 구독해 대시보드로 보낸다(POS-02). 브로커는 compose 의 `mosquitto`(Mosquitto 2.0.22)다. 포트를 열지 않아 같은 compose 의 컨테이너만 `mosquitto:1883` 으로 붙는다. 익명 접속은 막는다.
+백엔드가 앵커에게 받은 UWB 거리를 토픽 `nightingale/ranges` 로 넘기면, 파이썬 위치 서버(compose 의 `positioning`, `backend/positioning-service`)가 위치를 계산해 `nightingale/positions` 로 발행하고, 백엔드가 구독해 대시보드·앱으로 보낸다(POS-02, 서버 위치 계산 S15P31C101-625, 설계 `docs/위치추정/서버_위치계산_설계.md`). 브로커는 compose 의 `mosquitto`(Mosquitto 2.0.22)다. 포트를 열지 않아 같은 compose 의 컨테이너만 `mosquitto:1883` 으로 붙는다. 익명 접속은 막는다.
 
 | 계정 | 쓰는 곳 | 권한 | 비밀번호(`.env`) |
 |---|---|---|---|
-| `backend` | 백엔드 | `nightingale/positions` 읽기만 | `MQTT_BACKEND_PASSWORD` |
-| `positioning` | 파이썬 위치 서버 | `nightingale/positions` 쓰기만 | `MQTT_POSITIONING_PASSWORD` |
+| `backend` | 백엔드 | `nightingale/positions` 읽기, `nightingale/ranges` 쓰기 | `MQTT_BACKEND_PASSWORD` |
+| `positioning` | 파이썬 위치 서버 | `nightingale/ranges` 읽기, `nightingale/positions` 쓰기 | `MQTT_POSITIONING_PASSWORD` |
 
 - 비밀번호는 `init-env.sh` 가 무작위로 만든다. 브로커는 기동할 때마다 이 값으로 해시 비밀번호 파일을 컨테이너 안에 새로 만든다. 해시는 커밋하지 않는다.
 - 권한 파일(`mosquitto/acl`)에 없는 토픽·계정은 모두 막힌다. 막힌 발행은 오류 없이 버려지고, 막힌 구독은 아무것도 받지 못한다.
@@ -266,10 +266,13 @@ cd /srv/nightingale && mv frontend frontend.bad && mv frontend.prev frontend && 
 ```bash
 # 브로커 상태와 백엔드 연결
 docker ps --filter name=mosquitto --format "table {{.Names}}\t{{.Status}}"   # (healthy)
-docker logs nightingale-backend-1 2>&1 | grep "MQTT" | tail -3                 # MQTT subscribed nightingale/positions
+docker logs nightingale-backend-1 2>&1 | grep "MQTT" | tail -3                 # MQTT subscribed nightingale/positions, publish UWB ranges
+docker logs nightingale-positioning-1 2>&1 | tail -3                             # MQTT connected … subscribe nightingale/ranges, new tag …
 
 # 지금 오가는 위치 보기 (읽기 전용 계정. Ctrl+C 로 끈다)
 docker exec -it nightingale-mosquitto-1 sh -c 'mosquitto_sub -h 127.0.0.1 -u backend -P "$MQTT_BACKEND_PASSWORD" -t nightingale/positions -v'
+# 백엔드가 넘기는 거리 보기 (positioning 계정만 읽을 수 있다)
+docker exec -it nightingale-mosquitto-1 sh -c 'mosquitto_sub -h 127.0.0.1 -u positioning -P "$MQTT_POSITIONING_PASSWORD" -t nightingale/ranges -v'
 ```
 
 시험 위치 하나 보내기(위치 서버 대신. 형식은 UWB 계획서 6.2). 받은 태그는 `GET /api/devices/patient-tag-01` 의 `online` 이 `true` 가 되고 `lastSeenAt` 이 찍힌다:
@@ -281,6 +284,7 @@ docker exec nightingale-mosquitto-1 sh -c 'mosquitto_pub -h 127.0.0.1 -u positio
 | 증상 | 원인과 대처 |
 |---|---|
 | 백엔드 로그에 `MQTT subscribed` 가 없다 | 브로커가 안 떴거나 비밀번호가 다르다. `docker logs nightingale-mosquitto-1` 에 `not authorised` 가 있으면 비밀번호 문제다. `.env` 를 고쳤으면 다시 배포해 두 컨테이너가 같은 값을 받게 한다 |
+| 위치가 안 나온다(거리는 들어옴) | `nightingale/ranges` 에 앵커 3개(A 는 `c33-02`) 거리가 모두 오는지 본다. 하나라도 빠지면 계산하지 않는다. 위치 서버 로그에 `new tag` 가 없으면 거리를 못 받는 것이다 |
 | 발행했는데 백엔드가 못 받는다 | 계정·토픽 권한을 본다. `positioning` 계정으로 `nightingale/positions` 에만 발행할 수 있다. 백엔드 로그에 `위치 버림(...)`(형식 오류, 장치 테이블에 없는 태그, 병동 없는 태그. 같은 대상은 한 번만) 이나 `MQTT position message ignored (JSON 아님)` 이 있으면 받기는 했지만 버린 것이다 |
 | 배포가 「설정 확인」에서 멈춘다 | `.env` 에 `MQTT_*_PASSWORD` 가 없다. `bash <소스>/infra/server/init-env.sh` 로 채운다 |
 

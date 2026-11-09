@@ -29,6 +29,16 @@ backend-check:
     - cd backend
     - ./gradlew --no-daemon build
 
+positioning-check:
+  stage: check
+  interruptible: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [backend/positioning-service/**/*, embedded/uwb/positioning/**/*, frontend/src/mocks/data/lab-layout.json, .gitlab-ci.yml]
+  script:
+    # 위치 서버 시험(11/09 거리 기록 재생, 메시지 형식). 빌드 문맥은 레포 최상위
+    - docker build --progress=plain -f backend/positioning-service/Dockerfile --target check .
+
 frontend-check:
   stage: check
   interruptible: true
@@ -45,7 +55,7 @@ deploy-backend:
   resource_group: server
   rules:
     - if: $CI_COMMIT_BRANCH == "dev"
-      changes: [backend/**/*, infra/compose.yaml, infra/mosquitto/**/*, infra/server/deploy-backend.sh, .gitlab-ci.yml]
+      changes: [backend/**/*, embedded/uwb/positioning/**/*, frontend/src/mocks/data/lab-layout.json, infra/compose.yaml, infra/mosquitto/**/*, infra/server/deploy-backend.sh, .gitlab-ci.yml]
   script:
     - bash infra/server/deploy-backend.sh
   # 3 은 백엔드는 배포됐지만 fall-ai 에 경고가 있다는 뜻이다. 파이프라인에 경고(주황)로 남고 실패 알림은 보내지 않는다
@@ -68,7 +78,7 @@ notify-failure:
   stage: notify
   rules:
     - if: $CI_COMMIT_BRANCH == "dev"
-      changes: [backend/**/*, frontend/**/*, infra/compose.yaml, infra/mosquitto/**/*, infra/server/deploy-backend.sh, infra/server/deploy-frontend.sh, .gitlab-ci.yml]
+      changes: [backend/**/*, frontend/**/*, embedded/uwb/positioning/**/*, infra/compose.yaml, infra/mosquitto/**/*, infra/server/deploy-backend.sh, infra/server/deploy-frontend.sh, .gitlab-ci.yml]
       when: on_failure
   script:
     - bash infra/server/notify-failure.sh
