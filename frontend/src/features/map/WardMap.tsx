@@ -29,7 +29,9 @@ interface Props {
 }
 
 const NONE: ReadonlyMap<string, SafetyEventKind> = new Map()
-const MOVE_HALF_SECOND = { '--marker-move': '0.5s' } as CSSProperties
+// 위치 간격(0.5초)보다 살짝 길게 잡아, 다음 위치가 이동 도중에 도착하게 한다. 브라우저는 지금 보이는 자리에서 새 목표로
+// 이어서 옮기므로 마커가 멈추지 않는다(간격과 같으면 도착이 조금만 늦어도 잠깐 멈춰 끊겨 보였다)
+const MOVE_HALF_SECOND = { '--marker-move': '0.6s' } as CSSProperties
 
 export function WardMap({
   layout,
@@ -47,7 +49,7 @@ export function WardMap({
   const [minX, minY, maxX, maxY] = layout.bounds
 
   return (
-    // 평면도(실험실): 위치가 0.5초마다 오므로 마커도 0.5초에 걸쳐 이어서 옮긴다
+    // 평면도(실험실): 위치가 0.5초마다 오므로 마커를 0.6초에 걸쳐 이어서 옮긴다
     <div className={styles.map} style={layout.plan ? MOVE_HALF_SECOND : undefined}>
       <svg
         className={styles.svg}
