@@ -252,7 +252,11 @@ data class AlertSummaryDto(
 }
 /** POST /api/alerts/{id}/confirm. result: FALL / NOT_FALL */
 data class AlertConfirmRequest(val result: String)
-data class AlertConfirmResponse(val alertId: String, val status: String, val result: String?, val confirmedAt: String?, val confirmedBy: String?)
+/** status: FALL 은 CONFIRMED, NOT_FALL 은 CLOSED. closedAt: NOT_FALL 이면 확인 시각, FALL 은 후처리 초안 확정 전까지 null */
+data class AlertConfirmResponse(
+    val alertId: String, val status: String, val result: String?, val confirmedAt: String?, val confirmedBy: String?,
+    val closedAt: String? = null,
+)
 
 /** 간호사 작성본(fields)이 비어 있으면 AI 참고본(aiFields)을 보여 준다(앱은 읽기 전용) */
 private fun mergeFields(fields: List<DraftFieldValue>, aiFields: List<DraftFieldValue>): Map<String, String> {

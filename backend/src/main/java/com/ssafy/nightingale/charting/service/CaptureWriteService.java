@@ -14,6 +14,8 @@ import com.ssafy.nightingale.charting.repository.UtteranceRepository;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.safety.AlertService;
+import com.ssafy.nightingale.safety.AlertView;
+import com.ssafy.nightingale.safety.ConfirmResult;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,15 +57,15 @@ public class CaptureWriteService {
    * @param wardId 접수 간호사 병동(JWT). 없으면 null
    * @return 새 접수 ID
    * @throws BusinessException 음성이 없으면 404, 다른 직원 음성이면 403, READY 가 아니거나 이미 다른 접수에 쓰였으면 409, 발화가 음성
-   *     길이를 넘으면 400, 경보가 없으면 404
+   *     길이를 넘으면 400, 경보가 없으면 404, 낙상 아님으로 확인된 경보면 409
    * @throws org.springframework.dao.DataIntegrityViolationException 동시 요청이 먼저 같은 키나 음성으로 커밋한 경우
    */
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public UUID create(String staffId, String wardId, CaptureCreateRequest request) {
     AudioAsset audio = usableAudio(staffId, request.audio().audioAssetId());
     requireWithinAudio(request.utterances(), audio.getDurationMs());
-    if (request.alertId() != null && !alertService.exists(request.alertId())) {
-      throw new BusinessException(ErrorCode.ALERT_NOT_FOUND);
+    if (request.alertId() != null) {
+      requireFollowupTarget(request.alertId());
     }
 
     // 먼저 flush 해서 유일성 충돌을 후보·발화 insert 전에 드러낸다
@@ -83,6 +85,24 @@ public class CaptureWriteService {
 
     eventPublisher.publishEvent(new CaptureAcceptedEvent(capture.getId()));
     return capture.getId();
+  }
+
+  /**
+   * 후처리 대상 경보 검사
+   *
+   * <ul>
+   *   <li>NOT_FALL 경보에 접수를 받으면 확정도 폐기도 못 하는 초안이 남으므로 409
+   *   <li>현장 확인 전(OPEN) 경보는 받는다. 확인보다 구술이 먼저일 수 있다
+   * </ul>
+   */
+  private void requireFollowupTarget(UUID alertId) {
+    AlertView alert =
+        alertService
+            .find(alertId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.ALERT_NOT_FOUND));
+    if (alert.result() == ConfirmResult.NOT_FALL) {
+      throw new BusinessException(ErrorCode.CHARTING_ALERT_NOT_FALL);
+    }
   }
 
   /** 404 → 403 → 409(폐기됨) → 409(READY 아님) → 409(이미 사용) 순서로 판정한다. */

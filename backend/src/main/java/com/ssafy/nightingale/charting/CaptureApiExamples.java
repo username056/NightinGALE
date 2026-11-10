@@ -92,6 +92,13 @@ final class CaptureApiExamples {
        "detail": "경보를 찾을 수 없습니다.", "instance": "/api/captures", "code": "ALERT_NOT_FOUND"}
       """;
 
+  static final String ALERT_NOT_FALL =
+      """
+      {"type": "about:blank", "title": "Conflict", "status": 409,
+       "detail": "낙상 아님으로 확인된 경보에는 낙상 후처리 기록을 남길 수 없습니다.", "instance": "/api/captures",
+       "code": "CHARTING_ALERT_NOT_FALL"}
+      """;
+
   static final String AUDIO_NOT_READY =
       """
       {"type": "about:blank", "title": "Conflict", "status": 409,

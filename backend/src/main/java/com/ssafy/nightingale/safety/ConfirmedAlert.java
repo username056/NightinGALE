@@ -8,6 +8,7 @@ import java.util.UUID;
  *
  * <ul>
  *   <li>같은 결과 재확인이면 처음 확인자·시각 그대로
+ *   <li>closedAt: NOT_FALL 은 확인과 함께 종료돼 확인 시각과 같다. FALL 은 후처리 초안 확정 전까지 null
  * </ul>
  */
 public record ConfirmedAlert(
@@ -15,7 +16,8 @@ public record ConfirmedAlert(
     AlertStatus status,
     ConfirmResult result,
     Instant confirmedAt,
-    String confirmedBy) {
+    String confirmedBy,
+    Instant closedAt) {
 
   static ConfirmedAlert from(Alert alert) {
     return new ConfirmedAlert(
@@ -23,6 +25,7 @@ public record ConfirmedAlert(
         alert.getStatus(),
         alert.getResult(),
         alert.getConfirmedAt(),
-        alert.getConfirmedBy());
+        alert.getConfirmedBy(),
+        alert.getClosedAt());
   }
 }

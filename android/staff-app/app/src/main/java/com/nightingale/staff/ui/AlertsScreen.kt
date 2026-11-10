@@ -108,13 +108,15 @@ private fun AlertDetail(c: AppContainer, e: SafetyEvent, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var confirmMsg by remember { mutableStateOf<String?>(null) }
-    // ALM-04 현장 확인. 서버가 OPEN → CONFIRMED 로 바꾸고 결과·확인자를 남긴다
+    // ALM-04 현장 확인. FALL은 CONFIRMED, NOT_FALL은 같은 요청에서 CLOSED까지 처리한다
     fun confirm(result: String) {
         busy = true
         scope.launch {
             confirmMsg = try {
                 val r = c.store.api.confirmAlert(e.id, result)
-                c.store.putEvent(e.copy(status = r.status.lowercase(), result = r.result ?: result))
+                // 실시간 갱신이 응답보다 먼저 올 수 있어, 누른 시점의 e 가 아니라 지금 store 값 위에 응답을 얹는다
+                val latest = c.store.state.value.let { s -> (s.openEvents + s.history).firstOrNull { it.id == e.id } } ?: e
+                c.store.putEvent(latest.copy(status = r.status.lowercase(), result = r.result ?: result, closedAt = r.closedAt ?: latest.closedAt))
                 "현장 확인 결과를 보냈습니다"
             } catch (ex: Exception) { "실패: ${ex.message}" }
             busy = false
@@ -158,10 +160,19 @@ private fun AlertDetail(c: AppContainer, e: SafetyEvent, onBack: () -> Unit) {
         confirmMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it.startsWith("실패")) Red else Gray500, modifier = Modifier.padding(horizontal = PagePadding, vertical = 4.dp)) }
         AppCard(color = BlueLight) {
             Text("기록 초안", style = MaterialTheme.typography.titleSmall, color = Blue)
-            Text(draft?.let { "${draftStatusLabel(it.status)} · 초안 탭에서 확인" } ?: "방문 뒤 구술하면 초안이 만들어집니다", style = MaterialTheme.typography.bodyMedium, color = Gray700, modifier = Modifier.padding(top = 4.dp))
+            Text(
+                if (e.result == "NOT_FALL") "오경보는 후처리 초안 없이 종료됩니다"
+                else draft?.let { "${draftStatusLabel(it.status)} · 초안 탭에서 확인" } ?: "방문 뒤 구술하면 초안이 만들어집니다",
+                style = MaterialTheme.typography.bodyMedium, color = Gray700, modifier = Modifier.padding(top = 4.dp),
+            )
         }
         Spacer(Modifier.height(8.dp))
         HorizontalDivider(Modifier.padding(horizontal = PagePadding), color = Gray100)
-        Text("기록 초안을 확정하면 이 경보가 닫힙니다.", style = MaterialTheme.typography.bodySmall, color = Gray500, modifier = Modifier.padding(PagePadding))
+        Text(
+            if (e.result == "NOT_FALL") "오경보로 확인되어 경보가 종료되었습니다."
+            else if (e.status == "closed") "낙상 후처리 기록이 확정되어 경보가 종료되었습니다."
+            else "낙상 후처리 기록 초안을 확정하면 이 경보가 닫힙니다.",
+            style = MaterialTheme.typography.bodySmall, color = Gray500, modifier = Modifier.padding(PagePadding),
+        )
     }
 }

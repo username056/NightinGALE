@@ -354,13 +354,14 @@ CREATE TABLE alert (
     confirmed_at    timestamptz,
     confirmed_by    text,
     result          text,
-    closed_at       timestamptz, -- 미확정(CH-7): CLOSED 전환 기준
+    closed_at       timestamptz, -- CH-7: FALL 은 후처리 초안 확정, NOT_FALL 은 현장 확인 때. CLOSED 면 필수(ck_alert_closed_at)
     created_at      timestamptz NOT NULL DEFAULT now(),  -- DEFAULT 는 설계 제안
     updated_at      timestamptz NOT NULL DEFAULT now(),  -- 설계 제안
     version         integer     NOT NULL DEFAULT 0,      -- 설계 제안: 낙관적 잠금
     CONSTRAINT pk_alert PRIMARY KEY (id),
     CONSTRAINT fk_alert_ward FOREIGN KEY (ward_id) REFERENCES ward (id),
-    CONSTRAINT uk_alert_event_id UNIQUE (event_id)
+    CONSTRAINT uk_alert_event_id UNIQUE (event_id),
+    CONSTRAINT ck_alert_closed_at CHECK (status <> 'CLOSED' OR closed_at IS NOT NULL)
 );
 -- 설계 제안: 미처리 경보 목록, 환자 카드, 병동별 경보 목록(환자 미확인 포함, FK 인덱스 겸함)
 CREATE INDEX ix_alert_status_occurred ON alert (status, occurred_at);
@@ -370,7 +371,7 @@ CREATE INDEX ix_alert_ward_occurred ON alert (ward_id, occurred_at DESC);
 COMMENT ON TABLE  alert                IS '경보. 발생·첫 방문·현장 확인·종료를 한 행에 기록';
 COMMENT ON COLUMN alert.event_id       IS '보낸 쪽 이벤트 ID. 중복 방지';
 COMMENT ON COLUMN alert.type           IS 'FALL / FALL_SUSPECT / BEHAVIOR';
-COMMENT ON COLUMN alert.status         IS 'OPEN → CONFIRMED → CLOSED';
+COMMENT ON COLUMN alert.status         IS 'FALL: OPEN → CONFIRMED(현장 확인) → CLOSED(낙상 후처리 초안 확정). NOT_FALL: OPEN → CLOSED(현장 확인과 함께)';
 COMMENT ON COLUMN alert.tag_id         IS '환자 태그 코드(예: patient-tag-01). BEHAVIOR 는 없을 수 있음. FK 대상 미확정';
 COMMENT ON COLUMN alert.emr_patient_id IS 'EMR 환자 ID. 태그 매핑 실패 시 NULL(환자 미확인 경보)';
 COMMENT ON COLUMN alert.device_serial  IS '감지 기기';

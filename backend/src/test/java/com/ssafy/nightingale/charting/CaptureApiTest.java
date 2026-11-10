@@ -183,6 +183,39 @@ class CaptureApiTest extends AbstractIntegrationTest {
     assertThat(capture.getAlertId()).isEqualTo(alertId);
   }
 
+  /** 오경보로 닫힌 경보에 후처리 접수를 받으면 확정도 폐기도 못 하는 초안이 남는다 */
+  @Test
+  void fallFollowupForANotFallAlertIsRejected() throws Exception {
+    UUID alertId = insertNotFallAlert();
+    ObjectNode body = request(readyAudio(staffId));
+    body.put("templateType", "FALL_FOLLOWUP");
+    body.put("alertId", alertId.toString());
+
+    postCapture(body, nurseToken)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CHARTING_ALERT_NOT_FALL"));
+    assertThat(captureCountOf(staffId)).isZero();
+  }
+
+  /** 현장 확인 전에 받은 접수는 그 뒤 NOT_FALL 로 닫혀도 재전송이 처음 접수를 돌려준다 */
+  @Test
+  void retransmissionAfterTheAlertBecameNotFallReturnsTheFirstCapture() throws Exception {
+    UUID alertId = insertAlert();
+    ObjectNode body = request(readyAudio(staffId));
+    body.put("templateType", "FALL_FOLLOWUP");
+    body.put("alertId", alertId.toString());
+    UUID first = captureIdOf(postCapture(body, nurseToken).andExpect(status().isAccepted()));
+
+    jdbcTemplate.update(
+        "UPDATE alert SET status = 'CLOSED', result = 'NOT_FALL', confirmed_at = now(),"
+            + " closed_at = now() WHERE id = ?",
+        alertId);
+
+    UUID again = captureIdOf(postCapture(body, nurseToken).andExpect(status().isAccepted()));
+    assertThat(again).isEqualTo(first);
+    assertThat(captureCountOf(staffId)).isEqualTo(1);
+  }
+
   // --- 재전송·동시 요청 ---
 
   @Test
@@ -459,6 +492,7 @@ class CaptureApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath(responses + "['404']." + problem + "ALERT_NOT_FOUND").exists())
         .andExpect(jsonPath(responses + "['409']." + problem + "CHARTING_AUDIO_NOT_READY").exists())
         .andExpect(jsonPath(responses + "['409']." + problem + "CHARTING_AUDIO_DELETED").exists())
+        .andExpect(jsonPath(responses + "['409']." + problem + "CHARTING_ALERT_NOT_FALL").exists())
         .andExpect(
             jsonPath(responses + "['409']." + problem + "CHARTING_AUDIO_ALREADY_USED").exists());
   }
@@ -584,6 +618,17 @@ class CaptureApiTest extends AbstractIntegrationTest {
         """
         INSERT INTO alert (event_id, type, status, source, occurred_at)
         VALUES (?, 'FALL', 'OPEN', 'AUTO', now())
+        RETURNING id
+        """,
+        UUID.class,
+        ALERT_EVENT_PREFIX + UUID.randomUUID());
+  }
+
+  private UUID insertNotFallAlert() {
+    return jdbcTemplate.queryForObject(
+        """
+        INSERT INTO alert (event_id, type, status, source, occurred_at, result, confirmed_at, closed_at)
+        VALUES (?, 'FALL', 'CLOSED', 'AUTO', now(), 'NOT_FALL', now(), now())
         RETURNING id
         """,
         UUID.class,
