@@ -19,6 +19,7 @@ import paho.mqtt.client as mqtt
 from . import layout as layout_mod
 from .engine import Estimate, Settings, TagTracker
 from .lib import load
+from .stabilize import StabilizeSettings, Stabilizer
 
 log = logging.getLogger("posserver")
 
@@ -60,7 +61,17 @@ def settings_from_env() -> Settings:
     for name in s.__dataclass_fields__:
         v = os.environ.get("POS_" + name.upper())
         if v is not None:
-            setattr(s, name, float(v))
+            setattr(s, name, type(getattr(s, name))(float(v)))
+    return s
+
+
+def stabilize_settings_from_env() -> StabilizeSettings:
+    """STABLE_LOCK_M 처럼 STABLE_ + 필드 이름 대문자로 바꾼다. STABLE_LOCK_M=0 이면 정지 고정을 끈다"""
+    s = StabilizeSettings()
+    for name in s.__dataclass_fields__:
+        v = os.environ.get("STABLE_" + name.upper())
+        if v is not None:
+            setattr(s, name, type(getattr(s, name))(float(v)))
     return s
 
 
@@ -79,7 +90,9 @@ def parse_ranges(payload: bytes):
     return tag, anchor, at, dists
 
 
-def position_message(tag: str, est: Estimate, lay, now: float, kind: str) -> dict:
+def position_message(
+    tag: str, est: Estimate, lay, now: float, kind: str, shown: tuple[tuple[float, float], str] | None = None
+) -> dict:
     measured = est.measured_at if est.measured_at is not None else now
     msg = {
         "target_id": tag,
@@ -96,7 +109,12 @@ def position_message(tag: str, est: Estimate, lay, now: float, kind: str) -> dic
         "config_version": lay.config_version,
     }
     if est.state != "unknown" and est.x is not None:
-        X, Y = lay.to_map(est.x, est.y)
+        if shown is not None:  # 안정시킨 위치·상태(stabilize)
+            (X, Y), state = shown
+            msg["state"] = state
+        else:
+            X, Y = lay.to_map(est.x, est.y)
+        X, Y = round(X, 3), round(Y, 3)
         msg.update(x_m=X, y_m=Y, zone_id=lay.zone_of((X, Y)))
     return msg
 
@@ -108,6 +126,8 @@ class Service:
         self.lay = layout_mod.load(cfg.layout_path)
         self.solve_xy, self.Filter = load()
         self.tags: dict[str, TagTracker] = {}
+        self.stable: dict[str, Stabilizer] = {}
+        self.stabilize = stabilize_settings_from_env()
         self.seen: dict[str, float] = {}  # 태그 → 마지막 거리 수신(서비스 시계)
         self.unknown_sent: set[str] = set()
         self.lock = threading.Lock()
@@ -154,15 +174,22 @@ class Service:
             for tag, tr in list(self.tags.items()):
                 if now - self.seen.get(tag, now) > self.cfg.forget_s:
                     del self.tags[tag]
+                    self.stable.pop(tag, None)
                     continue
                 est = tr.tick(now, self.cfg.period_s)
                 if est is None:
                     continue
+                st = self.stable.setdefault(tag, Stabilizer(self.lay, self.stabilize))
+                shown = None
                 if est.state == "unknown":
+                    st.reset()
                     if tag in self.unknown_sent:
                         continue
                     self.unknown_sent.add(tag)
-                out.append(position_message(tag, est, self.lay, now, self.cfg.target_kind))
+                elif est.x is not None:
+                    weak = est.note == "weak" or est.method.startswith("drop1")
+                    shown = st.update(self.lay.to_map(est.x, est.y), est.state, now, self.cfg.period_s, weak)
+                out.append(position_message(tag, est, self.lay, now, self.cfg.target_kind, shown))
         return out
 
     def run(self) -> None:
