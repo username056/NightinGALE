@@ -1,5 +1,6 @@
 package com.ssafy.nightingale.approach;
 
+import com.ssafy.nightingale.approach.ApproachAlertWriter.Kind;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.positioning.LivePositions;
 import com.ssafy.nightingale.positioning.LivePositions.Tracked;
@@ -18,15 +19,18 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 위험 구역 접근 감시(이탈 접근 경보). 1초마다 메모리의 태그별 마지막 위치({@link LivePositions})를 읽어, 위험 구역(관계자 외 출입 금지·비상계단)의
- * 출입문에서 접근 반경(배치 설정 {@code approachRadiusM}, 기본 3 m) 안에 연속 {@code dwellSeconds} 이상 있거나 구역 안에 들어가면
- * 경보를 만든다.
+ * 위험 구역 접근·진입 감시(이탈 접근 경보). 1초마다 메모리의 태그별 마지막 위치({@link LivePositions})를 읽어, 위험 구역(관계자 외 출입
+ * 금지·비상계단)에 대해 접근과 진입을 따로 판정한다.
  *
  * <ul>
+ *   <li>접근: 출입문에서 접근 반경(배치 설정 {@code approachRadiusM}, 기본 3 m) 안에 연속 {@code dwellSeconds} 이상 →
+ *       에피소드당 경보 1회({@link ApproachAlertWriter.Kind#APPROACH})
+ *   <li>진입: 구역 안에 연속 {@code dwellSeconds} 이상 → 접근 에피소드와 별개로 1회({@link
+ *       ApproachAlertWriter.Kind#ENTRY}). 접근 판정이 구역 안에서 처음 차면 접근 경보는 내지 않고 진입 경보만 낸다(한 번에 두 장 안 뜨게)
+ *   <li>재경보: 반경(또는 구역)을 벗어나 {@code rearmSeconds} 가 지나야 새 에피소드({@link ApproachTracker})
  *   <li>수신 코드({@code positioning})와 배치 코드({@code ward})는 손대지 않고 읽기만 한다
  *   <li>병동 배치는 {@link LayoutService#active} 로 읽어 {@code layoutCacheTtl} 동안 둔다. 배치가 없는 병동은 감시하지 않는다
  *   <li>valid·degraded 위치만 본다. stale·unknown 은 옛 좌표라 판단하지 않는다
- *   <li>한 접근(에피소드)에 경보 하나. 벗어나 {@code rearmSeconds} 가 지나야 다시 낸다({@link ApproachTracker})
  * </ul>
  */
 @Slf4j
@@ -37,7 +41,12 @@ public class ApproachMonitor {
   private final LayoutService layoutService;
   private final ApproachAlertWriter writer;
   private final ApproachProperties props;
-  private final ApproachTracker tracker;
+
+  /** 출입문 접근 반경 안(구역 안 포함) */
+  private final ApproachTracker approachTracker;
+
+  /** 구역 안 */
+  private final ApproachTracker entryTracker;
 
   /** 병동 코드 → 읽어 둔 위험 구역 기하. geometry 가 null 이면 배치가 없는 병동 */
   private final Map<String, CachedLayout> layouts = new ConcurrentHashMap<>();
@@ -53,7 +62,8 @@ public class ApproachMonitor {
     this.layoutService = layoutService;
     this.writer = writer;
     this.props = props;
-    this.tracker = new ApproachTracker(props.dwellSeconds(), props.rearmSeconds());
+    this.approachTracker = new ApproachTracker(props.dwellSeconds(), props.rearmSeconds());
+    this.entryTracker = new ApproachTracker(props.dwellSeconds(), props.rearmSeconds());
     if (!props.enabled()) {
       log.info("nightingale.approach.enabled is false, approach alerts are off");
     }
@@ -93,15 +103,27 @@ public class ApproachMonitor {
         continue;
       }
       Optional<RestrictedGeometry.Hit> hit = geometry.nearest(p.x(), p.y());
+      boolean inside = hit.isPresent() && hit.get().inside();
       boolean within = hit.isPresent() && geometry.within(hit.get());
-      if (tracker.update(tag, within, now) == ApproachTracker.Decision.TRIGGER) {
-        Instant start = tracker.episodeStart(tag).orElse(now);
-        try {
-          writer.raise(tag, p, tracked.wardCode(), hit.get(), geometry.radiusM(), start);
-          raised++;
-        } catch (RuntimeException e) {
-          log.error("approach alert failed tag={} zone={}", tag, hit.get().zoneId(), e);
-        }
+      ApproachTracker.Decision entered = entryTracker.update(tag, inside, now);
+      ApproachTracker.Decision approached = approachTracker.update(tag, within, now);
+      Kind kind = null;
+      Instant start = now;
+      if (entered == ApproachTracker.Decision.TRIGGER) {
+        kind = Kind.ENTRY;
+        start = entryTracker.episodeStart(tag).orElse(now);
+      } else if (approached == ApproachTracker.Decision.TRIGGER && !inside) {
+        kind = Kind.APPROACH;
+        start = approachTracker.episodeStart(tag).orElse(now);
+      }
+      if (kind == null) {
+        continue;
+      }
+      try {
+        writer.raise(kind, tag, p, tracked.wardCode(), hit.get(), geometry.radiusM(), start);
+        raised++;
+      } catch (RuntimeException e) {
+        log.error("approach alert failed kind={} tag={} zone={}", kind, tag, hit.get().zoneId(), e);
       }
     }
     return raised;
