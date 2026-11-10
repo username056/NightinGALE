@@ -10,6 +10,7 @@ import {
 import { usePlatform, useSoundUnlocked } from '../../platform/index.ts'
 import type { ConnectionStatus, WardState } from '../../realtime/index.ts'
 import { useAuth } from '../auth/session.ts'
+import { inUseDevices } from '../devices/inUse.ts'
 import { SensorStatus } from '../devices/SensorStatus.tsx'
 import styles from './TopBar.module.css'
 
@@ -52,7 +53,12 @@ export function TopBar({ ward, status, now, onSignOut }: TopBarProps) {
         {STATUS_LABEL[status]}
       </span>
       <time className={styles.clock}>{formatTimeWithSeconds(new Date(now).toISOString())}</time>
-      {ward && <SensorStatus devices={Object.values(ward.devices)} now={now} />}
+      {ward && (
+        <SensorStatus
+          devices={inUseDevices(Object.values(ward.devices), ward.patients)}
+          now={now}
+        />
+      )}
       <span className={styles.spacer} />
       <button
         type="button"

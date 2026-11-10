@@ -1,4 +1,4 @@
-// 목 경보가 배너·경보음에 뜨고 수신 수·도착·"전달 안 됨"이 바뀐다(FE-09, 385 완료 기준).
+// 목 경보가 배너·경보음에 뜨고 도착·현장 확인이 바뀐다(FE-09, 385 완료 기준). 목 경보는 서버 payload 와 같은 모양이다.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import type { FakeOptions } from '../../platform/index.ts'
@@ -12,7 +12,7 @@ async function openWard(platform?: FakeOptions) {
   return { ...app, region: screen.getByRole('region', { name: '경보' }) }
 }
 
-test('배너는 종류·환자·위치·근거·시각·수신 수·도착 대기를 보여 주고 종류별 색을 쓴다', async () => {
+test('배너는 종류·환자·위치·시각·도착 대기를 보여 주고 종류별 색을 쓴다', async () => {
   const { region } = await openWard()
   ctx.ward.createEvent({ kind: 'exit_approach', emrPatientId: 'p-park' })
 
@@ -20,23 +20,48 @@ test('배너는 종류·환자·위치·근거·시각·수신 수·도착 대�
   expect(banner).toHaveAttribute('data-kind', 'exit_approach')
   expect(banner).toHaveTextContent('이탈 접근')
   expect(banner).toHaveTextContent('박OO · 305호 1번 침상')
-  expect(banner).toHaveTextContent('출입문 3m 안 접근')
   expect(banner).toHaveTextContent(/\d{2}:\d{2} \(방금\)/)
-  expect(banner).toHaveTextContent('수신 0대')
   expect(banner).toHaveTextContent('도착 대기')
+  // 서버는 수신 폰 수를 보내지 않는다
+  expect(banner).not.toHaveTextContent(/수신/)
 
-  expect(await within(banner).findByText('수신 2대', {}, { timeout: 3000 })).toBeInTheDocument()
   ctx.ward.proximity({ nurseId: 'nurse-a', emrPatientId: 'p-park' })
   expect(await within(banner).findByText(/^간호사 A 도착 · \d{2}:\d{2}$/)).toBeInTheDocument()
 })
 
-test('아무 폰도 받지 못하면 전달 안 됨을 보인다', async () => {
+test('앱에서 현장 확인한 경보는 배너에서 빠지고 환자 카드에 후속 기록 대기로 남는다', async () => {
   const { region } = await openWard()
-  ctx.ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-kim', deliver: false })
+  ctx.ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-kim' })
+  await within(region).findByRole('alert')
+
+  // 도착하면 목은 0.8초 뒤 앱 현장 확인(낙상 맞음)을 흉내 낸다
+  ctx.ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-kim' })
+  await waitFor(() => expect(within(region).queryByRole('alert')).not.toBeInTheDocument(), {
+    timeout: 3000,
+  })
+  expect(region).toHaveTextContent('열린 경보 없음')
+  expect(region).toHaveTextContent('후속 기록 대기 1건')
+
+  const list = screen.getByRole('list', { name: '환자 목록' })
+  const card = within(list).getByRole('button', { name: /^김OO/ })
+  expect(card).toHaveTextContent('현장 확인 · 낙상 맞음 · 후속 기록 대기')
+  expect(card).toHaveAttribute('data-followup')
+})
+
+test('패턴 변화 경보는 서버 판정 문구를 근거로 보인다', async () => {
+  const { region } = await openWard()
+  ctx.ward.createEvent({ kind: 'pattern_change', emrPatientId: 'p-lee' })
 
   const banner = await within(region).findByRole('alert')
-  expect(await within(banner).findByText('전달 안 됨', {}, { timeout: 3000 })).toBeInTheDocument()
-  expect(within(banner).queryByText(/수신/)).not.toBeInTheDocument()
+  expect(banner).toHaveTextContent('보행 속도 0.92 → 0.71 m/s, 3일째')
+})
+
+test('EMR 장애면 정상 표시 대신 환자 명단이 오래됐다고 알린다', async () => {
+  ctx.ward.emrStale = true
+  const { region } = await openWard()
+
+  expect(region).toHaveTextContent(/EMR 연결 안 됨 · 환자 명단 \d{2}:\d{2} 기준/)
+  expect(region).not.toHaveTextContent('전원 감시 중')
 })
 
 test('여러 건이면 같은 우선순위에서는 최신 1건과 외 n건, 누르면 나머지를 펼친다', async () => {

@@ -1,6 +1,7 @@
 // 병동 화면 하나에 모든 것을 둔다. 왼쪽은 "어디에 누가 있나", 오른쪽은 "무엇을 처리해야 하나"(계획서 3절).
 import { useCallback, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { config } from '../../config.ts'
 import { useNow } from '../../hooks/useNow.ts'
 import {
   useWardStore,
@@ -10,7 +11,7 @@ import {
 } from '../../realtime/index.ts'
 import type { SafetyEventKind } from '../../api/types.ts'
 import { AlertBanner } from '../alerts/AlertBanner.tsx'
-import { byPriority } from '../alerts/labels.ts'
+import { byPriority, needsResponse } from '../alerts/labels.ts'
 import { useAlertSound } from '../alerts/useAlertSound.ts'
 import { useAuth } from '../auth/session.ts'
 import { DemoPanel } from '../demo/DemoPanel.tsx'
@@ -83,9 +84,9 @@ function WardBody({
     (id: string) => setPatientId((current) => (current === id ? null : id)),
     [],
   )
-  // 시연 패널은 ?demo=1 일 때만(계획서 3절)
+  // 시연 패널은 ?demo=1 일 때만(계획서 3절). 시연 API(/api/dev/*)가 목에만 있어 실제 서버 모드에서는 열지 않는다
   const [searchParams] = useSearchParams()
-  const demo = searchParams.get('demo') === '1'
+  const demo = config.useMock && searchParams.get('demo') === '1'
   const reset = useCallback(() => {
     setSelection(null)
     setPatientId(null)
@@ -94,8 +95,9 @@ function WardBody({
   // 환자별로 가장 급한 경보 종류. 지도 마커 모양·색을 정한다
   const alerted = useMemo(() => {
     const byPatient = new Map<string, SafetyEventKind>()
-    for (const e of Object.values(ward.openEvents).sort(byPriority)) {
-      if (!byPatient.has(e.emrPatientId)) byPatient.set(e.emrPatientId, e.kind)
+    for (const e of Object.values(ward.openEvents).filter(needsResponse).sort(byPriority)) {
+      // 환자 미확인 경보는 지도 마커에 붙일 환자가 없다
+      if (e.emrPatientId && !byPatient.has(e.emrPatientId)) byPatient.set(e.emrPatientId, e.kind)
     }
     return byPatient
   }, [ward.openEvents])
@@ -167,6 +169,7 @@ function WardBody({
                   i.kind === 'binding_needed' && i.dictationId === selection.dictationId,
               )}
               pendingItems={pendingItems}
+              nurses={ward.nurses}
               now={now}
               onDraftReady={openDraft}
             />

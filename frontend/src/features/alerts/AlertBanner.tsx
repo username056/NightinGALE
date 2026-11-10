@@ -1,8 +1,9 @@
-// 경보 배너: 가장 급한 열린 경보 한 건 + "외 n건"(누르면 나머지 목록). 종류별 색(계획서 3절 W4).
+// 경보 배너: 현장 확인 전(open) 경보 중 가장 급한 한 건 + "외 n건"(누르면 나머지 목록). 종류별 색(계획서 3절 W4).
+// 앱에서 현장 확인한(confirmed) 경보는 후속 기록만 남은 것이라 배너에 올리지 않고 환자 카드에만 보인다.
 // 순서: 도착 전 경보 → IEC 60601-1-8 우선순위 → 최근 것. 표시등도 우선순위를 따른다.
 // 아무도 도착하지 않은 채 오래되면 배너가 맥박처럼 강해진다(alerts/escalation.ts).
 // 경보가 없으면 "전원 감시 중 · n명"처럼 정상이라는 것도 보인다.
-// 수신 폰 수·"전달 안 됨"·도착은 서버가 safety.event.updated 로 알려 준 값을 그대로 쓴다.
+// 도착·현장 확인은 서버가 safety.event.updated 로 알려 준 값을 그대로 쓴다.
 import { useState } from 'react'
 import type { SafetyEvent } from '../../api/types.ts'
 import { formatAgo, formatTime } from '../../lib/time.ts'
@@ -10,13 +11,21 @@ import { useSoundUnlocked } from '../../platform/index.ts'
 import type { WardState } from '../../realtime/index.ts'
 import styles from './AlertBanner.module.css'
 import { AlertIcon } from './AlertShape.tsx'
+import { nurseName } from '../drafts/format.ts'
 import { escalationOf, formatWaiting } from './escalation.ts'
-import { byPriority, EVENT_KIND_LABEL, EVENT_PRIORITY, PRIORITY_LABEL } from './labels.ts'
+import {
+  byPriority,
+  EVENT_KIND_LABEL,
+  EVENT_PRIORITY,
+  eventPlace,
+  needsResponse,
+  PRIORITY_LABEL,
+} from './labels.ts'
 
 export function AlertBanner({ ward, now }: { ward: WardState; now: number }) {
   const soundOn = useSoundUnlocked()
   const [showOthers, setShowOthers] = useState(false)
-  const events = Object.values(ward.openEvents).sort(byPriority)
+  const events = Object.values(ward.openEvents).filter(needsResponse).sort(byPriority)
   if (events.length === 0) return <AllClear ward={ward} />
 
   const [top, ...rest] = events
@@ -67,12 +76,23 @@ function AllClear({ ward }: { ward: WardState }) {
   const unmonitored = ward.patients.filter(
     (p) => ward.monitoring[p.emrPatientId]?.status === 'not_monitoring',
   )
+  const followups = Object.values(ward.openEvents).filter((e) => e.status === 'confirmed').length
+  // EMR 장애면 환자 명단이 오래됐거나 비었다. "전원 감시 중 · 0명"처럼 정상으로 보이지 않게 한다
+  const clear = unmonitored.length === 0 && !ward.emrStale
 
   return (
-    <div className={styles.empty} data-clear={unmonitored.length === 0 || undefined}>
+    <div className={styles.empty} data-clear={clear || undefined}>
       <span className={styles.clearDot} aria-hidden />
       <span>열린 경보 없음</span>
-      {unmonitored.length === 0 ? (
+      {followups > 0 && <span>후속 기록 대기 {followups}건</span>}
+      {ward.emrStale ? (
+        <span className={styles.emrStale} role="status">
+          EMR 연결 안 됨 ·{' '}
+          {ward.emrFetchedAt
+            ? `환자 명단 ${formatTime(ward.emrFetchedAt)} 기준`
+            : '환자 명단을 받지 못함'}
+        </span>
+      ) : unmonitored.length === 0 ? (
         <span className={styles.clear}>전원 감시 중 · {total}명</span>
       ) : (
         <span>
@@ -87,7 +107,12 @@ function AllClear({ ward }: { ward: WardState }) {
 function EventLine({ event, ward, now }: { event: SafetyEvent; ward: WardState; now: number }) {
   const patient = ward.patients.find((p) => p.emrPatientId === event.emrPatientId)
   const zone = ward.layout.zones.find((z) => z.id === event.zoneId)
-  const place = [event.roomLabel, event.bedLabel].filter(Boolean).join(' ') || zone?.label || ''
+  // 서버 경보는 병실·침상이 비어 오기도 한다. 그때는 환자 명단의 병실·침상, 그다음 구역 이름
+  const place =
+    eventPlace(event) ||
+    (patient ? `${patient.roomLabel} ${patient.bedLabel}` : '') ||
+    zone?.label ||
+    ''
   const priority = EVENT_PRIORITY[event.kind]
   const escalation = escalationOf(event, now)
 
@@ -101,20 +126,16 @@ function EventLine({ event, ward, now }: { event: SafetyEvent; ward: WardState; 
         {EVENT_KIND_LABEL[event.kind]}
       </strong>
       <span className={styles.who}>
-        {patient?.name ?? event.emrPatientId} · {place}
+        {patient?.name ?? event.emrPatientId ?? '환자 미확인'}
+        {place && ` · ${place}`}
       </span>
-      <span className={styles.evidence}>{event.evidence}</span>
+      {event.evidence && <span className={styles.evidence}>{event.evidence}</span>}
       <time className={styles.time} dateTime={event.occurredAt}>
         {formatTime(event.occurredAt)} ({formatAgo(event.occurredAt, now)})
       </time>
-      {event.deliveryFailed ? (
-        <span className={styles.failed}>전달 안 됨</span>
-      ) : (
-        <span>수신 {event.receivedCount}대</span>
-      )}
       {event.arrivedBy && event.arrivedAt ? (
         <span className={styles.arrived}>
-          {event.arrivedBy} 도착 · {formatTime(event.arrivedAt)}
+          {nurseName(ward.nurses, event.arrivedBy)} 도착 · {formatTime(event.arrivedAt)}
         </span>
       ) : escalation > 0 ? (
         // 오래 기다릴수록 강하게. 얼마나 기다렸는지 같이 쓴다

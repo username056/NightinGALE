@@ -1,9 +1,11 @@
-// 미처리 3종(+검토 대기 초안)을 한 줄씩 보여 준다. 누르면 초안 패널이나 확인 필요 선택이 열린다.
+// 미처리 4종(확인 전 경보·환자 미정 구술·검토 대기 초안·전송 실패 기록)을 한 줄씩 보여 준다.
+// 누르면 초안 패널이나 확인 필요 선택이 열린다. 확인 전 경보는 앱이 현장 확인하므로 열지 않는다.
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { PendingList as PendingData, PendingItem } from '../../api/types.ts'
 import { formatAgo } from '../../lib/time.ts'
 import type { WardState } from '../../realtime/index.ts'
 import { EVENT_KIND_LABEL } from '../alerts/labels.ts'
+import { nurseName } from '../drafts/format.ts'
 import { sameSelection, selectionOf, type Selection } from '../drafts/selection.ts'
 import styles from './PendingList.module.css'
 
@@ -16,10 +18,11 @@ interface Props {
 }
 
 const KIND_LABEL: Record<PendingItem['kind'], string> = {
-  unconfirmed_event: '경보 확정',
+  unconfirmed_event: '경보 확인',
   binding_needed: '확인 필요',
   draft_review: '검토 대기',
-  uncopied_record: '복사 안 함',
+  // EMR 자동 전송이 실패해 직접 붙여 넣어야 하는 기록
+  uncopied_record: '전송 실패',
 }
 
 export function PendingList({ query, ward, now, selected, onSelect }: Props) {
@@ -35,7 +38,7 @@ export function PendingList({ query, ward, now, selected, onSelect }: Props) {
     <ul className={styles.list} aria-label="미처리 목록">
       {data.items.map((item) => {
         const target = selectionOf(item)
-        const { title, meta } = describe(item, now, patientOf)
+        const { title, meta } = describe(item, now, patientOf, (id) => nurseName(ward.nurses, id))
         return (
           <li key={item.id}>
             <button
@@ -61,19 +64,24 @@ function describe(
   item: PendingItem,
   now: number,
   patientOf: (id: string) => { name: string; roomLabel: string; bedLabel: string } | undefined,
+  nurseOf: (staffId: string) => string | null,
 ): { title: string; meta: string } {
   switch (item.kind) {
     case 'unconfirmed_event': {
-      const name = patientOf(item.emrPatientId)?.name ?? item.emrPatientId
+      const name = item.emrPatientId
+        ? (patientOf(item.emrPatientId)?.name ?? item.emrPatientId)
+        : '환자 미확인'
       return {
         title: `${EVENT_KIND_LABEL[item.eventKind]} · ${name}`,
-        meta: item.draftId ? formatAgo(item.occurredAt, now) : '초안 준비 전',
+        // 현장 확인은 앱이 한다. 그 뒤 후속 기록 초안이 검토 대기로 따로 온다
+        meta: `현장 확인 전 · ${formatAgo(item.occurredAt, now)}`,
       }
     }
     case 'binding_needed':
       return {
         title: `"${item.text}"`,
-        meta: `${item.nurseName} · 후보 ${item.candidates.length}명 · ${formatAgo(item.createdAt, now)}`,
+        // 서버는 nurseName 에 사번을 싣는다
+        meta: `${nurseOf(item.nurseName)} · 후보 ${item.candidates.length}명 · ${formatAgo(item.createdAt, now)}`,
       }
     case 'draft_review': {
       const p = patientOf(item.emrPatientId)

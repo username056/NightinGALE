@@ -28,7 +28,7 @@ test('검토 대기 초안을 누르면 초안 패널이 열리고 닫기로 닫
 
   const panel = await screen.findByRole('region', { name: '간호기록 초안' })
   expect(await within(panel).findByDisplayValue('체위변경')).toBeInTheDocument()
-  expect(within(panel).getByText(/천골 부위 발적 있음/, { selector: 'blockquote' })).toBeVisible()
+  expect(within(panel).getByText(/천골 부위 발적 있음/, { selector: 'blockquote p' })).toBeVisible()
 
   fireEvent.click(within(panel).getByRole('button', { name: '닫기' }))
   expect(screen.queryByRole('region', { name: '간호기록 초안' })).not.toBeInTheDocument()

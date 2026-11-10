@@ -49,7 +49,7 @@ export function WardMap({
   const [minX, minY, maxX, maxY] = layout.bounds
 
   return (
-    // 평면도(실험실): 위치가 0.5초마다 오므로 마커를 0.6초에 걸쳐 이어서 옮긴다
+    // 평면도(실측 배치): 위치가 0.5초마다 오므로 마커를 0.6초에 걸쳐 이어서 옮긴다
     <div className={styles.map} style={layout.plan ? MOVE_HALF_SECOND : undefined}>
       <svg
         className={styles.svg}

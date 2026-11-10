@@ -1,5 +1,5 @@
 // 테스트용 최소 스냅샷과 봉투 생성기
-import type { Position, SafetyEvent, WardSnapshot } from '../api/types.ts'
+import type { PatternFinding, Position, SafetyEvent, WardSnapshot } from '../api/types.ts'
 import type { Envelope, MessagePayloads, MessageType } from '../realtime/envelope.ts'
 
 export function snapshotFixture(overrides: Partial<WardSnapshot> = {}): WardSnapshot {
@@ -35,6 +35,9 @@ export function snapshotFixture(overrides: Partial<WardSnapshot> = {}): WardSnap
     lastVisits: [],
     devices: [],
     monitoring: [],
+    patterns: [],
+    emrStale: false,
+    emrFetchedAt: '2026-10-28T12:40:00Z',
     ...overrides,
   }
 }
@@ -72,14 +75,31 @@ export function eventFixture(overrides: Partial<SafetyEvent> = {}): SafetyEvent 
     occurredAt: '2026-10-28T12:40:00Z',
     zoneId: 'room-101',
     roomLabel: '305호',
-    bedLabel: '2번 침상',
-    evidence: 'mmWave 자세 급변',
-    receivedCount: 0,
-    deliveryFailed: false,
+    bedNo: 2,
+    evidence: null,
     arrivedBy: null,
     arrivedAt: null,
     closedAt: null,
     draftId: null,
+    ...overrides,
+  }
+}
+
+export function patternFixture(overrides: Partial<PatternFinding> = {}): PatternFinding {
+  return {
+    emrPatientId: 'p-kim',
+    findingId: 'pf-1',
+    item: 'gait_speed',
+    level: 'watch',
+    baseline: 0.92,
+    current: 0.71,
+    unit: 'm/s',
+    startedOn: '2026-10-26',
+    days: 3,
+    quality: 'ok',
+    judgedFor: '2026-10-28',
+    summary: '보행 속도 0.92 → 0.71 m/s, 3일째',
+    replay: false,
     ...overrides,
   }
 }

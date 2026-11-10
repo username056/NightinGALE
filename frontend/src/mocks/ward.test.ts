@@ -40,19 +40,23 @@ describe('MockWard', () => {
     expect(ward.snapshot().seq).toBe(1)
   })
 
-  test('시드 미처리는 검토 대기 초안과 확인 필요 구술이다', () => {
+  test('시드 미처리는 확인 필요 구술, 검토 대기 초안, 전송 실패 기록이다(서버 순서)', () => {
     const kinds = new MockWard().pending().items.map((i) => i.kind)
-    expect(kinds).toEqual(['binding_needed', 'draft_review'])
+    expect(kinds).toEqual(['binding_needed', 'draft_review', 'uncopied_record'])
   })
 
-  test('경보를 만들면 created 를 보내고 잠시 뒤 수신 2대로 갱신한다', () => {
+  test('경보를 만들면 서버 payload 처럼 created 를 보낸다(구역 없음, 낙상 근거 없음)', () => {
     const { ward, messages } = setup()
     ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-kim' })
     expect(messages.map((m) => [m.seq, m.type])).toEqual([[1, 'safety.event.created']])
-
-    vi.advanceTimersByTime(1500)
-    expect(messages[1].type).toBe('safety.event.updated')
-    expect(messages[1].payload.receivedCount).toBe(2)
+    expect(messages[0].payload).toMatchObject({
+      roomLabel: '305호',
+      bedNo: 2,
+      zoneId: null,
+      evidence: null,
+      confirmedOnSite: null,
+    })
+    expect(messages[0].payload).not.toHaveProperty('receivedCount')
   })
 
   test('근접 주입은 방문을 남기고 열린 경보에 도착을 기록한다', () => {
@@ -65,48 +69,109 @@ describe('MockWard', () => {
       'visit.changed',
       'safety.event.updated',
     ])
-    expect(messages[2].payload.arrivedBy).toBe('간호사 B')
+    // 서버처럼 사번을 싣는다
+    expect(messages[2].payload.arrivedBy).toBe('nurse-b')
   })
 
-  test('경보에 도착하면 잠시 뒤 경보 처리 기록 초안이 생기고, 확정하면 경보가 닫힌다', () => {
+  test('경보에 도착하면 현장 확인(낙상 맞음)과 낙상 후속 기록 초안이 생기고, 확정하면 경보가 닫힌다', () => {
     const { ward, messages } = setup()
     const event = ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-kim' })!
     ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-kim' })
     vi.advanceTimersByTime(800)
 
-    expect(messages.slice(-2).map((m) => m.type)).toEqual([
+    expect(messages.slice(-3).map((m) => m.type)).toEqual([
       'safety.event.updated',
       'charting.draft.ready',
+      'pending.changed',
     ])
-    const draftId = String(messages.at(-1)!.payload.draftId)
-    expect(ward.pending().items[0]).toMatchObject({ kind: 'unconfirmed_event', draftId })
-    expect(ward.draft(draftId)?.fallCheckResult).toBe('sat_down')
+    expect(ward.snapshot().openEvents.find((e) => e.id === event.id)).toMatchObject({
+      status: 'confirmed',
+      result: 'FALL',
+    })
+    const draftId = String(messages.at(-2)!.payload.draftId)
+    const draft = ward.draft(draftId)!
+    expect(draft).toMatchObject({ templateType: 'FALL_FOLLOWUP', staffId: 'nurse-b' })
+    // 확인 전 경보에서 빠지고 검토 대기 초안으로 온다(서버 PendingService 와 같음)
+    expect(ward.pending().items.map((i) => i.kind)).not.toContain('unconfirmed_event')
+    expect(ward.pending().items).toContainEqual(
+      expect.objectContaining({ kind: 'draft_review', draftId }),
+    )
 
-    ward.confirmDraft(draftId, { version: 1, confirmedBy: 'nurse-b' })
+    ward.updateDraftFields(draftId, {
+      version: 0,
+      fields: draft.aiFields.map((f) => ({ fieldKey: f.fieldKey, value: f.value })),
+    })
+    ward.confirmDraft(draftId, { version: 1 }, 'nurse-b')
     expect(ward.snapshot().openEvents.map((e) => e.id)).not.toContain(event.id)
   })
 
-  test('version 이 다르면 충돌로 최신본을 돌려준다', () => {
+  test('version 이 다르면 409 CHARTING_DRAFT_VERSION_CONFLICT', () => {
     const { ward } = setup()
-    const result = ward.updateDraft('dr-visit-kim-1', {
+    const result = ward.updateDraftFields('dr-visit-kim-1', {
       version: 99,
-      focus: '',
-      data: '',
-      action: '',
-      response: '',
+      fields: [{ fieldKey: 'focus', value: '체위변경' }],
     })
-    expect(result && 'conflict' in result && result.conflict.version).toBe(1)
+    expect(result).toMatchObject({
+      error: {
+        status: 409,
+        code: 'CHARTING_DRAFT_VERSION_CONFLICT',
+        details: { currentVersion: 0 },
+      },
+    })
   })
 
-  test('확정하면 복사 안 한 기록이 되고, 복사하면 미처리에서 빠진다', () => {
-    const { ward, messages } = setup()
-    ward.confirmDraft('dr-visit-kim-1', { version: 1, confirmedBy: 'nurse-a' })
-    expect(ward.draft('dr-visit-kim-1')?.confirmedBy).toBe('간호사 A')
-    expect(ward.pending().items.map((i) => i.kind)).toContain('uncopied_record')
+  test('필수 칸(Focus)이 비면 확정하지 못한다', () => {
+    const { ward } = setup()
+    expect(ward.confirmDraft('dr-visit-kim-1', { version: 0 }, 'nurse-a')).toMatchObject({
+      error: { status: 400, code: 'CHARTING_DRAFT_REQUIRED_FIELD_MISSING' },
+    })
+  })
 
-    ward.markCopied('dr-visit-kim-1')
-    expect(ward.pending().items.map((i) => i.kind)).toEqual(['binding_needed'])
-    expect(messages.map((m) => m.type)).toEqual(['pending.changed', 'pending.changed'])
+  test('확정하면 EMR 로 보내고, 실패하면 복사 대기가 되며, 복사하면 미처리에서 빠진다', () => {
+    const { ward, messages } = setup()
+    ward.emrSend = 'fail'
+    ward.updateDraftFields('dr-visit-kim-1', {
+      version: 0,
+      fields: [
+        { fieldKey: 'focus', value: '체위변경' },
+        { fieldKey: 'response', value: '통증 호소 없음.' },
+      ],
+    })
+    expect(ward.confirmDraft('dr-visit-kim-1', { version: 1 }, 'nurse-a')).toMatchObject({
+      status: 'CONFIRMED',
+      confirmedBy: 'nurse-a',
+    })
+    vi.advanceTimersByTime(800)
+    const draft = ward.draft('dr-visit-kim-1')!
+    expect(draft.status).toBe('SEND_FAILED')
+    expect(draft.copyText).toBe('Focus: 체위변경\nR: 통증 호소 없음.')
+    expect(ward.pending().items.filter((i) => i.kind === 'uncopied_record')).toHaveLength(2)
+
+    ward.markCopied('dr-visit-kim-1', 'nurse-a')
+    expect(ward.draft('dr-visit-kim-1')?.status).toBe('COPIED')
+    expect(ward.pending().items.filter((i) => i.kind === 'uncopied_record')).toHaveLength(1)
+    expect(messages.map((m) => m.type)).toEqual([
+      'pending.changed',
+      'pending.changed',
+      'pending.changed',
+    ])
+  })
+
+  test('EMR 저장 여부를 모르면 다시 보낼 수 있다', () => {
+    const { ward } = setup()
+    ward.emrSend = 'unknown'
+    ward.updateDraftFields('dr-visit-kim-1', {
+      version: 0,
+      fields: [{ fieldKey: 'focus', value: '체위변경' }],
+    })
+    ward.confirmDraft('dr-visit-kim-1', { version: 1 }, 'nurse-a')
+    vi.advanceTimersByTime(800)
+    expect(ward.draft('dr-visit-kim-1')?.status).toBe('SEND_UNKNOWN')
+
+    ward.emrSend = 'ok'
+    expect(ward.resendDraft('dr-visit-kim-1')).toBeNull()
+    vi.advanceTimersByTime(400)
+    expect(ward.draft('dr-visit-kim-1')?.status).toBe('SENT')
   })
 
   test('확인 필요 구술에서 후보를 고르면 바로 빠지고, 초안은 잠시 뒤 도착한다', () => {
@@ -117,7 +182,10 @@ describe('MockWard', () => {
     expect(ward.pending().items.some((i) => i.kind === 'binding_needed')).toBe(false)
 
     vi.advanceTimersByTime(800)
-    expect(messages[1].type).toBe('charting.draft.ready')
+    expect(messages.slice(1).map((m) => m.type)).toEqual([
+      'charting.draft.ready',
+      'pending.changed',
+    ])
     expect(messages[1].payload.emrPatientId).toBe('p-park')
     const review = ward.pending().items.filter((i) => i.kind === 'draft_review')
     expect(review.map((i) => i.kind === 'draft_review' && i.emrPatientId)).toEqual([

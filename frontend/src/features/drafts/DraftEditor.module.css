@@ -4,8 +4,7 @@
   gap: 12px;
 }
 
-.fields,
-.confirm {
+.fields {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -35,8 +34,7 @@
 }
 
 .field input,
-.field textarea,
-.inline select {
+.field textarea {
   padding: 6px 8px;
   font: inherit;
   color: inherit;
@@ -50,32 +48,19 @@
   resize: vertical;
 }
 
-/* (확인 필요)가 남은 칸은 눈에 띄게 */
-.field[data-unsure] input,
-.field[data-unsure] textarea {
-  background: var(--color-highlight);
-  border-color: var(--color-warning);
+.hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-muted);
 }
 
-.unsure {
-  padding: 0 6px;
-  font-size: 12px;
+.warnings {
+  margin: 0;
+  padding: 8px 10px 8px 26px;
+  font-size: 13px;
   color: var(--color-warning);
   background: var(--color-highlight);
-  border-radius: var(--radius-tag);
-}
-
-.inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.fallCheck {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
+  border-radius: var(--radius-control);
 }
 
 .blockers {

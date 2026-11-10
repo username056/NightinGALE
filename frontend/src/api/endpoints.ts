@@ -4,11 +4,15 @@ import type {
   DevDeviceRequest,
   DevEventRequest,
   DevMonitoringRequest,
+  DevPatternRequest,
   DevPatientRequest,
   DevProximityRequest,
   Draft,
   DraftConfirm,
-  DraftUpdate,
+  DraftConfirmResult,
+  DraftCopyResult,
+  DraftFieldsUpdate,
+  DraftUpdateResult,
   LoginRequest,
   LoginResponse,
   Patient,
@@ -18,7 +22,7 @@ import type {
 
 const seg = encodeURIComponent
 
-// 계획서 6절 표와 같은 순서.
+// 백엔드 컨트롤러와 같은 경로·메서드. dev* 만 목 전용이다.
 export const api = {
   login: (body: LoginRequest) =>
     request<LoginResponse>('/api/auth/login', { method: 'POST', body }),
@@ -29,7 +33,7 @@ export const api = {
   snapshot: (wardId: string, signal?: AbortSignal) =>
     request<WardSnapshot>(`/api/wards/${seg(wardId)}/snapshot`, { signal }),
 
-  /** patient.changed 를 받으면 다시 부른다. 계획서 6절 표에 아직 없는 목 가정 */
+  /** patient.changed 를 받으면 다시 부른다(API-06) */
   patients: (wardId: string, signal?: AbortSignal) =>
     request<Patient[]>(`/api/wards/${seg(wardId)}/patients`, { signal }),
 
@@ -39,14 +43,21 @@ export const api = {
   draft: (draftId: string, signal?: AbortSignal) =>
     request<Draft>(`/api/drafts/${seg(draftId)}`, { signal }),
 
-  updateDraft: (draftId: string, body: DraftUpdate) =>
-    request<Draft>(`/api/drafts/${seg(draftId)}`, { method: 'PUT', body }),
+  /** 간호사 작성본 임시 저장. 409 CHARTING_DRAFT_VERSION_CONFLICT 면 최신본을 다시 부른다 */
+  updateDraftFields: (draftId: string, body: DraftFieldsUpdate) =>
+    request<DraftUpdateResult>(`/api/drafts/${seg(draftId)}/fields`, { method: 'PATCH', body }),
 
+  /** 확정자는 토큰에서 정한다. 낙상 후속 기록은 현장 확인(앱)이 끝난 경보가 있어야 한다 */
   confirmDraft: (draftId: string, body: DraftConfirm) =>
-    request<Draft>(`/api/drafts/${seg(draftId)}/confirm`, { method: 'POST', body }),
+    request<DraftConfirmResult>(`/api/drafts/${seg(draftId)}/confirm`, { method: 'POST', body }),
 
+  /** SEND_FAILED 초안을 직접 붙여 넣었다고 알린다. 다시 불러도 같다 */
   markCopied: (draftId: string) =>
-    request<Draft>(`/api/drafts/${seg(draftId)}/copied`, { method: 'POST' }),
+    request<DraftCopyResult>(`/api/drafts/${seg(draftId)}/copied`, { method: 'POST' }),
+
+  /** SEND_UNKNOWN 초안을 EMR 에 다시 보낸다(202). 결과는 초안 status 로 본다 */
+  resendDraft: (draftId: string) =>
+    request<unknown>(`/api/drafts/${seg(draftId)}/resend`, { method: 'POST' }),
 
   /** 202. 초안은 나중에 charting.draft.ready 로 따로 온다 */
   resolveDictation: (dictationId: string, emrPatientId: string) =>
@@ -54,6 +65,8 @@ export const api = {
       method: 'POST',
       body: { emrPatientId },
     }),
+
+  // ---- 목 전용 시연 API. 실제 서버에는 없다(백엔드 /api/internal/dev/* 는 서비스 키 전용) ----
 
   devEvent: (body: DevEventRequest) => request<void>('/api/dev/events', { method: 'POST', body }),
 
@@ -65,6 +78,9 @@ export const api = {
 
   devPatient: (body: DevPatientRequest) =>
     request<void>('/api/dev/patient', { method: 'POST', body }),
+
+  devPattern: (body: DevPatternRequest) =>
+    request<void>('/api/dev/patterns', { method: 'POST', body }),
 
   devDevice: (body: DevDeviceRequest) => request<void>('/api/dev/device', { method: 'POST', body }),
 

@@ -36,6 +36,12 @@
   background: var(--color-ok);
 }
 
+/* EMR 장애. 환자 명단을 믿을 수 없다는 뜻이라 감시 상태 대신 주황으로 */
+.emrStale {
+  font-weight: 600;
+  color: var(--color-warning);
+}
+
 .clear {
   font-weight: var(--weight-strong);
   color: var(--color-ok);
@@ -75,14 +81,6 @@
 
 .time {
   font-variant-numeric: tabular-nums;
-}
-
-.failed {
-  padding: 2px 8px;
-  font-weight: 700;
-  color: var(--color-critical);
-  background: var(--color-surface);
-  border-radius: var(--radius-tag);
 }
 
 .waiting {
@@ -143,11 +141,6 @@
 
 .other[data-kind='pattern_change'] {
   border-left-color: var(--alert-pattern);
-}
-
-.other .failed {
-  color: var(--alert-text);
-  background: var(--alert-fall);
 }
 
 /* 우선순위 표시등(IEC 60601-1-8). 배너에서는 높음 2Hz, 중간 0.625Hz 로 깜빡이고 낮음은 켜져 있다.

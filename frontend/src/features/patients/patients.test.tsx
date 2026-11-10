@@ -83,3 +83,45 @@ test('카드를 누르면 마커도, 마커를 누르면 카드도 강조되고 
   expect(card(cards, '이OO')).toHaveAttribute('aria-pressed', 'false')
   expect(marker(markers, '이OO')).toHaveAttribute('aria-pressed', 'false')
 })
+
+const gaitChange = {
+  emrPatientId: 'p-kim',
+  item: 'gait_speed',
+  level: 'change',
+  baseline: 0.92,
+  current: 0.71,
+  unit: 'm/s',
+  startedOn: '2026-11-08',
+  days: 3,
+} as const
+
+test('이상행동 판정은 단계와 서버 문구를 그대로 보여 준다', async () => {
+  const { cards } = await openWard()
+  // 시드: 이OO 보행 속도 주의
+  expect(card(cards, '이OO')).toHaveTextContent('주의 · 보행 속도 0.92 → 0.78 m/s, 2일째')
+
+  ctx.ward.addPattern({ ...gaitChange, quality: 'insufficient' })
+  const kim = await within(cards).findByRole('button', { name: /^김OO.*변화 · 보행 속도/ })
+  expect(kim).toHaveTextContent('변화 · 보행 속도 0.92 → 0.71 m/s, 3일째 · 데이터 부족 재생')
+
+  // 같은 항목은 덮어쓴다
+  ctx.ward.addPattern({ ...gaitChange, level: 'recovered', current: 0.92, days: 1 })
+  await within(cards).findByRole('button', { name: /^김OO.*회복 · 보행 속도 회복/ })
+  expect(card(cards, '김OO')).not.toHaveTextContent('변화 ·')
+})
+
+test('패턴 변화 경보가 열려 있으면 변화 문구를 경보 줄에 붙인다', async () => {
+  const { cards } = await openWard()
+  ctx.ward.addPattern({
+    ...gaitChange,
+    emrPatientId: 'p-lee',
+    summary: '보행 속도 0.92 → 0.71 m/s, 3일째',
+  })
+  await within(cards).findByRole('button', { name: /^이OO.*변화 · 보행 속도/ })
+
+  ctx.ward.createEvent({ kind: 'pattern_change', emrPatientId: 'p-lee' })
+  const lee = await within(cards).findByRole('button', {
+    name: /^이OO.*패턴 변화 \d{2}:\d{2} · 보행 속도 0\.92 → 0\.71 m\/s, 3일째 · 도착 대기/,
+  })
+  expect(lee).not.toHaveTextContent('변화 · 보행 속도')
+})
