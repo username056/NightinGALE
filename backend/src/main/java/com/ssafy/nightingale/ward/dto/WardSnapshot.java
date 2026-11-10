@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.ward.dto;
 
 import com.ssafy.nightingale.device.dto.DeviceStatus;
+import com.ssafy.nightingale.pattern.dto.PatternFinding;
 import com.ssafy.nightingale.positioning.MonitoringChanged;
 import com.ssafy.nightingale.positioning.PositionUpdated;
 import com.ssafy.nightingale.safety.dto.SafetyEventPayload;
@@ -25,6 +26,8 @@ import java.util.List;
  * @param lastVisits 환자별 마지막 방문({@code visit.changed} payload). 방문 기록(VIS) 구현 전이라 빈 목록
  * @param devices 병동 장치 연결 상태({@code device.status} payload)
  * @param monitoring 환자별 감시 상태({@code monitoring.changed} payload). 항목이 없으면 감시 중으로 본다
+ * @param patterns 환자·항목별 마지막 이상행동 판정({@code pattern.detected} payload). 환자 ID·항목 순. 회복(recovered)은
+ *     서버가 오늘 받은 것만. 판정이 없으면 빈 목록
  * @param emrStale 환자 명단이 오래된 것(EMR 다시 읽기 실패)이거나 비어 있는 이유가 EMR 장애면 true
  * @param emrFetchedAt 환자 명단을 EMR 에서 마지막으로 읽은 시각. 읽은 적이 없으면 null
  */
@@ -40,6 +43,7 @@ public record WardSnapshot(
     List<Object> lastVisits,
     List<DeviceStatus> devices,
     List<MonitoringChanged> monitoring,
+    List<PatternFinding> patterns,
     boolean emrStale,
     @Schema(nullable = true) Instant emrFetchedAt) {
 
