@@ -18,20 +18,22 @@
 #include "arduino_secrets.h"
 #include "isrg_roots.h"
 
-// 측거 주기와 라운드 슬롯 수. 슬롯 25개(약 50ms)로는 앵커 3개 × 9Hz 가 1초를 넘어 9개로 줄인다.
-// 앵커·태그 4대 모두 같은 값이어야 한다.
+// 1:N(11/10): 태그(../tag)가 컨트롤러로 앵커 A·B·C 를 한 세션에서 차례로 잰다. 앵커는 응답자.
+// 앵커마다 따로 세션을 열던 때는 앵커끼리 라운드가 겹쳐 0x21 로 25~50% 실패했다. 주기·슬롯은 태그와 같아야 한다
 #ifndef UWB_INTERVAL_MS
-#define UWB_INTERVAL_MS 108  // 9.3Hz. 슬롯 시간(9 × 2ms = 18ms)의 정수배여야 세션이 시작된다(111·110·150 은 start=0x2)
+#define UWB_INTERVAL_MS 100  // 10Hz. 라운드(10 × 2ms)의 정수배
 #endif
 #ifndef UWB_SLOTS
-#define UWB_SLOTS 9          // DS-TWR 최소 6. 앵커 3개 × 9.3Hz × 18ms ≈ 0.5초/초
+#define UWB_SLOTS 10
 #endif
+#define O2M_SESSION 0x000E0001  // 앵커 3개·태그 공통
+#define O2M_PREAMBLE 10
+// 성공이 이만큼 없으면 세션을 다시 연다. 태그가 세션을 다시 시작하면(재부팅) 응답자는 스스로 다시 붙지 못했다(11/10 시험)
+#define UWB_RECOVER_MS 5000
 
 #define ANCHOR_ID "B"
 #define GATEWAY_ID "c33-anchor-b"
-#define SESSION_ID 0x000B0001
 #define MY_MAC_LO 0xB1
-#define PREAMBLE 10
 #define RELAY_C 1  // 앵커 C 거리를 BLE 로 받아 함께 올린다
 
 #define TAG_ID "patient-tag-01"
@@ -75,12 +77,52 @@ static volatile uint32_t g_cb = 0, g_ok = 0;
 static volatile uint16_t g_lastD = 0xFFFF;
 static volatile uint8_t g_failSt = 0;
 
+
+// ───── UWB 세션 다시 열기(응답자) ─────
+static UWBSession *g_sess = nullptr;
+static volatile uint32_t g_lastOkMs = 0;
+// C33(SR150)은 stop·deInit·init·start 로 세션을 다시 열어도 태그 세션에 다시 붙지 못했고(0x25 계속), 새로 부팅하면 바로 붙었다(11/10).
+// 그래서 성공이 UWB_RECOVER_MS 동안 없으면 보드를 다시 시작한다. 태그가 없을 때 계속 재부팅하지 않게 부팅 뒤 UWB_REBOOT_MIN_UP_MS 가
+// 지나야 한다(태그가 없으면 많아야 1분에 한 번)
+#define UWB_REBOOT_MIN_UP_MS 60000
+static void uwbWatchdog() {
+  uint32_t now = millis();
+  if (!g_sess || now - g_lastOkMs < UWB_RECOVER_MS || now < UWB_REBOOT_MIN_UP_MS) return;
+  Serial.print("# uwb no range for ");
+  Serial.print(now - g_lastOkMs);
+  Serial.println(" ms -> reboot");
+  Serial.flush();
+  delay(50);
+  NVIC_SystemReset();
+}
+// C33 라이브러리에는 멀티캐스트 응답자가 없어 직접 만든다(Stella 의 MulticastResponder 와 같은 값, 11/10 시험 100%)
+class O2mResponder : public UWBSession {
+ public:
+  O2mResponder(uint32_t id, UWBMacAddress src, UWBMacAddress dst) {
+    sessionID(id);
+    sessionType(uwb::SessionType::RANGING);
+    rangingParams.deviceRole(uwb::DeviceRole::RESPONDER);
+    rangingParams.deviceType(uwb::DeviceType::CONTROLEE);
+    rangingParams.multiNodeMode(uwb::MultiNodeMode::MULTICAST);
+    rangingParams.rangingRoundUsage(uwb::RangingMethod::DS_TWR);
+    rangingParams.scheduledMode(uwb::ScheduledMode::TIME_SCHEDULED);
+    rangingParams.macAddrMode((uint8_t)uwb::MacAddressMode::SHORT);
+    rangingParams.deviceMacAddr(src);
+    appParams.destinationMacAddr(dst);
+    appParams.frameConfig(uwb::RfFrameConfig::SP3);
+    appParams.stsConfig(uwb::StsConfig::StaticSts);
+    appParams.stsSegments(1);
+    appParams.sfdId(2);
+  }
+};
+
 void rangingHandler(UWBRangingData &data) {
   if (data.measureType() != (uint8_t)uwb::MeasurementType::TWO_WAY) return;
   RangingMeasures twr = data.twoWayRangingMeasure();
   for (int i = 0; i < data.available(); i++) {
     g_cb = g_cb + 1;
     bool ok = twr[i].status == 0 && twr[i].distance != 0xFFFF;
+    if (ok) g_lastOkMs = millis();
     if (ok) {
       g_ok = g_ok + 1;
       g_lastD = twr[i].distance;
@@ -96,28 +138,28 @@ static void startUwb() {
   uint8_t tag[] = {0x21, 0x00};
   UWBMacAddress src(UWBMacAddress::Size::SHORT, me);
   UWBMacAddress tagAddr(UWBMacAddress::Size::SHORT, tag);
-  UWBMacAddressList dest(UWBMacAddress::Size::SHORT);
-  dest.add(tagAddr);
   UWB.registerRangingCallback(rangingHandler);
   UWB.begin(Serial, uwb::LogLevel::UWB_ERROR_LEVEL);
   for (uint32_t t = millis(); UWB.state() != 0 && millis() - t < 10000;) delay(10);
-  static UWBRangingOneToMany session(SESSION_ID, src, dest);
+  static O2mResponder session(O2M_SESSION, src, tagAddr);
   session.appParams.channel(9);  // 국내 허용 대역(7.2~10.2GHz) 안. 기본값도 9 지만 명시한다
-  session.appParams.preambleCodeIndex(PREAMBLE);
+  session.appParams.preambleCodeIndex(O2M_PREAMBLE);
   session.appParams.rangingDuration(UWB_INTERVAL_MS);
   session.appParams.slotPerRR(UWB_SLOTS);
   UWBSessionManager.addSession(session);
   uwb::Status r = session.init();
-  Serial.print("# uwb anchor=" ANCHOR_ID " session=0x");
-  Serial.print(SESSION_ID, HEX);
+  Serial.print("# uwb anchor=" ANCHOR_ID " o2m session=0x");
+  Serial.print(O2M_SESSION, HEX);
   Serial.print(" preamble=");
-  Serial.print(PREAMBLE);
+  Serial.print(O2M_PREAMBLE);
   Serial.print(" init=0x");
   Serial.print((int)r, HEX);
   delay(500);
   if (r == uwb::Status::SUCCESS) r = session.start();
   Serial.print(" start=0x");
   Serial.println((int)r, HEX);
+  g_sess = &session;
+  g_lastOkMs = millis();
 }
 
 // ───── BLE: 앵커 C 수신 ─────
@@ -445,6 +487,7 @@ void setup() {
 
 void loop() {
   UWBWiFiCoex.loopTick();
+  uwbWatchdog();
 #if RELAY_C
   BLE.poll();
 #endif
