@@ -66,7 +66,9 @@ class Layout:
     openings: list[tuple[Point, Point]] = field(default_factory=list)  # 문(벽의 트인 구간), 지도 좌표
     # 벽을 지나는 점이 문에서 이만큼 안이면 문으로 지난 것으로 본다. 11/10: 305호 문 옆 앵커 A 가까이에서 위치가 문틀 바깥쪽
     # 벽 앞(14.35, 7.96)에 잡힌 뒤 복도로 가는 위치가 모두 벽에 걸려, 넘어진 뒤 복도로 나가도 마커가 방에 남았다
-    door_tol_m: float = 0.5
+    # 0.5 m 였을 때 관계자 외 출입 금지 문(폭 2.3 m) 옆 벽을 넘은 값까지 문 통과로 받아 그 방으로 샌 적이 있어(11/10 15:04)
+    # 13:51 사례(문틀에서 0.25 m)를 받을 만큼만 남긴다
+    door_tol_m: float = 0.3
 
     def to_map(self, x: float, y: float) -> Point:
         c, s = math.cos(math.radians(self.rot_deg)), math.sin(math.radians(self.rot_deg))
