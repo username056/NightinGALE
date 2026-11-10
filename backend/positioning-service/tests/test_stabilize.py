@@ -1,11 +1,13 @@
 """표시 안정화: 정지 고정, 걷기 따라가기, 도면 안으로 당기기, 상태 깜빡임"""
 import math
+import os
 from pathlib import Path
 
 from posserver import layout as L
 from posserver.stabilize import Stabilizer, clamp_inside
 
-LAYOUT = Path(__file__).resolve().parents[3] / "frontend/src/mocks/data/lab-layout.json"
+# 레포에서는 공통 도면 파일, 이미지 안(check 단계)에서는 LAYOUT_PATH
+LAYOUT = Path(os.environ.get("LAYOUT_PATH") or Path(__file__).resolve().parents[3] / "frontend" / "src" / "mocks" / "data" / "lab-layout.json")
 
 # 11/09 배포 서버에서 가만히 있을 때 받은 위치(지도 좌표). 약 1 m 떨어진 두 자리를 오간다
 STILL = [(8.8, 0.8), (9.2, 0.6), (9.3, 0.2), (9.8, 0.0), (9.7, 0.0), (9.4, 0.6), (8.4, 0.6), (8.4, 0.6),
