@@ -13,6 +13,9 @@ spring:
 server:
   port: ${SERVER_PORT:8091}
   shutdown: graceful
+  # 서버에서는 Nginx 가 https://도메인/mock-emr/ 을 이 서버로 넘긴다(infra/nginx/nightingale.conf).
+  # X-Forwarded-Prefix·Proto·Host 를 받아 Swagger 가 API 주소를 /mock-emr/... 로 만들게 한다. 로컬은 이 헤더가 없어 그대로
+  forward-headers-strategy: framework
 
 # /health 하나만 연다(MEMR-07). base-path 를 / 로 두면 /actuator 없이 열린다.
 # probes 는 끈다. Boot 4 는 기본으로 켜져 있고, 켜 두면 응답에 groups 가 붙어 명세의 {"status":"UP"} 와 달라진다.

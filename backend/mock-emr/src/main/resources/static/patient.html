@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mock EMR 환자</title>
-  <link rel="stylesheet" href="/app.css">
+  <!-- 이 화면은 patients/{환자 ID} 주소로 열려 한 단계 위(../)가 명단. 서버에서는 /mock-emr/ 아래 -->
+  <link rel="stylesheet" href="../app.css">
 </head>
 <body>
   <header class="bar">
     <h1>Mock EMR</h1>
-    <a href="/">← 입원 환자 명단</a>
+    <a href="../">← 입원 환자 명단</a>
   </header>
   <main>
     <section class="card">
@@ -30,7 +31,7 @@
       <div id="records"></div>
     </section>
   </main>
-  <script src="/app.js"></script>
+  <script src="../app.js"></script>
   <script>MockEmr.patientPage();</script>
 </body>
 </html>

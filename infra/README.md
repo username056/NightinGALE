@@ -18,6 +18,7 @@
                   ├─ /swagger-ui, /v3/api-docs → 127.0.0.1:8080
                   ├─ /actuator/health          → 127.0.0.1:8080
                   ├─ /recordings/              → 127.0.0.1:9000 (RustFS, 녹음 업로드·재생. 백엔드가 서명한 URL, GET·PUT 만)
+                  ├─ /mock-emr/                → 127.0.0.1:8091 (시연용 Mock EMR 화면·API, 비밀번호)
                   ├─ /api/internal/sensor-batches → 127.0.0.1:8080 (병동 게이트웨이 C33, 서비스 키)
                   └─ /api/internal/            → 404 (내부 서비스 전용)
 
@@ -32,7 +33,7 @@ docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
 | `nginx/nightingale.conf` | Nginx 사이트 설정 (HTTPS) |
 | `nginx/nightingale-bootstrap.conf` | 인증서 받기 전에 쓰는 HTTP 설정 |
 | `nginx/snippets/nightingale-proxy.conf` | 백엔드로 넘길 때 붙이는 헤더 |
-| `compose.yaml` | 2단계 운영 compose: backend·postgres·rustfs·mock-emr·fall-ai·mosquitto. 백엔드는 `127.0.0.1:8080`, RustFS S3 API 는 `127.0.0.1:9000` 에만 연다. fall-ai·mosquitto 는 포트를 열지 않는다 |
+| `compose.yaml` | 2단계 운영 compose: backend·postgres·rustfs·mock-emr·fall-ai·mosquitto. 백엔드는 `127.0.0.1:8080`, RustFS S3 API 는 `127.0.0.1:9000`, Mock EMR 은 `127.0.0.1:8091` 에만 연다. fall-ai·mosquitto 는 포트를 열지 않는다 |
 | `mosquitto/` | 위치 MQTT 브로커 이미지: 설정, 토픽 권한(`acl`), 기동 때 `.env` 비밀번호로 계정을 만드는 `entrypoint.sh`. 아래 「위치 MQTT 브로커」 |
 | `.env.example` | 서버 `.env` 에 들어갈 이름. 값은 `server/init-env.sh` 가 채운다 |
 | `server/init-env.sh` | 서버 `.env` 를 만든다. 이미 있으면 `.env.example` 에 새로 생긴 항목만 덧붙인다. 비밀번호·서비스 키·JWT 키는 무작위 |
@@ -299,6 +300,31 @@ sudo nginx -t && sudo systemctl reload nginx
 ```
 
 `nginx -t` 가 실패하면 reload 하지 않으므로 이전 설정이 그대로 돈다. 파일을 고쳐 다시 올린다.
+
+## Mock EMR 화면 (팀원용, 비밀번호)
+
+시연용 Mock EMR 의 명단·환자 화면과 API 문서를 팀원이 브라우저로 본다.
+
+- 화면: https://server.example.com/mock-emr/
+- API 문서: https://server.example.com/mock-emr/swagger-ui.html
+
+Mock EMR 은 인증이 없어(환자 수정·'처음 상태로' 가능) Nginx 가 비밀번호(Basic 인증)를 건다. 아이디는 `team` 하나를 같이 쓴다. 비밀번호는 팀 채널로만 공유하고 저장소·노션에 적지 않는다.
+
+처음 한 번(또는 비밀번호를 바꿀 때) 서버에서 비밀번호 파일을 만든다. 비밀번호는 입력 창에서 두 번 묻는다.
+
+```bash
+printf 'team:%s\n' "$(openssl passwd -apr1)" | sudo tee /etc/nginx/nightingale-mock-emr.htpasswd >/dev/null
+sudo chown root:www-data /etc/nginx/nightingale-mock-emr.htpasswd
+sudo chmod 640 /etc/nginx/nightingale-mock-emr.htpasswd
+```
+
+그다음 위 「Nginx 설정을 바꿀 때」로 설정을 올린다. 파일을 만들기 전에 설정부터 올려도 `nginx -t` 는 통과하고, 그동안 화면은 열리지 않는다(401·403). 비밀번호만 바꿀 때는 reload 하지 않아도 된다.
+
+| 증상 | 확인 |
+|---|---|
+| 비밀번호를 맞게 넣어도 403 | 비밀번호 파일이 없거나 Nginx(www-data)가 읽을 수 없다. 위 세 줄을 다시 실행한다 |
+| 502 | Mock EMR 이 꺼져 있거나 8091 이 안 열려 있다. `docker compose ... ps mock-emr`, 배포가 이 compose 로 다시 만들었는지 본다 |
+| 화면은 뜨는데 표가 비고 오류 | 브라우저 개발자 도구에서 요청 주소가 `/mock-emr/api/...` 인지 본다. `/api/...` 로 가면 Mock EMR 화면 코드가 옛 버전이다 |
 
 ## 서버가 초기화됐을 때
 
