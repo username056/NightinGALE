@@ -49,7 +49,7 @@ public class WardController {
           "대시보드 초기 로드·재연결용 현재 상태. 배치·간호사·환자·위치·끝나지 않은 경보·장치·감시 상태와 seq. "
               + "목록 항목은 실시간 메시지 payload 와 같고, 웹은 seq 보다 큰 메시지부터 이어서 적용한다. "
               + "EMR 이 응답하지 않아도 200(간호사·환자 빈 목록, emrStale=true). 배치가 없으면 layout=null. "
-              + "lastVisits 는 방문 기록(VIS) 구현 전이라 빈 목록. "
+              + "lastVisits 는 이 병동 간호사가 남긴 환자별 마지막 방문(열린 방문은 endedAt=null). "
               + "권한: 자기 병동 간호사(역할 무관, 미처리 목록·실시간 연결과 같은 규칙). "
               + "오류: 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN, 404 WARD_NOT_FOUND",
       security = @SecurityRequirement(name = "bearer"))

@@ -83,6 +83,9 @@ nightingale:
       regeneration:
         max-attempts: 3 # 환자 미정은 0회. 생성 결과 반영마다 증가
         retry-delay: 1m # 실패 시 attempt 배수로 대기
+  visit:
+    max-duration: 30m # 이 시간이 지나도 열려 있는 방문은 서버가 TIMEOUT 으로 닫는다(앱 종료·연결 끊김 대비)
+    timeout-check-enabled: true # 1분마다 확인. 테스트 프로파일은 false
   storage:
     enabled: true
     endpoint: ${S3_ENDPOINT:http://localhost:9000}

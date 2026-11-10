@@ -7,7 +7,7 @@ import java.util.UUID;
 public record VisitStartResponse(
     @Schema(description = "방문 ID", example = "7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e") UUID visitId,
     @Schema(
-            description = "태그로 찾은 환자 ID. 태그–환자 연결(S15P31C101-256)이 붙기 전까지는 null",
+            description = "태그로 찾은 환자 ID. 미등록·미연결 태그면 null(방문은 열림, 초안은 환자 미정)",
             example = "P-0003",
             nullable = true)
         String patientId) {}

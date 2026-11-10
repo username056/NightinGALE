@@ -23,7 +23,9 @@ public record AlertConfirmResponse(
     @Schema(description = "확인 결과", example = "FALL") ConfirmResult result,
     @Schema(description = "확인 시각", example = "2026-11-06T00:12:30Z") Instant confirmedAt,
     @Schema(description = "확인 간호사 EMR staffId", example = "N-0001") String confirmedBy,
-    @Schema(description = "종료 시각. NOT_FALL 은 확인 시각, FALL 은 후처리 확정 전 null") Instant closedAt) {
+    @Schema(description = "종료 시각. NOT_FALL 은 확인 시각, FALL 은 후처리 확정 전 null") Instant closedAt,
+    @Schema(description = "확인 간호사가 경보 뒤 그 환자를 방문한 기록이 있었는지. false 면 도착 기록 없이 확인")
+        Boolean confirmedOnSite) {
 
   public static AlertConfirmResponse from(ConfirmedAlert alert) {
     return new AlertConfirmResponse(
@@ -32,6 +34,7 @@ public record AlertConfirmResponse(
         alert.result(),
         alert.confirmedAt(),
         alert.confirmedBy(),
-        alert.closedAt());
+        alert.closedAt(),
+        alert.confirmedOnSite());
   }
 }

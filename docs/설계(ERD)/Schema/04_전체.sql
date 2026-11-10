@@ -395,16 +395,26 @@ COMMENT ON COLUMN alert.version        IS '낙관적 잠금 버전. 갱신할 �
 CREATE TABLE visit (
     id              uuid        NOT NULL DEFAULT gen_random_uuid(),
     staff_id        text        NOT NULL,
+    nurse_name      text,                  -- V15: visit.changed nurseName (JWT)
+    ward_id         text,                  -- V15: 방문 간호사 병동 코드(JWT). 실시간 알림 병동
     tag_id          text        NOT NULL,  -- 미확정(CH-3): FK 대상
-    emr_patient_id  text        NOT NULL,
+    emr_patient_id  text,                  -- V15: 미등록·미연결 태그면 NULL(방문은 열림)
     started_at      timestamptz NOT NULL,
     ended_at        timestamptz,
-    end_type        text,                  -- 미확정(CH-11): 값 이름·목록
+    end_type        text,                  -- CH-11: REQUESTED(앱 종료 요청) / TIMEOUT(30분 자동 종료)
     source          text        NOT NULL,
-    CONSTRAINT pk_visit PRIMARY KEY (id)
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_visit PRIMARY KEY (id),
+    CONSTRAINT ck_visit_source CHECK (source IN ('AUTO', 'MANUAL', 'REPLAY')),
+    CONSTRAINT ck_visit_end_type CHECK (end_type IS NULL OR end_type IN ('REQUESTED', 'TIMEOUT')),
+    CONSTRAINT ck_visit_ended CHECK ((ended_at IS NULL) = (end_type IS NULL)),
+    CONSTRAINT ck_visit_range CHECK (ended_at IS NULL OR ended_at >= started_at)
 );
--- 간호사당 열린 방문 하나 (정리본 제약)
-CREATE UNIQUE INDEX uk_visit_open_staff ON visit (staff_id) WHERE ended_at IS NULL;
+-- 같은 간호사·환자의 열린 방문 하나(V15). 라운딩 중 여러 환자 방문은 동시에 열려 있어도 된다
+CREATE UNIQUE INDEX uk_visit_open_staff_patient ON visit (staff_id, emr_patient_id) WHERE ended_at IS NULL AND emr_patient_id IS NOT NULL;
+CREATE UNIQUE INDEX uk_visit_open_staff_unlinked_tag ON visit (staff_id, tag_id) WHERE ended_at IS NULL AND emr_patient_id IS NULL;
+-- 30분 자동 종료 대상
+CREATE INDEX ix_visit_open_started ON visit (started_at) WHERE ended_at IS NULL;
 -- 설계 제안: 마지막 방문 조회(VIS-02)
 CREATE INDEX ix_visit_patient_started ON visit (emr_patient_id, started_at DESC);
 
@@ -412,7 +422,7 @@ COMMENT ON TABLE  visit          IS '간호사의 환자 방문';
 COMMENT ON COLUMN visit.staff_id IS '방문 간호사 EMR staffId (JWT)';
 COMMENT ON COLUMN visit.tag_id   IS '앱이 보낸 환자 태그 코드. FK 대상 미확정';
 COMMENT ON COLUMN visit.ended_at IS 'NULL 이면 열린 방문';
-COMMENT ON COLUMN visit.end_type IS '수동 종료 / 30분 자동 종료 구분. 값 미확정';
+COMMENT ON COLUMN visit.end_type IS 'REQUESTED(앱 종료 요청) / TIMEOUT(30분 자동 종료)';
 COMMENT ON COLUMN visit.source   IS 'AUTO / MANUAL / REPLAY';
 
 -- ---------------------------------------------------------------------

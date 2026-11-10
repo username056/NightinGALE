@@ -192,6 +192,8 @@ export interface SafetyEvent {
   arrivedAt: IsoTime | null
   closedAt: IsoTime | null
   draftId: string | null
+  /** 확인 간호사가 경보 뒤 그 환자를 방문한 기록이 있었는지. false 면 도착 기록 없이 확인, 확인 전이면 null */
+  confirmedOnSite?: boolean | null
 }
 
 export interface Visit {

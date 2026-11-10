@@ -1,5 +1,6 @@
 package com.ssafy.nightingale.ward.service;
 
+import com.ssafy.nightingale.charting.service.VisitService;
 import com.ssafy.nightingale.device.domain.Device;
 import com.ssafy.nightingale.device.service.DeviceService;
 import com.ssafy.nightingale.emr.client.EmrPatient;
@@ -57,6 +58,7 @@ public class WardSnapshotService {
   private final MonitoringStates monitoringStates;
   private final PatternStates patternStates;
   private final AlertQueryService alertQueryService;
+  private final VisitService visitService;
 
   /**
    * 병동의 지금 상태.
@@ -83,7 +85,7 @@ public class WardSnapshotService {
         roster.map(r -> patients(wardCode, r, layout)).orElse(List.of()),
         livePositions.byWard(wardCode),
         alertQueryService.activeInWard(wardCode),
-        List.of(),
+        visitService.lastVisitsInWard(wardCode),
         deviceService.statuses(wardCode, now),
         monitoringStates.byWard(wardCode),
         patternStates.byWard(wardCode),

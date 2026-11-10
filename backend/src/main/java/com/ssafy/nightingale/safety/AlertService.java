@@ -56,5 +56,18 @@ public interface AlertService {
 
   Optional<AlertView> find(UUID alertId);
 
+  /**
+   * 방문이 시작되면 그 환자 경보에 반영한다(VIS-01). 부르는 쪽(방문 저장) 트랜잭션에 묶이고, 바뀐 경보마다 커밋 뒤 {@code
+   * safety.event.updated}
+   *
+   * <ul>
+   *   <li>첫 도착: 닫히지 않았고 아직 아무도 도착하지 않은 경보에 이 간호사와 서버 시각을 남긴다. 이미 도착이 있으면 그대로
+   *   <li>현장 확인 근거: 이 간호사가 방금(2분 안) 방문 기록 없이 확인한 경보에 이 방문을 잇는다. 앱은 30 cm 에 10초 머문 뒤에야 방문을 열어, 도착 직후
+   *       바로 누른 확인이 방문보다 먼저 저장될 수 있다
+   *   <li>대상 경보를 최신순으로 잠근 뒤 판단한다. 동시에 닫힌(NOT_FALL) 경보에는 도착을 남기지 않는다
+   * </ul>
+   */
+  void onVisitStarted(String emrPatientId, String staffId, UUID visitId);
+
   CloseOutcome closeForFollowup(UUID alertId, String draftPatientId);
 }
