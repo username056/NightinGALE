@@ -77,6 +77,7 @@ public record SafetyEventPayload(
       case FALL -> "fall";
       case FALL_SUSPECT -> "fall_suspected";
       case BEHAVIOR -> "pattern_change";
+      case EXIT_APPROACH -> "exit_approach";
     };
   }
 
