@@ -66,7 +66,7 @@ def settings_from_env() -> Settings:
 
 
 def stabilize_settings_from_env() -> StabilizeSettings:
-    """STABLE_LOCK_M 처럼 STABLE_ + 필드 이름 대문자로 바꾼다. STABLE_LOCK_M=0 이면 정지 고정을 끈다"""
+    """STABLE_LOCK_M 처럼 STABLE_ + 필드 이름 대문자로 바꾼다. 안정화는 기본으로 꺼져 있고 STABLE_ENABLED=1 이면 켠다"""
     s = StabilizeSettings()
     for name in s.__dataclass_fields__:
         v = os.environ.get("STABLE_" + name.upper())
@@ -186,7 +186,7 @@ class Service:
                     if tag in self.unknown_sent:
                         continue
                     self.unknown_sent.add(tag)
-                elif est.x is not None:
+                elif est.x is not None and self.stabilize.enabled:
                     weak = est.note == "weak" or est.method.startswith("drop1")
                     shown = st.update(self.lay.to_map(est.x, est.y), est.state, now, self.cfg.period_s, weak)
                 out.append(position_message(tag, est, self.lay, now, self.cfg.target_kind, shown))

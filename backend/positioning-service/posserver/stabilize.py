@@ -7,6 +7,8 @@
    11/09 배포 서버 정지 기록: 계산 위치가 약 1 m 떨어진 두 자리를 오가 마커가 34초에 57번 움직였는데 3번으로 줄었다.
    걷기(복도 왕복 기록)는 원래 위치보다 평균 0.4 m 늦게 따라온다.
 3) 상태 깜빡임 막기: valid ↔ degraded 는 같은 상태가 state_hold_s 이어질 때만 바꾼다. stale·unknown 은 바로 낸다.
+
+지금은 기본으로 끈다(StabilizeSettings.enabled, STABLE_ENABLED). 끄면 계산 위치·상태를 그대로 보낸다.
 """
 from __future__ import annotations
 
@@ -25,6 +27,9 @@ class StabilizeSettings:
     jump_m: float = 2.5  # 이보다 크게 튀면(필터 새로 시작 등) 바로 옮긴다
     wall_margin_m: float = 0.15
     state_hold_s: float = 1.5
+    # 기본은 끔(11/10): 보정 없이 0.5초마다 계산 위치를 그대로 보낸 로컬 화면이 정지 고정보다 자연스러웠다
+    # (1:N 측거 뒤 정지 흔들림이 평균 0.3~0.4 m 로 줄었고, 정지 고정은 출발이 1.5~2.5초 늦었다). 켜려면 STABLE_ENABLED=1
+    enabled: bool = False
 
 
 def clamp_inside(lay: Layout, p: Point, margin: float) -> Point:
