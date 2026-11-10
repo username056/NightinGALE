@@ -78,16 +78,18 @@ public class AlertController {
   @Operation(
       summary = "ALM-04 경보 현장 확인",
       description =
-          "권한: NURSE(다른 역할은 403). OPEN 경보를 CONFIRMED 로 바꾸고 결과·확인자·시각을 남긴다. "
-              + "같은 결과로 다시 보내면 처음 기록 그대로 200(재시도 안전). "
-              + "다른 결과로 다시 보내거나 닫힌 경보면 409. "
+          "권한: NURSE(다른 역할은 403). OPEN 경보에 결과·확인자·시각을 남긴다. "
+              + "FALL 은 CONFIRMED(closedAt null, 낙상 후처리 초안 확정 때 CLOSED), "
+              + "NOT_FALL 은 오경보라 후처리 없이 바로 CLOSED(closedAt = confirmedAt). "
+              + "같은 결과로 다시 보내면 상태(CONFIRMED·CLOSED)와 상관없이 처음 기록 그대로 200(재시도 안전). "
+              + "다른 결과로 다시 보내면 409. "
               + "낙상 후처리 기록은 이 API 가 만들지 않고 앱이 FALL_FOLLOWUP 구술 접수(alertId 포함)로 만든다. "
               + "오류: 400 COMMON_INVALID_REQUEST, 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN, "
               + "404 ALERT_NOT_FOUND, 409 ALERT_NOT_OPEN",
       security = @SecurityRequirement(name = "bearer"))
   @ApiResponse(
       responseCode = "200",
-      description = "확인됨(재확인이면 처음 기록)",
+      description = "FALL 확인 또는 NOT_FALL 확인·종료(재확인이면 처음 기록)",
       content =
           @Content(
               mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -96,7 +98,8 @@ public class AlertController {
                       value =
                           """
                           {"alertId":"0f8e2c4a-6a7b-4c1d-9e2f-3b4a5c6d7e8f","status":"CONFIRMED",
-                           "result":"FALL","confirmedAt":"2026-11-06T00:12:30Z","confirmedBy":"N-0001"}
+                           "result":"FALL","confirmedAt":"2026-11-06T00:12:30Z","confirmedBy":"N-0001",
+                           "closedAt":null}
                           """)))
   @ApiResponse(responseCode = "400", description = "요청 값 오류")
   @ApiResponse(responseCode = "401", description = "토큰 없음·만료")
@@ -115,7 +118,7 @@ public class AlertController {
                           """)))
   @ApiResponse(
       responseCode = "409",
-      description = "다른 결과로 이미 확인함, 닫힌 경보",
+      description = "다른 결과로 이미 확인함(결과 없이 닫힌 경보 포함)",
       content =
           @Content(
               mediaType = PROBLEM_JSON,

@@ -148,9 +148,6 @@ class WardSnapshotApiTest extends AbstractIntegrationTest {
     alertService.confirm(confirmed, ConfirmResult.FALL, "N-1");
     UUID closed = alert(pa, now.minusSeconds(10));
     alertService.confirm(closed, ConfirmResult.NOT_FALL, "N-1");
-    // 종료는 후처리 초안 확정이 한다. 여기서는 결과만 만든다
-    jdbcTemplate.update(
-        "UPDATE alert SET status = 'CLOSED', closed_at = now() WHERE id = ?", closed);
     long seqBefore = realtimePublisher.currentSeq(ward);
 
     mockMvc

@@ -57,8 +57,6 @@ class AlertQueryApiTest extends AbstractIntegrationTest {
     alertService.confirm(confirmed, ConfirmResult.FALL, STAFF_ID);
     UUID closed = alert(wardCode, "P-A", BASE.plusSeconds(3));
     alertService.confirm(closed, ConfirmResult.NOT_FALL, STAFF_ID);
-    jdbcTemplate.update(
-        "UPDATE alert SET status='CLOSED', closed_at=now(), version=version+1 WHERE id=?", closed);
     alert("ward-2", "P-A", BASE.plusSeconds(4));
 
     mockMvc

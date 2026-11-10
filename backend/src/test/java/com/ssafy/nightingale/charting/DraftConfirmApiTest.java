@@ -198,6 +198,26 @@ class DraftConfirmApiTest extends AbstractIntegrationTest {
   }
 
   @Test
+  void notFallAlertCannotBeConfirmedAsFallFollowup() throws Exception {
+    UUID alertId = createAlert("P-NOT-FALL");
+    alertService.confirm(alertId, ConfirmResult.NOT_FALL, staffId);
+    Seed seed = seed(TemplateType.FALL_FOLLOWUP, "P-NOT-FALL", alertId, true);
+    insertField(seed.draftId(), "focus", "오경보 후처리 시도");
+
+    confirm(seed.draftId(), 0)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CHARTING_ALERT_NOT_FALL"));
+
+    assertThat(draftRow(seed.draftId()))
+        .containsEntry("status", "DRAFT")
+        .containsEntry("version", 0);
+    assertThat(alertRow(alertId))
+        .containsEntry("status", "CLOSED")
+        .containsEntry("result", "NOT_FALL")
+        .containsEntry("version", 1);
+  }
+
+  @Test
   void mismatchedPatientRollsBackDraftAndClosedMismatchStillRejected() throws Exception {
     UUID alertId = confirmedAlert("P-A");
     Seed mismatch = seed(TemplateType.FALL_FOLLOWUP, "P-B", alertId, true);
@@ -250,6 +270,26 @@ class DraftConfirmApiTest extends AbstractIntegrationTest {
             argThat(
                 payload ->
                     payload instanceof SafetyEventPayload event && alertId.equals(event.id())));
+  }
+
+  @Test
+  void writerRollsBackDraftWhenAlertBecomesNotFallAfterPrecheck() {
+    UUID alertId = confirmedAlert("P-A");
+    Seed seed = seed(TemplateType.FALL_FOLLOWUP, "P-A", alertId, true);
+    insertField(seed.draftId(), "focus", "사전 검사 뒤 오경보 변경");
+
+    assertThat(alertService.find(alertId).orElseThrow().result()).isEqualTo(ConfirmResult.FALL);
+    jdbcTemplate.update(
+        "UPDATE alert SET status='CLOSED', result='NOT_FALL', closed_at=now(), updated_at=now(), version=version+1 WHERE id=?",
+        alertId);
+
+    assertThatThrownBy(() -> draftConfirmWriter.confirm(seed.draftId(), 0, staffId))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.CHARTING_ALERT_NOT_FALL));
+    assertThat(draftRow(seed.draftId()))
+        .containsEntry("status", "DRAFT")
+        .containsEntry("version", 0);
   }
 
   @Test

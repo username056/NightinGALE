@@ -57,6 +57,7 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
         "nurse1" to doubleArrayOf(-4.6, -1.4),
     )
     private val events = mutableListOf<SafetyEvent>()
+    private val alertConfirmations = mutableMapOf<String, AlertConfirmResponse>()
     private val visits = mutableListOf<Visit>()
     private val drafts = mutableMapOf<String, Draft>()
     private var ticker: Job? = null
@@ -220,11 +221,19 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
     override suspend fun confirmAlert(alertId: String, result: String): AlertConfirmResponse {
         val i = events.indexOfFirst { it.id == alertId }
         if (i < 0) throw ApiException(404, "경보 없음")
-        if (events[i].closedAt != null) throw ApiException(409, "닫힌 경보")
+        // 서버와 같다: 같은 결과면 상태(confirmed·closed)와 상관없이 처음 기록 + 현재 상태, 다른 결과면 409
+        alertConfirmations[alertId]?.let { first ->
+            if (first.result != result) throw ApiException(409, "이미 다른 결과로 확인된 경보")
+            return first.copy(status = events[i].status.uppercase(), closedAt = events[i].closedAt)
+        }
+        if (events[i].closedAt != null || events[i].result != null) throw ApiException(409, "이미 처리된 경보")
         val t = now()
-        events[i] = events[i].copy(status = "confirmed", result = result)
+        val closed = result == "NOT_FALL"
+        val status = if (closed) "closed" else "confirmed"
+        events[i] = events[i].copy(status = status, result = result, closedAt = if (closed) t else null)
         emit("safety.event.updated", events[i])
-        return AlertConfirmResponse(alertId, "CONFIRMED", result, t, "N-001")
+        return AlertConfirmResponse(alertId, status.uppercase(), result, t, "N-001", closedAt = if (closed) t else null)
+            .also { alertConfirmations[alertId] = it }
     }
 
     override suspend fun todayVisits(emrPatientId: String): List<Visit> = visits.filter { it.emrPatientId == emrPatientId }

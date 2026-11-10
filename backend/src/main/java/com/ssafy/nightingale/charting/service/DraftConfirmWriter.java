@@ -77,6 +77,7 @@ public class DraftConfirmWriter {
       case NOT_FOUND -> throw new BusinessException(ErrorCode.ALERT_NOT_FOUND);
       case PATIENT_MISMATCH ->
           throw new BusinessException(ErrorCode.CHARTING_ALERT_PATIENT_MISMATCH);
+      case NOT_FALL -> throw new BusinessException(ErrorCode.CHARTING_ALERT_NOT_FALL);
       case NOT_CONFIRMED -> throw new BusinessException(ErrorCode.CHARTING_ALERT_NOT_CONFIRMED);
     }
   }

@@ -40,26 +40,17 @@ public interface AlertService {
   void updatePayload(UUID alertId, Map<String, Object> payload);
 
   /**
-   * 경보가 있는지
-   *
-   * <ul>
-   *   <li>차팅 낙상 후처리 접수(CHT-01)가 대상 경보를 확인할 때 씀
-   *   <li>상태(열림·종료)는 보지 않음
-   * </ul>
-   */
-  boolean exists(UUID alertId);
-
-  /**
    * 현장 확인(ALM-04)
    *
    * <ul>
-   *   <li>OPEN → CONFIRMED, 결과·확인자·시각 저장
-   *   <li>같은 결과 재확인: 처음 기록 그대로 반환, 알림 다시 안 보냄
-   *   <li>커밋 후 경보 병동으로 {@code safety.event.updated}
+   *   <li>FALL: OPEN → CONFIRMED, 결과·확인자·시각 저장
+   *   <li>NOT_FALL: OPEN → CLOSED 를 UPDATE 한 번으로. 결과·확인자·시각과 closedAt(= 확인 시각) 저장
+   *   <li>같은 결과 재확인: 상태(CONFIRMED·CLOSED)와 상관없이 처음 기록 그대로 반환, 알림 다시 안 보냄
+   *   <li>커밋 후 경보 병동으로 {@code safety.event.updated} 한 번
    * </ul>
    *
    * @throws com.ssafy.nightingale.global.exception.BusinessException 없는 경보면 {@code
-   *     ALERT_NOT_FOUND}, 다른 결과로 이미 확인했거나 닫힌 경보면 {@code ALERT_NOT_OPEN}
+   *     ALERT_NOT_FOUND}, 다른 결과로 이미 확인했거나 결과 없이 닫힌 경보면 {@code ALERT_NOT_OPEN}
    */
   ConfirmedAlert confirm(UUID alertId, ConfirmResult result, String staffId);
 

@@ -16,6 +16,7 @@ import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.safety.AlertService;
 import com.ssafy.nightingale.safety.AlertStatus;
 import com.ssafy.nightingale.safety.AlertView;
+import com.ssafy.nightingale.safety.ConfirmResult;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -79,11 +80,11 @@ public class DraftConfirmService {
     if (alert.emrPatientId() != null && !alert.emrPatientId().equals(draftPatientId)) {
       throw new BusinessException(ErrorCode.CHARTING_ALERT_PATIENT_MISMATCH);
     }
-    if (alert.status() == AlertStatus.CLOSED) {
-      return;
-    }
     if (alert.status() == AlertStatus.OPEN) {
       throw new BusinessException(ErrorCode.CHARTING_ALERT_NOT_CONFIRMED);
+    }
+    if (alert.result() != ConfirmResult.FALL) {
+      throw new BusinessException(ErrorCode.CHARTING_ALERT_NOT_FALL);
     }
   }
 

@@ -4,6 +4,7 @@ package com.ssafy.nightingale.safety;
 public enum CloseOutcome {
   CLOSED_NOW,
   ALREADY_CLOSED,
+  NOT_FALL,
   NOT_CONFIRMED,
   PATIENT_MISMATCH,
   NOT_FOUND

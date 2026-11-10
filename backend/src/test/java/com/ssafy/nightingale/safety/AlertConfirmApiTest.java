@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.safety;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
@@ -50,8 +51,8 @@ import tools.jackson.databind.ObjectMapper;
  * S15P31C101-596: 경보 현장 확인(ALM-04) 저장
  *
  * <ul>
- *   <li>OPEN → CONFIRMED 와 결과·확인자·시각 저장
- *   <li>같은 결과 재확인·동시 확인은 처음 기록 유지, 다른 결과는 하나만 성공
+ *   <li>FALL 은 OPEN → CONFIRMED, NOT_FALL 은 UPDATE 한 번으로 OPEN → CLOSED(closedAt = confirmedAt)
+ *   <li>같은 결과 재확인·동시 확인은 상태(CONFIRMED·CLOSED)와 상관없이 처음 기록 유지, 다른 결과는 하나만 성공
  *   <li>커밋 후에만 safety.event.updated
  *   <li>permit-all 체인 역할 검사. 운영 체인은 {@link AlertProductionSecurityTest}
  * </ul>
@@ -91,6 +92,7 @@ class AlertConfirmApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.result").value("FALL"))
         .andExpect(jsonPath("$.confirmedBy").value("N-596-A"))
         .andExpect(jsonPath("$.confirmedAt").exists())
+        .andExpect(jsonPath("$.closedAt").value(nullValue()))
         .andExpect(jsonPath("$.draftId").doesNotExist());
 
     Map<String, Object> row = row(alertId);
@@ -110,6 +112,36 @@ class AlertConfirmApiTest extends AbstractIntegrationTest {
   }
 
   @Test
+  void notFallIsClosedByTheConfirmRequestAndAnnouncedOnce() throws Exception {
+    UUID alertId = openAlert();
+    clearInvocations(realtimePublisher);
+
+    confirm(alertId, "N-596-A", "NOT_FALL")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.alertId").value(alertId.toString()))
+        .andExpect(jsonPath("$.status").value("CLOSED"))
+        .andExpect(jsonPath("$.result").value("NOT_FALL"))
+        .andExpect(jsonPath("$.confirmedBy").value("N-596-A"))
+        .andExpect(jsonPath("$.closedAt").exists());
+
+    Map<String, Object> row = row(alertId);
+    assertThat(row)
+        .containsEntry("status", "CLOSED")
+        .containsEntry("result", "NOT_FALL")
+        .containsEntry("confirmed_by", "N-596-A")
+        .containsEntry("version", 1);
+    assertThat(row.get("closed_at")).isNotNull();
+    assertThat(((java.sql.Timestamp) row.get("closed_at")).toInstant())
+        .isEqualTo(((java.sql.Timestamp) row.get("confirmed_at")).toInstant());
+
+    ArgumentCaptor<SafetyEventPayload> payload = ArgumentCaptor.forClass(SafetyEventPayload.class);
+    verify(realtimePublisher, times(1))
+        .broadcast(eq(WARD), eq(SafetyMessageTypes.SAFETY_EVENT_UPDATED), payload.capture());
+    assertThat(payload.getValue().status()).isEqualTo("closed");
+    assertThat(payload.getValue().result()).isEqualTo(ConfirmResult.NOT_FALL);
+  }
+
+  @Test
   void sameResultAgainKeepsTheFirstRecordAndDoesNotAnnounceTwice() throws Exception {
     UUID alertId = openAlert();
     JsonNode first = body(confirm(alertId, "N-596-A", "NOT_FALL").andReturn());
@@ -117,10 +149,15 @@ class AlertConfirmApiTest extends AbstractIntegrationTest {
 
     confirm(alertId, "N-596-B", "NOT_FALL")
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("CLOSED"))
         .andExpect(jsonPath("$.confirmedBy").value("N-596-A"))
-        .andExpect(jsonPath("$.confirmedAt").value(first.get("confirmedAt").asString()));
+        .andExpect(jsonPath("$.confirmedAt").value(first.get("confirmedAt").asString()))
+        .andExpect(jsonPath("$.closedAt").value(first.get("closedAt").asString()));
 
-    assertThat(row(alertId)).containsEntry("confirmed_by", "N-596-A").containsEntry("version", 1);
+    assertThat(row(alertId))
+        .containsEntry("status", "CLOSED")
+        .containsEntry("confirmed_by", "N-596-A")
+        .containsEntry("version", 1);
     verify(realtimePublisher, never()).broadcast(any(), safetyMessage(), any());
   }
 
@@ -140,8 +177,38 @@ class AlertConfirmApiTest extends AbstractIntegrationTest {
     verify(realtimePublisher, never()).broadcast(any(), safetyMessage(), any());
   }
 
+  /** 후처리 초안 확정으로 닫힌 FALL 경보: 같은 결과 재시도는 200(현재 상태 CLOSED), 다른 결과는 409 */
   @Test
-  void closedAlertCannotBeConfirmed() throws Exception {
+  void closedFallAlertAcceptsTheSameResultAgainButRejectsADifferentOne() throws Exception {
+    UUID alertId = openAlert();
+    JsonNode first = body(confirm(alertId, "N-596-A", "FALL").andReturn());
+    jdbcTemplate.update(
+        "UPDATE alert SET status = 'CLOSED', closed_at = now(), version = version + 1 WHERE id = ?",
+        alertId);
+    clearInvocations(realtimePublisher);
+
+    confirm(alertId, "N-596-B", "FALL")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("CLOSED"))
+        .andExpect(jsonPath("$.result").value("FALL"))
+        .andExpect(jsonPath("$.confirmedBy").value("N-596-A"))
+        .andExpect(jsonPath("$.confirmedAt").value(first.get("confirmedAt").asString()))
+        .andExpect(jsonPath("$.closedAt").exists());
+    confirm(alertId, "N-596-B", "NOT_FALL")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("ALERT_NOT_OPEN"));
+
+    assertThat(row(alertId))
+        .containsEntry("status", "CLOSED")
+        .containsEntry("result", "FALL")
+        .containsEntry("confirmed_by", "N-596-A")
+        .containsEntry("version", 2);
+    verify(realtimePublisher, never()).broadcast(any(), safetyMessage(), any());
+  }
+
+  /** 결과 없이 닫힌 경보(정상 흐름에는 없음, 수동 데이터)는 어떤 결과든 409 */
+  @Test
+  void closedAlertWithoutResultCannotBeConfirmed() throws Exception {
     UUID alertId = openAlert();
     jdbcTemplate.update(
         "UPDATE alert SET status = 'CLOSED', closed_at = now() WHERE id = ?", alertId);
@@ -227,6 +294,35 @@ class AlertConfirmApiTest extends AbstractIntegrationTest {
         .broadcast(eq(WARD), eq(SafetyMessageTypes.SAFETY_EVENT_UPDATED), any());
   }
 
+  @Test
+  void concurrentSameNotFallConfirmationsCloseAndAnnounceOnce() throws Exception {
+    UUID alertId = openAlert();
+    clearInvocations(realtimePublisher);
+
+    List<MvcResult> results =
+        runTogether(
+            List.of(
+                () -> confirm(alertId, "N-596-A", "NOT_FALL").andReturn(),
+                () -> confirm(alertId, "N-596-B", "NOT_FALL").andReturn()));
+
+    assertThat(results).allSatisfy(r -> assertThat(r.getResponse().getStatus()).isEqualTo(200));
+    assertThat(results)
+        .allSatisfy(
+            r -> {
+              try {
+                assertThat(body(r).get("status").asString()).isEqualTo("CLOSED");
+              } catch (Exception e) {
+                throw new AssertionError(e);
+              }
+            });
+    assertThat(row(alertId))
+        .containsEntry("status", "CLOSED")
+        .containsEntry("result", "NOT_FALL")
+        .containsEntry("version", 1);
+    verify(realtimePublisher, times(1))
+        .broadcast(eq(WARD), eq(SafetyMessageTypes.SAFETY_EVENT_UPDATED), any());
+  }
+
   /** 다른 결과 동시 확인: 하나만 200, 저장된 결과는 이긴 쪽 */
   @Test
   void concurrentDifferentResultsLetOnlyOneWin() throws Exception {
@@ -271,8 +367,9 @@ class AlertConfirmApiTest extends AbstractIntegrationTest {
             jsonPath("$.paths['/api/alerts/{alertId}/confirm'].post.responses['409']").exists())
         .andExpect(
             jsonPath("$.components.schemas.AlertConfirmResponse.properties.draftId").doesNotExist())
+        .andExpect(jsonPath("$.components.schemas.AlertConfirmResponse.properties.result").exists())
         .andExpect(
-            jsonPath("$.components.schemas.AlertConfirmResponse.properties.result").exists());
+            jsonPath("$.components.schemas.AlertConfirmResponse.properties.closedAt").exists());
   }
 
   // ---- 도우미 ----
@@ -307,7 +404,7 @@ class AlertConfirmApiTest extends AbstractIntegrationTest {
 
   private Map<String, Object> row(UUID alertId) {
     return jdbcTemplate.queryForMap(
-        "SELECT status, result, confirmed_by, confirmed_at, version FROM alert WHERE id = ?",
+        "SELECT status, result, confirmed_by, confirmed_at, closed_at, version FROM alert WHERE id = ?",
         alertId);
   }
 

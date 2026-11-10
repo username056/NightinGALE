@@ -83,14 +83,10 @@ public class AlertServiceImpl implements AlertService {
   }
 
   @Override
-  public boolean exists(UUID alertId) {
-    return alertRepository.existsById(alertId);
-  }
-
-  @Override
   public ConfirmedAlert confirm(UUID alertId, ConfirmResult result, String staffId) {
     Confirmation confirmation =
         newTransaction.execute(status -> confirmInTransaction(alertId, result, staffId));
+    // 트랜잭션을 이 메서드가 직접 열고 닫으므로 여기서부터는 커밋 후다
     if (confirmation.changed()) {
       realtimeNotifier.publishUpdated(confirmation.alert());
     }
@@ -105,9 +101,15 @@ public class AlertServiceImpl implements AlertService {
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public CloseOutcome closeForFollowup(UUID alertId, String draftPatientId) {
+    Instant now = Instant.now();
     int updated =
         alertRepository.closeIfConfirmed(
-            alertId, draftPatientId, Instant.now(), AlertStatus.CONFIRMED, AlertStatus.CLOSED);
+            alertId,
+            draftPatientId,
+            ConfirmResult.FALL,
+            now,
+            AlertStatus.CONFIRMED,
+            AlertStatus.CLOSED);
     if (updated == 1) {
       eventPublisher.publishEvent(new AlertClosedEvent(alertId));
       return CloseOutcome.CLOSED_NOW;
@@ -119,7 +121,10 @@ public class AlertServiceImpl implements AlertService {
     if (alert.getEmrPatientId() != null && !alert.getEmrPatientId().equals(draftPatientId)) {
       return CloseOutcome.PATIENT_MISMATCH;
     }
-    if (alert.getStatus() == AlertStatus.CLOSED) {
+    if (alert.getResult() == ConfirmResult.NOT_FALL) {
+      return CloseOutcome.NOT_FALL;
+    }
+    if (alert.getStatus() == AlertStatus.CLOSED && alert.getResult() == ConfirmResult.FALL) {
       return CloseOutcome.ALREADY_CLOSED;
     }
     return CloseOutcome.NOT_CONFIRMED;
@@ -129,16 +134,24 @@ public class AlertServiceImpl implements AlertService {
    * 조건부 갱신 후 다시 읽어 판정
    *
    * <ul>
-   *   <li>1행: 이번 요청이 확인함
-   *   <li>0행 + 같은 결과로 CONFIRMED: 다른 요청이 먼저 확인함(재시도·동시 확인) → 그 기록 반환
-   *   <li>0행 + 그 외(다른 결과, CLOSED): 409
+   *   <li>1행: 이번 요청이 확인함. FALL 은 CONFIRMED, NOT_FALL 은 같은 UPDATE 로 CLOSED
+   *   <li>0행 + 이미 같은 결과(CONFIRMED·CLOSED 무관): 재시도·동시 확인 → 처음 기록 반환
+   *   <li>0행 + 그 외(다른 결과, 결과 없이 닫힌 경보): 409
    *   <li>READ COMMITTED: 동시 갱신은 앞 트랜잭션 커밋까지 대기 후 WHERE 재평가 → 이어지는 조회도 커밋된 값
    * </ul>
    */
   private Confirmation confirmInTransaction(UUID alertId, ConfirmResult result, String staffId) {
+    Instant now = Instant.now();
+    boolean closesNow = result == ConfirmResult.NOT_FALL;
     int updated =
         alertRepository.confirmIfOpen(
-            alertId, result, staffId, Instant.now(), AlertStatus.OPEN, AlertStatus.CONFIRMED);
+            alertId,
+            result,
+            staffId,
+            now,
+            closesNow ? now : null,
+            AlertStatus.OPEN,
+            closesNow ? AlertStatus.CLOSED : AlertStatus.CONFIRMED);
     Alert alert =
         alertRepository
             .findById(alertId)
@@ -146,7 +159,7 @@ public class AlertServiceImpl implements AlertService {
     if (updated == 1) {
       return new Confirmation(alert, true);
     }
-    if (alert.getStatus() == AlertStatus.CONFIRMED && alert.getResult() == result) {
+    if (alert.getStatus() != AlertStatus.OPEN && alert.getResult() == result) {
       return new Confirmation(alert, false);
     }
     throw new BusinessException(ErrorCode.ALERT_NOT_OPEN);

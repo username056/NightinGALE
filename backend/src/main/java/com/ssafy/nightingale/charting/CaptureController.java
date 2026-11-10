@@ -55,7 +55,7 @@ public class CaptureController {
               + "candidateTagIds 는 가까운 순서이고 등록되지 않은 태그도 그대로 저장한다. "
               + "오류: 400 COMMON_INVALID_REQUEST·CHARTING_UTTERANCE_OUT_OF_AUDIO, 401 COMMON_UNAUTHORIZED, "
               + "403 COMMON_FORBIDDEN·CHARTING_AUDIO_NOT_OWNED, 404 CHARTING_AUDIO_NOT_FOUND·ALERT_NOT_FOUND, "
-              + "409 CHARTING_AUDIO_NOT_READY·CHARTING_AUDIO_ALREADY_USED")
+              + "409 CHARTING_AUDIO_NOT_READY·CHARTING_AUDIO_ALREADY_USED·CHARTING_ALERT_NOT_FALL")
   @SecurityRequirement(name = "bearer")
   @io.swagger.v3.oas.annotations.parameters.RequestBody(
       required = true,
@@ -128,7 +128,7 @@ public class CaptureController {
               }))
   @ApiResponse(
       responseCode = "409",
-      description = "음성이 READY 가 아님, 초안 폐기로 삭제됨, 이미 다른 접수에 쓴 음성",
+      description = "음성이 READY 가 아님, 초안 폐기로 삭제됨, 이미 다른 접수에 쓴 음성, 낙상 아님으로 확인된 경보",
       content =
           @Content(
               mediaType = PROBLEM_JSON,
@@ -141,7 +141,10 @@ public class CaptureController {
                     value = CaptureApiExamples.AUDIO_DELETED),
                 @ExampleObject(
                     name = "CHARTING_AUDIO_ALREADY_USED",
-                    value = CaptureApiExamples.AUDIO_ALREADY_USED)
+                    value = CaptureApiExamples.AUDIO_ALREADY_USED),
+                @ExampleObject(
+                    name = "CHARTING_ALERT_NOT_FALL",
+                    value = CaptureApiExamples.ALERT_NOT_FALL)
               }))
   @PostMapping
   @ResponseStatus(HttpStatus.ACCEPTED)
