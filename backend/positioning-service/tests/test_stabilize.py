@@ -26,7 +26,9 @@ def run(sb, pts, state="valid"):
 def test_still_marker_stays():
     out = run(Stabilizer(lay()), STILL)
     moves = sum(1 for a, b in zip(out, out[1:]) if math.dist(a[0], b[0]) > 0.01)
-    assert moves <= 2
+    # 1:N 이전(앵커 겹침으로 두 자리를 오가던) 12초 기록. 다시 고정을 3초로 늦춘 뒤 2 → 5번(움직이기 시작하면 3초는 따라감).
+    # 1:N 이후 정지 기록에서는 1분 7번, 5분 6번(11/10)
+    assert moves <= 5
 
 
 def test_walk_is_followed():
@@ -65,3 +67,19 @@ def test_weak_does_not_unlock():
     for i, p in enumerate([(8.0, 0.6), (7.9, 0.6), (7.7, 0.7), (7.7, 0.7)]):
         shown, _ = sb.update(p, "degraded", 1010 + 0.5 * i, 0.5, weak=True)
     assert shown == (9.0, 0.5)
+
+
+
+# 11/10 12:00:05~18 복도 → 305호 문(위치 서버 계산 위치, 0.5초 간격). 천천히 걸어 12:00:12 에 다시 고정됐고
+# 계산 위치가 1.7 m 움직이는 4초 동안 마커가 멈췄다가 한 번에 따라갔다
+CORRIDOR = [(12.3, 10.64)] * 7 + [(12.97, 10.49), (13.45, 10.37), (13.74, 10.31), (13.73, 10.41), (13.68, 10.48),
+            (13.58, 10.53), (13.46, 10.52), (13.49, 10.21), (13.6, 9.96), (13.77, 9.88), (13.67, 9.8), (13.66, 9.54),
+            (13.7, 9.19), (13.8, 8.94), (13.93, 8.8), (13.64, 8.27), (13.64, 8.27), (13.54, 8.07), (13.56, 8.06),
+            (13.53, 7.91)]
+
+
+def test_slow_walk_does_not_relock():
+    out = [p for p, _ in run(Stabilizer(lay()), CORRIDOR, "degraded")]
+    # 출발 직후(멈춰 있다 움직이기 시작, 앞 11개)는 고정을 푸는 데 걸리는 늦음이라 빼고, 따라가기 시작한 뒤만 본다
+    lag = max(math.dist(o, c) for o, c in zip(out[11:], CORRIDOR[11:]))
+    assert lag < 0.8  # 다시 고정이 1초(2번)였을 때 1.6 m, 3초(6번)면 0.6 m
