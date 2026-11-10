@@ -23,7 +23,10 @@ class StabilizeSettings:
     lock_m: float = 0.9  # 고정된 위치에서 이만큼 벗어나야 움직임으로 본다
     fast_n: int = 3  # 빠른 중앙값(최근 1.5초): 움직일 때 따라가는 위치
     slow_n: int = 7  # 느린 중앙값(최근 3.5초): 움직임 확인·멈춤 판단
-    settle_m: float = 0.25  # 빠른·느린 중앙값 차이가 이 안으로 2번 이어지면 멈춘 것으로 본다
+    settle_m: float = 0.25  # 빠른·느린 중앙값 차이가 이 안으로 settle_n 번 이어지면 멈춘 것으로 본다
+    # 2(1초)였을 때 천천히 걷는 중에도 두 중앙값이 비슷해져 다시 고정됐고, 마커가 4초쯤 멈췄다 한 번에 따라갔다(11/10 복도).
+    # 6(3초): 같은 기록에서 마커와 계산 위치 차이 평균 0.57 → 0.43 m, 최대 3.18 → 1.84 m. 정지 1분 이동 2 → 7번
+    settle_n: int = 6
     jump_m: float = 2.5  # 이보다 크게 튀면(필터 새로 시작 등) 바로 옮긴다
     wall_margin_m: float = 0.15
     state_hold_s: float = 1.5
@@ -62,7 +65,7 @@ class Stabilizer:
     """태그 하나. update 는 0.5초마다 지도 좌표 위치와 상태를 받아 보여 줄 위치·상태를 돌려준다.
 
     가만히 있을 때는 보여 주는 위치를 고정하고, 빠른 중앙값(1.5초)과 느린 중앙값(3.5초)이 모두 고정 위치에서 lock_m(0.9 m) 넘게
-    벗어나면 움직임으로 보고 빠른 중앙값을 따라간다. 두 중앙값이 다시 가까워지면(settle_m, 2번 연속) 멈춘다.
+    벗어나면 움직임으로 보고 빠른 중앙값을 따라간다. 두 중앙값이 3초 동안 가까우면(settle_m, settle_n 번 연속) 멈춘다.
     평균이 아니라 중앙값이라 한쪽 앵커가 가려져 1 m 씩 튀는 값(11/09 실측: 두 자리 사이를 오감)에 덜 끌려간다
     """
 
@@ -101,7 +104,7 @@ class Stabilizer:
         if self.moving:
             self.shown = fast
             self.settled = self.settled + 1 if math.dist(fast, slow) < s.settle_m else 0
-            if self.settled >= 2:
+            if self.settled >= s.settle_n:
                 self.moving = False
         return self.shown, self._state(state, now)
 
