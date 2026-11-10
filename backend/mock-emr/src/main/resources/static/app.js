@@ -1,6 +1,9 @@
 // Mock EMR 화면 공통. API 를 불러 표를 그린다.
 // 값은 textContent 로만 넣는다. 간호기록에는 사람이 말한 글이 들어 있어 HTML 로 해석되면 안 된다.
 const MockEmr = (() => {
+  // 화면·API 주소 앞부분. 로컬은 "/", 서버는 Nginx 가 붙인 "/mock-emr/".
+  // 서버에서 "/api/..." 로 부르면 같은 도메인의 우리 백엔드로 가므로, 이 파일(app.js)이 놓인 위치를 기준으로 삼는다
+  const BASE = new URL('.', document.currentScript.src).pathname;
   const STATUS = { ADMITTED: '입원', DISCHARGED: '퇴원' };
   const TEMPLATE = { ROUNDING: '라운딩', FALL_FOLLOWUP: '낙상 후 관찰' };
 
@@ -71,10 +74,10 @@ const MockEmr = (() => {
   }
 
   function update(emrPatientId, changes) {
-    return api('PATCH', `/api/patients/${encodeURIComponent(emrPatientId)}`, changes);
+    return api('PATCH', `${BASE}api/patients/${encodeURIComponent(emrPatientId)}`, changes);
   }
 
-  // 입원 환자 명단(/). 줄마다 고쳐서 저장한다
+  // 입원 환자 명단(BASE). 줄마다 고쳐서 저장한다
   async function listPage() {
     const ward = document.getElementById('ward');
     const rows = document.getElementById('rows');
@@ -103,7 +106,7 @@ const MockEmr = (() => {
         }
       });
       const link = el('a', {
-        href: `/patients/${encodeURIComponent(patient.emrPatientId)}`,
+        href: `${BASE}patients/${encodeURIComponent(patient.emrPatientId)}`,
         text: patient.emrPatientId,
       });
       return el(
@@ -122,7 +125,7 @@ const MockEmr = (() => {
 
     async function load() {
       try {
-        const patients = await api('GET', `/api/patients?wardId=${encodeURIComponent(ward.value)}`);
+        const patients = await api('GET', `${BASE}api/patients?wardId=${encodeURIComponent(ward.value)}`);
         rows.replaceChildren(...patients.map(row));
         if (patients.length === 0) {
           rows.append(el('tr', {}, el('td', { colSpan: 8, className: 'empty', text: '입원 환자가 없습니다.' })));
@@ -138,7 +141,7 @@ const MockEmr = (() => {
         return;
       }
       try {
-        await api('POST', '/admin/reset');
+        await api('POST', `${BASE}admin/reset`);
         say(message, '처음 상태로 되돌렸습니다.', true);
         await load();
       } catch (e) {
@@ -149,7 +152,7 @@ const MockEmr = (() => {
     await load();
   }
 
-  // 환자 화면(/patients/{환자 ID}). 정보·수정·받은 간호기록
+  // 환자 화면(BASE + patients/{환자 ID}). 정보·수정·받은 간호기록
   async function patientPage() {
     const emrPatientId = decodeURIComponent(location.pathname.split('/').pop());
     const info = document.getElementById('info');
@@ -160,7 +163,7 @@ const MockEmr = (() => {
     document.title = `Mock EMR · ${emrPatientId}`;
 
     async function loadPatient() {
-      const p = await api('GET', `/api/patients/${encodeURIComponent(emrPatientId)}`);
+      const p = await api('GET', `${BASE}api/patients/${encodeURIComponent(emrPatientId)}`);
       const items = [
         ['환자 ID', p.emrPatientId],
         ['이름', p.name],
@@ -216,7 +219,7 @@ const MockEmr = (() => {
 
     async function loadRecords() {
       try {
-        const list = await api('GET', `/emr/nursing-records?emrPatientId=${encodeURIComponent(emrPatientId)}`);
+        const list = await api('GET', `${BASE}emr/nursing-records?emrPatientId=${encodeURIComponent(emrPatientId)}`);
         count.textContent = `${list.length}건`;
         records.replaceChildren(
           ...(list.length ? list.map(record) : [el('p', { className: 'empty', text: '아직 받은 기록이 없습니다.' })]),

@@ -4,7 +4,8 @@
 
 - 고친 환자 정보와 받은 간호기록은 H2 에 남는다. compose 로 띄우면 볼륨에 두므로 이미지를 다시 빌드해도 그대로다(아래 "저장"). 처음 상태로 돌리려면 명단 화면의 '처음 상태로'를 누른다.
 - 우리 서버의 DB·ERD 와 섞지 않는다. 공유하는 것은 HTTP 뿐이다.
-- 내부망 전용이라 인증이 없다. 간호기록 저장(MEMR-05)만 `X-API-KEY` 를 받는다(아래 "간호기록 키").
+- 내부망 전용이라 인증이 없다. 간호기록 저장(MEMR-05)만 `X-API-KEY` 를 받는다(아래 "간호기록 키"). 서버에서는 Nginx 가 비밀번호를 걸어 `https://server.example.com/mock-emr/` 로 연다(`infra/README.md` 「Mock EMR 화면」).
+- 화면(`static/`)의 주소는 상대 경로로 쓴다. 서버에서는 `/mock-emr/` 아래에서 열리므로 `/api/...` 처럼 `/` 로 시작하면 같은 도메인의 우리 백엔드로 간다. API 는 `app.js` 의 `BASE` 를 붙여 부른다.
 
 | 항목 | 값 |
 |---|---|
@@ -12,6 +13,7 @@
 | 포트 | 8091 (`SERVER_PORT` 로 바꿈) |
 | 화면 | http://localhost:8091 (입원 환자 명단), http://localhost:8091/patients/P-0003 (환자 정보·받은 간호기록) |
 | API 문서 | http://localhost:8091/swagger-ui.html (간호기록 저장은 오른쪽 위 Authorize 에 키를 넣는다) |
+| 서버 | https://server.example.com/mock-emr/ (화면), `.../mock-emr/swagger-ui.html` (API 문서). 아이디 `team`, 비밀번호는 팀 채널 |
 | 명세 | 노션 API 페이지의 "Mock EMR API". 간호기록 형식과 오류 응답은 이 README 가 기준이다 |
 
 ## 실행
@@ -131,7 +133,7 @@ curl -X POST localhost:8091/admin/reset
 - 저장 위치는 `MOCK_EMR_DB_URL` 이다. Dockerfile 이 `/data` 파일로 정하고, 비어 있으면 메모리 DB 다.
 - 표는 Flyway(`src/main/resources/db/migration`)로 만든다. 표를 바꾸려면 새 V 파일을 더한다. 이미 쓰인 V 파일을 고치면 볼륨에 남은 DB 와 맞지 않아 기동이 실패한다.
 - 환자는 DB 가 비었을 때만 `patients.json` 에서 넣는다. 직원 계정은 바꾸는 API 가 없어서 켤 때마다 `staff.json` 을 메모리에 올린다.
-- 처음 상태로: 명단 화면의 '처음 상태로' 버튼이나 `curl -X POST localhost:8091/admin/reset`. 서버의 mock-emr 는 포트를 밖에 열지 않으므로 컨테이너 안에서 같은 curl 을 부른다.
+- 처음 상태로: 명단 화면의 '처음 상태로' 버튼이나 `curl -X POST localhost:8091/admin/reset`. 서버는 `https://server.example.com/mock-emr/` 화면의 버튼을 쓰거나, 서버 안에서 같은 curl 을 부른다(서버 안 `127.0.0.1:8091` 에만 열려 있다).
 
 ## 간호기록 키
 
