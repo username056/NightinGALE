@@ -1,6 +1,6 @@
 // 앵커 C(Stella): 태그와 UWB 로 거리를 재고 BLE 로 메인 앵커 B(../anchor_b)에 보낸다. B 가 서버로 올린다.
 // 바탕: S15P31C101 embedded/stella_uwb_ble_test/stella_anchor_ble (S15P31C101-587, 17분 유실 0). 바꾼 것:
-//   - 세션: 계획서 4.2 S_C (세션 0x000C0001, 앵커 MAC 0x00C1, preamble 11), 태그 0x0021 (U5 에서 앵커 3개 동시 확인)
+//   - 세션(1:N, 11/10): 태그의 1:N 세션 0x000E0001 에 응답자(MulticastResponder)로 참여. 앵커 MAC 0x00C1, preamble 10, 태그 0x0021
 //   - BLE UUID: 팀 시험(7c1a0101…)과 섞이지 않게 7c1a0201… 로 바꿈. B 와 같아야 한다
 //   - 오래된 기록(STALE_MS 보다 지난 것)은 보내지 않고 버린다(README: 끊긴 뒤 6초 넘은 거리가 먼저 가던 문제)
 // 기록: little-endian seq(4) stella_ms(4) distance(2). 태그 측정 하나마다 하나. 실패한 측정은 distance 0xFFFF.
@@ -8,14 +8,18 @@
 #include <ArduinoBLE.h>
 #include "StellaUWB.h"
 
-// 측거 주기와 라운드 슬롯 수. 슬롯 25개(약 50ms)로는 앵커 3개 × 9Hz 가 1초를 넘어 9개로 줄인다.
-// 앵커·태그 4대 모두 같은 값이어야 한다.
+// 1:N(11/10): 태그(../tag)가 컨트롤러로 앵커 A·B·C 를 한 세션에서 차례로 잰다. 앵커는 응답자.
+// 앵커마다 따로 세션을 열던 때는 앵커끼리 라운드가 겹쳐 0x21 로 25~50% 실패했다. 주기·슬롯은 태그와 같아야 한다
 #ifndef UWB_INTERVAL_MS
-#define UWB_INTERVAL_MS 108  // 9.3Hz. 슬롯 시간(9 × 2ms = 18ms)의 정수배여야 세션이 시작된다(111·110·150 은 start=0x2)
+#define UWB_INTERVAL_MS 100  // 10Hz. 라운드(10 × 2ms)의 정수배
 #endif
 #ifndef UWB_SLOTS
-#define UWB_SLOTS 9          // DS-TWR 최소 6. 앵커 3개 × 9.3Hz × 18ms ≈ 0.5초/초
+#define UWB_SLOTS 10
 #endif
+#define O2M_SESSION 0x000E0001  // 앵커 3개·태그 공통
+#define O2M_PREAMBLE 10
+// 성공이 이만큼 없으면 세션을 다시 연다. 태그가 세션을 다시 시작하면(재부팅) 응답자는 스스로 다시 붙지 못했다(11/10 시험)
+#define UWB_RECOVER_MS 5000
 
 // ../anchor_b 와 같아야 한다
 #define RELAY_SERVICE_UUID "7c1a0201-5e3f-4b8e-9a2d-1f6c0b5e9a10"
@@ -25,10 +29,9 @@
 #define BLE_DELAY_MS 3000
 // 이보다 오래된 기록은 보내지 않는다(위치 표시에 의미 없는 지난 거리)
 #define STALE_MS 2000
-#define SESSION_ID 0x000C0001
-#define PREAMBLE 11
 #define STAT_INTERVAL_MS 5000
-// 108ms 측거면 32개 ≈ 3.5초. 끊긴 동안 넘치는 것은 ring_drop 으로 센다
+#define BLE_LOST_REBOOT_MS 30000
+// 100ms 측거면 32개 ≈ 3.2초. 끊긴 동안 넘치는 것은 ring_drop 으로 센다
 #define RING_SIZE 32
 // 응답 있는 쓰기로 바꾸려면 true. 기본은 앵커가 실제로 쓸 응답 없는 쓰기
 #define WRITE_WITH_RESPONSE false
@@ -50,6 +53,31 @@ static uint32_t nextSeq = 0;
 
 static uint32_t sent = 0, writeFail = 0, connects = 0, connectFail = 0, stale = 0;
 static bool bleUp = false;
+static uint32_t lastLinkMs = 0;  // B 와 마지막으로 연결돼 있던 시각(부팅도 연결로 친다)
+
+
+// ───── UWB 세션 다시 열기(응답자) ─────
+static UWBSession *g_sess = nullptr;
+static volatile uint32_t g_lastOkMs = 0;
+static uint32_t g_restartAt = 0, g_restarts = 0;
+static void uwbWatchdog() {
+  uint32_t now = millis();
+  if (!g_sess || now - g_lastOkMs < UWB_RECOVER_MS || now - g_restartAt < UWB_RECOVER_MS) return;
+  g_restartAt = now;
+  g_restarts++;
+  uwb::Status a = g_sess->stop(), b = g_sess->deInit(), c = g_sess->init();
+  uwb::Status d = (c == uwb::Status::SUCCESS) ? g_sess->start() : c;
+  Serial.print("# uwb restart n=");
+  Serial.print(g_restarts);
+  Serial.print(" stop=0x");
+  Serial.print((int)a, HEX);
+  Serial.print(" deinit=0x");
+  Serial.print((int)b, HEX);
+  Serial.print(" init=0x");
+  Serial.print((int)c, HEX);
+  Serial.print(" start=0x");
+  Serial.println((int)d, HEX);
+}
 
 void rangingHandler(UWBRangingData &data) {
   if (data.measureType() != (uint8_t)uwb::MeasurementType::TWO_WAY)
@@ -61,6 +89,7 @@ void rangingHandler(UWBRangingData &data) {
     if (m.peer_addr[0] != 0x21 || m.peer_addr[1] != 0x00)
       continue;
     bool ok = m.status == 0 && m.distance != 0xFFFF;
+    if (ok) g_lastOkMs = millis();
     if (ok) {
       okCount = okCount + 1;
       lastDistance = m.distance;
@@ -88,8 +117,6 @@ static void startUwb() {
   UWBMacAddress srcAddr(UWBMacAddress::Size::SHORT, devAddr);
   uint8_t tag[] = {0x21, 0x00};
   UWBMacAddress tagAddr(UWBMacAddress::Size::SHORT, tag);
-  UWBMacAddressList dest(UWBMacAddress::Size::SHORT);
-  dest.add(tagAddr);
 
   UWB.registerRangingCallback(rangingHandler);
   UWB.begin();
@@ -97,9 +124,9 @@ static void startUwb() {
   while (UWB.state() != 0)
     delay(10);
 
-  static UWBRangingOneToMany session(SESSION_ID, srcAddr, dest);
+  static MulticastResponder session(O2M_SESSION, srcAddr, tagAddr);
   session.appParams.channel(9);  // 국내 허용 대역(7.2~10.2GHz) 안. 기본값도 9 지만 명시한다
-  session.appParams.preambleCodeIndex(PREAMBLE);
+  session.appParams.preambleCodeIndex(O2M_PREAMBLE);
   session.appParams.rangingDuration(UWB_INTERVAL_MS);
   session.appParams.slotPerRR(UWB_SLOTS);
   UWBSessionManager.addSession(session);
@@ -111,6 +138,8 @@ static void startUwb() {
   result = session.start();
   Serial.print("[UWB] start 0x");
   Serial.println((int)result, HEX);
+  g_sess = &session;
+  g_lastOkMs = millis();
 }
 
 static bool sendRecord(BLECharacteristic &c, const Record &r) {
@@ -182,6 +211,7 @@ static void runConnection(BLEDevice &peer) {
   Serial.println("[BLE] connected");
   uint32_t lastStat = millis();
   while (peer.connected()) {
+    lastLinkMs = millis();
     while (ringTail != ringHead) {
       const Record &r = ring[ringTail % RING_SIZE];
       if (millis() - r.stellaMs > STALE_MS) {
@@ -200,8 +230,10 @@ static void runConnection(BLEDevice &peer) {
       printStat(1);
     }
     BLE.poll();
+    uwbWatchdog();
     delay(5);
   }
+  lastLinkMs = millis();
   Serial.println("[BLE] disconnected");
 }
 
@@ -216,6 +248,7 @@ void setup() {
 }
 
 void loop() {
+  uwbWatchdog();
   static uint32_t lastStat = 0;
   static uint32_t bootMs = millis();
   if (!bleUp) {
@@ -249,5 +282,12 @@ void loop() {
   if (millis() - lastStat >= STAT_INTERVAL_MS) {
     lastStat = millis();
     printStat(0);
+  }
+  // B 가 재부팅한 뒤 C 가 B 를 다시 찾지 못하고 몇 분씩 끊겨 있었다(11/10 두 번, connects 그대로·connect_fail 0).
+  // B 와 끊긴 지 BLE_LOST_REBOOT_MS 가 지나면 C 를 다시 시작한다. C 는 다른 역할이 없고 UWB 세션도 새로 붙는다
+  if (millis() - lastLinkMs > BLE_LOST_REBOOT_MS) {
+    Serial.println("[BLE] no link to B -> reboot");
+    delay(50);
+    NVIC_SystemReset();
   }
 }

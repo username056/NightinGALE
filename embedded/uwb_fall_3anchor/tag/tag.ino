@@ -1,15 +1,14 @@
-// Arduino Stella 환자 태그(앵커 3개 구성): SC7A20 가속도 BLE 전송 + UWB 응답 세션 3개(앵커 A·B·C).
-// 낙상 태그(1:1 UWB 세션)에서 UWB 부분만 앵커 3개 세션(MulticastResponder × 3)으로 바꿨다. 가속도·BLE 패킷은 그대로다.
-//   UWB: 태그 MAC 0x0021, MulticastResponder 최대 4개(계획서 4.2, SESSIONS)
-//     A 세션 0x000A0001 ↔ 0x00A1 preamble 9  (../anchor_a, 낙상 게이트웨이 겸 앵커)
-//     B 세션 0x000B0001 ↔ 0x00B1 preamble 10 (../anchor_b)
-//     C 세션 0x000C0001 ↔ 0x00C1 preamble 11 (../anchor_c)
+// Arduino Stella 환자 태그(앵커 3개 구성, 1:N): SC7A20 가속도 BLE 전송 + UWB 1:N 컨트롤러 세션(앵커 A·B·C) + 폰 세션 D.
+// 앵커별 응답 세션 3개(MulticastResponder × 3)에서 UWB 를 1:N 세션 하나로 바꿨다(11/10). 가속도·BLE 패킷은 그대로다.
+//   UWB: 태그 MAC 0x0021
+//     1:N 세션 0x000E0001, preamble 10, 컨트롤러(태그) → 응답자 0x00A1(../anchor_a), 0x00B1(../anchor_b),
+//       0x00C1(../anchor_c). 앵커마다 자기 거리를 받아 전처럼 서버로 보낸다
 //     D 세션 0x000D0001 ↔ 0x00D1 preamble 12: 간호사 폰(컨트롤러)과 1:1. 폰이 정하는 값(240ms, 슬롯 6, 정적 STS
 //       0x0708 + IV 01~06, 라운드 호핑 1)에 맞춘다(../../uwb/stella_tag_phone). 폰 앱(android/uwb-ble-test 고정 측거):
 //       내 주소 00:D1, 상대 00:21, 세션 0x000D0001, 채널 9, 프리앰블 12. 폰을 안 쓰면 SESSIONS=3 으로 빌드
 //   BLE: 짝 2 UUID(끝 000002) 그대로. ../anchor_a 가 연결해 가속도를 받는다
 // 가속도: SC7A20(Wire1 우선, 0x18/0x19, WHO_AM_I=0x11, ±8g, 12-bit). 속도는 50Hz.
-// UWB 측거 주기 108ms(9.3Hz), 슬롯 9개. 앵커 3대와 같아야 한다(UWB_INTERVAL_MS, UWB_SLOTS).
+// UWB 측거 주기 100ms(10Hz), 슬롯 10개(1:N 세션 하나, UWB_INTERVAL_MS·UWB_SLOTS). 앵커 3대와 같아야 한다.
 // 시리얼: 5초마다 "# uwb A ok=.. fail=.. d=.. B .. C .." (태그 쪽에서 본 앵커별 측거 수)
 // 샘플 10개(0.2초)를 한 BLE notification으로 묶어 보낸다. 패킷(리틀 엔디언):
 //   u32 seq(첫 샘플) | u32 t_us(첫 샘플) | u8 n | u8 range_g | u16 vdd_mv | u8 reset | u32 boot_id | n × (i16 ax, i16 ay, i16 az)
@@ -39,10 +38,10 @@ const uint32_t PERIOD_US = 20000;  // 50Hz
 #define UWB_DEBUG 0
 #endif
 #ifndef UWB_INTERVAL_MS
-#define UWB_INTERVAL_MS 108  // 9.3Hz. 슬롯 시간(9 × 2ms = 18ms)의 정수배여야 세션이 시작된다(111·110·150 은 start=0x2)
+#define UWB_INTERVAL_MS 100  // 10Hz(1:N). 라운드(10 × 2ms)의 정수배. 앵커 A·B·C 와 같아야 한다
 #endif
 #ifndef UWB_SLOTS
-#define UWB_SLOTS 9          // DS-TWR 최소 6. 앵커 3개 × 9.3Hz × 18ms ≈ 0.5초/초
+#define UWB_SLOTS 10         // 1:N 에서 9 이하는 start=0x2(11/10 시험), 10 은 100ms·40ms 모두 성공
 #endif
 #ifndef SESSIONS
 #define SESSIONS 4           // 1 = A 만, 2 = A·B, 3 = A·B·C, 4 = A·B·C·D
@@ -183,27 +182,6 @@ void phoneTick() {
 }
 #endif
 
-// MulticastResponder 는 지역 변수 주소를 받아도 생성자에서 복사한다(u5_tag_stella 에서 확인)
-void startSession(MulticastResponder &s, const char *name, uint32_t id, uint8_t pre) {
-  s.appParams.channel(9);  // 국내 허용 대역(7.2~10.2GHz) 안. 기본값도 9 지만 명시한다
-  s.appParams.preambleCodeIndex(pre);
-  if (setParams) {
-    s.appParams.rangingDuration(uwbInterval);
-    s.appParams.slotPerRR(uwbSlots);
-  }
-  UWBSessionManager.addSession(s);
-  uwb::Status r = s.init();
-  Serial.print("# uwb session ");
-  Serial.print(name);
-  Serial.print(" id=0x");
-  Serial.print(id, HEX);
-  Serial.print(" init=0x");
-  Serial.print((int)r, HEX);
-  if (r == uwb::Status::SUCCESS) r = s.start();
-  Serial.print(" start=0x");
-  Serial.println((int)r, HEX);
-}
-
 // UWB_DEBUG 빌드: 부팅 때 3초 동안 시리얼로 "cfg <주기ms> <슬롯>" 을 받아 바꿔 본다. loop 에서 "reset" 이면 재부팅
 void readCfg() {
 #if UWB_DEBUG
@@ -252,16 +230,26 @@ void startUwb() {
   UWB.registerRangingCallback(rangingHandler);
   UWB.begin();
   for (uint32_t t = millis(); UWB.state() != 0 && millis() - t < 10000;) delay(10);
-  static MulticastResponder sA(0x000A0001, src, aAddr);
-  startSession(sA, "A", 0x000A0001, 9);
-#if SESSIONS >= 2
-  static MulticastResponder sB(0x000B0001, src, bAddr);
-  startSession(sB, "B", 0x000B0001, 10);
-#endif
-#if SESSIONS >= 3
-  static MulticastResponder sC(0x000C0001, src, cAddr);
-  startSession(sC, "C", 0x000C0001, 11);
-#endif
+  // 1:N(11/10): 태그가 컨트롤러로 앵커 A·B·C 를 한 세션에서 차례로 잰다. 앵커마다 따로 세션(태그는 응답자 3개)이던 때는
+  // 앵커끼리 라운드가 겹쳐 0x21 로 25~50% 실패했다(11/10 배포 서버). 시험: 앵커 3개 모두 100%(200ms), B 는 40ms(25Hz)까지 99~100%
+  UWBMacAddressList anchors(UWBMacAddress::Size::SHORT);
+  anchors.add(aAddr);
+  anchors.add(bAddr);
+  anchors.add(cAddr);
+  static UWBRangingOneToMany sO(0x000E0001, src, anchors);
+  sO.appParams.channel(9);
+  sO.appParams.preambleCodeIndex(10);
+  sO.appParams.rangingDuration(uwbInterval);
+  sO.appParams.slotPerRR(uwbSlots);
+  UWBSessionManager.addSession(sO);
+  uwb::Status r = sO.init();
+  if (r == uwb::Status::SUCCESS) r = sO.start();
+  Serial.print("# uwb o2m session=0xE0001 A·B·C ms=");
+  Serial.print(uwbInterval);
+  Serial.print(" slots=");
+  Serial.print(uwbSlots);
+  Serial.print(" start=0x");
+  Serial.println((int)r, HEX);
 #if SESSIONS >= 4
   // 폰은 1:1 세션(UWBTracker 컨트롤리)이고 주기·슬롯·STS·호핑을 폰이 정한다
   static UWBTracker sD(0x000D0001, src, dAddr, uwb::DeviceRole::RESPONDER, uwb::DeviceType::CONTROLEE);
