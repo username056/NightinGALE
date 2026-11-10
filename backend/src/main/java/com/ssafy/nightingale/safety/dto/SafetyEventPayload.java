@@ -18,7 +18,7 @@ import java.util.UUID;
  * </ul>
  *
  * @param id 경보 ID
- * @param kind 경보 종류. {@code fall}, {@code fall_suspected}
+ * @param kind 경보 종류. {@code fall}, {@code fall_suspected}, {@code pattern_change}
  * @param status 상태. {@code open}, {@code confirmed}, {@code closed}
  * @param result 현장 확인 결과. {@code FALL}, {@code NOT_FALL}. 현장 확인 전({@code open})이면 null. 종료({@code
  *     closed}) 때도 확인 결과를 그대로 실음
@@ -27,7 +27,8 @@ import java.util.UUID;
  * @param zoneId 구역. 경보에 구역 정보가 없어 null
  * @param roomLabel 발생 당시 병실. EMR roomName 그대로(예: 305호)
  * @param bedNo 발생 당시 침상 번호
- * @param evidence 근거 문구. 만드는 곳이 정해지기 전까지 null
+ * @param evidence 근거 문구. 패턴 변화 경보는 payload 의 {@code summary}(카드 문구와 같은 문장), 낙상 경보는 만드는 곳이 정해지기 전까지
+ *     null
  * @param arrivedBy 첫 방문 간호사 EMR staffId
  * @param arrivedAt 첫 방문 시각
  * @param closedAt 종료 시각. 있으면 웹이 열린 경보에서 뺌
@@ -62,7 +63,7 @@ public record SafetyEventPayload(
         null,
         alert.getRoomName(),
         alert.getBedNo(),
-        null,
+        evidenceOf(alert),
         alert.getArrivedBy(),
         alert.getArrivedAt(),
         alert.getClosedAt(),
@@ -70,11 +71,20 @@ public record SafetyEventPayload(
         alert.confirmedOnSite());
   }
 
-  /** 웹 kind 값. 유형 추가 시 여기도 추가해야 컴파일됨(이상 패턴은 pattern_change) */
+  /** 웹 kind 값. 유형 추가 시 여기도 추가해야 컴파일됨 */
   public static String kindOf(AlertType type) {
     return switch (type) {
       case FALL -> "fall";
       case FALL_SUSPECT -> "fall_suspected";
+      case BEHAVIOR -> "pattern_change";
     };
+  }
+
+  /** 패턴 변화 경보만 payload 의 summary 를 근거 문구로 쓴다. 웹 배너와 환자 카드({@code pattern.detected})가 같은 문장 */
+  private static String evidenceOf(Alert alert) {
+    if (alert.getType() != AlertType.BEHAVIOR || alert.getPayload() == null) {
+      return null;
+    }
+    return alert.getPayload().get("summary") instanceof String summary ? summary : null;
   }
 }

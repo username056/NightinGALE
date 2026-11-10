@@ -4,6 +4,7 @@ import com.ssafy.nightingale.common.security.InternalApiRule;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.pattern.dto.PatternFinding;
+import com.ssafy.nightingale.pattern.dto.PatternResult;
 import com.ssafy.nightingale.pattern.service.PatternService;
 import com.ssafy.nightingale.pattern.service.PatternStates;
 import io.swagger.v3.oas.annotations.Operation;
@@ -27,11 +28,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 개발용 판정 입구(BHV-03). 판정 모듈 없이 환자 카드의 패턴 표시를 시연·시험할 때 쓴다.
+ * 개발용 판정 입구(BHV-02·03). 판정 모듈 없이 환자 카드의 패턴 표시와 패턴 변화 경보를 시연·시험할 때 쓴다.
  *
  * <p>넣은 판정은 판정 모듈이 보낼 판정과 같은 처리({@link PatternService#accept})를 거친다. 환자 병동은 EMR 명단으로 찾고, 메모리에
- * 환자·항목별 최신 1건으로 두고 {@code pattern.detected} 를 보낸다. 다른 점은 {@code replay} 가 true 인 것뿐이다.
- * 경보(BEHAVIOR)는 만들지 않는다.
+ * 환자·항목별 최신 1건으로 두고 {@code pattern.detected} 를 보내고, change 면 BEHAVIOR 경보도 만든다. 다른 점은 {@code replay}
+ * 가 true 이고 경보 이벤트 ID 가 판정 ID 기준이라는 것이다(판정 ID 를 주지 않으면 넣을 때마다 새 경보).
  *
  * <p>본문은 판정 한 건({@code {}}) 또는 배열({@code []}). 한 건이라도 모양이 틀리면 400 으로 거절하고 아무것도 넣지 않는다. 모양은 맞지만 버려진
  * 건(EMR 에 없는 환자, 퇴원 환자)은 200 안의 건별 결과로 알려 준다. 위치 입구(API-09)와 같은 규칙이다.
@@ -53,13 +54,16 @@ public class DevPatternController {
   private final Validator validator;
 
   @Operation(
-      summary = "이상행동 판정 넣기 (BHV-03, 시연용)",
+      summary = "이상행동 판정 넣기 (BHV-02·03, 시연용)",
       description =
           "판정 한 건 또는 배열을 넣으면 환자 병동에 pattern.detected(replay true)가 나가고 스냅샷 patterns 에 실린다. "
               + "필수: emrPatientId, item(gait_speed·activity_range), level(watch·change·recovered), current, "
               + "unit, startedOn, days(1 이상). 선택: baseline, quality(기본 ok), judgedFor(기본 오늘), "
-              + "summary(없으면 만듦), findingId. 같은 환자·항목은 나중에 넣은 것이 이긴다. 경보는 만들지 않는다. "
-              + "응답은 건별 결과(PUBLISHED, STORED, DROPPED_UNKNOWN_PATIENT, DROPPED_NOT_ADMITTED, FAILED). "
+              + "summary(없으면 만듦), findingId. 같은 환자·항목은 나중에 넣은 것이 이긴다. "
+              + "level 이 change 면 BEHAVIOR 경보(safety.event.created, kind pattern_change, evidence = summary)도 "
+              + "만든다. 같은 findingId 로 다시 넣으면 경보는 새로 만들지 않는다. "
+              + "응답은 건별 결과 outcome(PUBLISHED, STORED, DROPPED_UNKNOWN_PATIENT, DROPPED_NOT_ADMITTED, FAILED)과 "
+              + "alert(NONE, CREATED, DUPLICATE, FAILED). "
               + "오류: 400 COMMON_INVALID_REQUEST(한 건이라도 모양이 틀리면 전체 거절), 401 SERVICE_KEY_INVALID")
   @SecurityRequirement(name = "serviceKey")
   @PostMapping("/patterns")
@@ -69,9 +73,10 @@ public class DevPatternController {
     List<DevPatternsResponse.Item> items = new ArrayList<>(requests.size());
     for (DevPatternRequest request : requests) {
       PatternFinding finding = request.toFinding(today);
+      PatternResult result = patternService.accept(finding);
       items.add(
           new DevPatternsResponse.Item(
-              finding.emrPatientId(), finding.item(), patternService.accept(finding)));
+              finding.emrPatientId(), finding.item(), result.outcome(), result.alert()));
     }
     return DevPatternsResponse.of(items);
   }
