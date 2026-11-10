@@ -99,6 +99,9 @@ public class SecurityConfig {
    */
   private static final String AUDIO_PLAYBACK_PATH = "/api/audio-assets/*/playback";
 
+  /** VIS-01 방문 시작·종료. 간호사(NURSE)만. 종료는 컨트롤러가 본인 방문인지 다시 본다 */
+  private static final String[] VISIT_PATHS = {"/api/visits", "/api/visits/*/end"};
+
   /** ALM-04 경보 현장 확인(S15P31C101-596). 간호사(NURSE)만 */
   private static final String ALERT_CONFIRM_PATH = "/api/alerts/*/confirm";
 
@@ -190,6 +193,8 @@ public class SecurityConfig {
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, ALERT_CONFIRM_PATH)
                     .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.POST, VISIT_PATHS)
+                    .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.GET, ALERTS_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.GET, PENDING_PATH)
@@ -239,6 +244,8 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, CAPTURE_DRAFT_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, ALERT_CONFIRM_PATH)
+                    .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.POST, VISIT_PATHS)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.GET, ALERTS_PATH)
                     .hasRole(NURSE_ROLE)

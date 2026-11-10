@@ -3,7 +3,9 @@ package com.ssafy.nightingale.safety;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.ward.service.WardService;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,10 +33,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class AlertServiceImpl implements AlertService {
 
+  /** 방문 기록 없이 확인한 뒤 이 시간 안에 같은 간호사의 방문이 잡히면 현장 확인 근거로 잇는다 */
+  static final Duration CONFIRM_VISIT_GRACE = Duration.ofMinutes(2);
+
   private final AlertRepository alertRepository;
   private final WardService wardService;
   private final AlertRealtimeNotifier realtimeNotifier;
   private final ApplicationEventPublisher eventPublisher;
+  private final ConfirmVisitFinder confirmVisitFinder;
   private final TransactionTemplate newTransaction;
 
   public AlertServiceImpl(
@@ -42,11 +48,13 @@ public class AlertServiceImpl implements AlertService {
       WardService wardService,
       AlertRealtimeNotifier realtimeNotifier,
       ApplicationEventPublisher eventPublisher,
+      ConfirmVisitFinder confirmVisitFinder,
       PlatformTransactionManager transactionManager) {
     this.alertRepository = alertRepository;
     this.wardService = wardService;
     this.realtimeNotifier = realtimeNotifier;
     this.eventPublisher = eventPublisher;
+    this.confirmVisitFinder = confirmVisitFinder;
     this.newTransaction = new TransactionTemplate(transactionManager);
     this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
   }
@@ -100,6 +108,23 @@ public class AlertServiceImpl implements AlertService {
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
+  public void onVisitStarted(String emrPatientId, String staffId, UUID visitId) {
+    // 도착 시각은 서버 시각. 폰(방문)·태그(발생) 시계가 서로 어긋나도 도착이 발생보다 앞서지 않게
+    Instant now = Instant.now();
+    Instant since = now.minus(CONFIRM_VISIT_GRACE);
+    List<Alert> alerts =
+        alertRepository.lockForVisit(emrPatientId, staffId, since, AlertStatus.CLOSED);
+    for (Alert alert : alerts) {
+      boolean arrived = alert.arrive(staffId, now);
+      boolean linked = alert.linkConfirmVisit(staffId, visitId, since);
+      if (arrived || linked) {
+        eventPublisher.publishEvent(new AlertUpdatedEvent(alert.getId()));
+      }
+    }
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
   public CloseOutcome closeForFollowup(UUID alertId, String draftPatientId) {
     Instant now = Instant.now();
     int updated =
@@ -137,6 +162,8 @@ public class AlertServiceImpl implements AlertService {
    *   <li>1행: 이번 요청이 확인함. FALL 은 CONFIRMED, NOT_FALL 은 같은 UPDATE 로 CLOSED
    *   <li>0행 + 이미 같은 결과(CONFIRMED·CLOSED 무관): 재시도·동시 확인 → 처음 기록 반환
    *   <li>0행 + 그 외(다른 결과, 결과 없이 닫힌 경보): 409
+   *   <li>확인 간호사가 경보 뒤 그 환자 곁에 있었던 방문을 함께 남김. 없으면 도착 기록 없이 확인(막지는 않음). 방문은 UPDATE 로 행을 잠근 뒤 찾는다. 같은
+   *       환자 방문 시작({@link #onVisitStarted})이 이 행을 잠그고 있었다면 그 커밋을 기다린 뒤라 방문이 보인다
    *   <li>READ COMMITTED: 동시 갱신은 앞 트랜잭션 커밋까지 대기 후 WHERE 재평가 → 이어지는 조회도 커밋된 값
    * </ul>
    */
@@ -152,6 +179,12 @@ public class AlertServiceImpl implements AlertService {
             closesNow ? now : null,
             AlertStatus.OPEN,
             closesNow ? AlertStatus.CLOSED : AlertStatus.CONFIRMED);
+    if (updated == 1) {
+      alertRepository
+          .findById(alertId)
+          .flatMap(confirmed -> onSiteVisit(confirmed, staffId, now))
+          .ifPresent(visitId -> alertRepository.linkConfirmVisit(alertId, visitId));
+    }
     Alert alert =
         alertRepository
             .findById(alertId)
@@ -163,6 +196,14 @@ public class AlertServiceImpl implements AlertService {
       return new Confirmation(alert, false);
     }
     throw new BusinessException(ErrorCode.ALERT_NOT_OPEN);
+  }
+
+  /** 확인 간호사의 방문을 찾는다. 환자 미확인 경보는 찾을 기준이 없다 */
+  private Optional<UUID> onSiteVisit(Alert alert, String staffId, Instant now) {
+    if (alert.getEmrPatientId() == null) {
+      return Optional.empty();
+    }
+    return confirmVisitFinder.find(staffId, alert.getEmrPatientId(), alert.getOccurredAt(), now);
   }
 
   private Saved saveIfAbsent(AlertCreateCommand command) {

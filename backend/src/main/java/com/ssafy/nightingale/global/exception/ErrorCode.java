@@ -46,6 +46,10 @@ public enum ErrorCode {
   ALERT_NOT_FOUND(HttpStatus.NOT_FOUND, "경보를 찾을 수 없습니다."),
   ALERT_NOT_OPEN(HttpStatus.CONFLICT, "열린 경보가 아니라 바꿀 수 없습니다."),
 
+  // VISIT: 방문
+  VISIT_NOT_FOUND(HttpStatus.NOT_FOUND, "방문을 찾을 수 없습니다."),
+  VISIT_NOT_OWNED(HttpStatus.FORBIDDEN, "본인이 시작한 방문만 끝낼 수 있습니다."),
+
   // CHARTING: 구술 접수·초안
   CHARTING_AUDIO_NOT_FOUND(HttpStatus.NOT_FOUND, "음성 자산을 찾을 수 없습니다."),
   CHARTING_AUDIO_NOT_OWNED(HttpStatus.FORBIDDEN, "본인이 올린 음성만 접수할 수 있습니다."),

@@ -15,5 +15,8 @@ public final class ChartingMessageTypes {
   /** 미처리 목록 내용이 바뀜. payload {@code {}} */
   public static final String PENDING_CHANGED = "pending.changed";
 
+  /** 방문 시작·종료. payload {@code VisitPayload}(웹 {@code Visit}) */
+  public static final String VISIT_CHANGED = "visit.changed";
+
   private ChartingMessageTypes() {}
 }

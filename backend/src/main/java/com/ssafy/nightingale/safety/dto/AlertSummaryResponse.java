@@ -24,7 +24,8 @@ public record AlertSummaryResponse(
     String arrivedBy,
     Instant confirmedAt,
     String confirmedBy,
-    Instant closedAt) {
+    Instant closedAt,
+    Boolean confirmedOnSite) {
 
   public static AlertSummaryResponse from(Alert alert) {
     return new AlertSummaryResponse(
@@ -42,6 +43,7 @@ public record AlertSummaryResponse(
         alert.getArrivedBy(),
         alert.getConfirmedAt(),
         alert.getConfirmedBy(),
-        alert.getClosedAt());
+        alert.getClosedAt(),
+        alert.confirmedOnSite());
   }
 }

@@ -32,6 +32,7 @@ import java.util.UUID;
  * @param arrivedAt 첫 방문 시각
  * @param closedAt 종료 시각. 있으면 웹이 열린 경보에서 뺌
  * @param draftId 낙상 후처리 초안
+ * @param confirmedOnSite 확인 간호사가 경보 뒤 그 환자를 방문한 기록이 있었는지. false 면 도착 기록 없이 확인, 확인 전이면 null
  */
 public record SafetyEventPayload(
     UUID id,
@@ -47,7 +48,8 @@ public record SafetyEventPayload(
     String arrivedBy,
     Instant arrivedAt,
     Instant closedAt,
-    UUID draftId) {
+    UUID draftId,
+    Boolean confirmedOnSite) {
 
   public static SafetyEventPayload from(Alert alert) {
     return new SafetyEventPayload(
@@ -64,7 +66,8 @@ public record SafetyEventPayload(
         alert.getArrivedBy(),
         alert.getArrivedAt(),
         alert.getClosedAt(),
-        null);
+        null,
+        alert.confirmedOnSite());
   }
 
   /** 웹 kind 값. 유형 추가 시 여기도 추가해야 컴파일됨(이상 패턴은 pattern_change) */

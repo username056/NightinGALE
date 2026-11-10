@@ -69,7 +69,13 @@ class AlertProductionSecurityTest extends AbstractProductionSecurityTest {
     given(alertService.confirm(alertId, ConfirmResult.FALL, STAFF_ID))
         .willReturn(
             new ConfirmedAlert(
-                alertId, AlertStatus.CONFIRMED, ConfirmResult.FALL, Instant.now(), STAFF_ID, null));
+                alertId,
+                AlertStatus.CONFIRMED,
+                ConfirmResult.FALL,
+                Instant.now(),
+                STAFF_ID,
+                null,
+                null));
 
     mockMvc
         .perform(

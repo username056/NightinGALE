@@ -104,6 +104,10 @@ public class Alert {
   @Column(name = "closed_at")
   private Instant closedAt;
 
+  /** 현장 확인 간호사가 경보 뒤 그 환자 곁에 있었던 방문. null 이면 도착 기록 없이 확인 */
+  @Column(name = "confirm_visit_id")
+  private UUID confirmVisitId;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -133,6 +137,41 @@ public class Alert {
     alert.source = command.source();
     alert.occurredAt = command.occurredAt();
     return alert;
+  }
+
+  /** 확인 간호사의 방문 기록이 있었는지. 현장 확인 전이면 null */
+  public Boolean confirmedOnSite() {
+    return confirmedAt == null ? null : confirmVisitId != null;
+  }
+
+  /**
+   * 첫 도착. 이미 도착이 있거나 닫힌 경보면 바꾸지 않는다
+   *
+   * @return 이번에 남겼으면 true
+   */
+  boolean arrive(String staffId, Instant at) {
+    if (arrivedAt != null || status == AlertStatus.CLOSED) {
+      return false;
+    }
+    this.arrivedAt = at;
+    this.arrivedBy = staffId;
+    return true;
+  }
+
+  /**
+   * 방문 기록 없이 확인한 간호사의 방문이 {@code since} 뒤 확인 직후에 잡히면 현장 확인 근거로 잇는다
+   *
+   * @return 이번에 이었으면 true
+   */
+  boolean linkConfirmVisit(String staffId, UUID visitId, Instant since) {
+    if (confirmVisitId != null
+        || confirmedAt == null
+        || confirmedAt.isBefore(since)
+        || !staffId.equals(confirmedBy)) {
+      return false;
+    }
+    this.confirmVisitId = visitId;
+    return true;
   }
 
   /** payload 통째로 교체. 열린 경보만 가능, null 값 키도 유지 */

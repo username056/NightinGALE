@@ -82,6 +82,7 @@ class AlertServiceTest extends AbstractIntegrationTest {
                 null,
                 null,
                 null,
+                null,
                 null));
   }
 

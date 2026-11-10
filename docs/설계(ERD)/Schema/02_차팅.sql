@@ -2,7 +2,7 @@
 -- 스키마 — 차팅 V3
 -- 구현 기준: backend/src/main/resources/db/migration/V6__charting_v3_storage.sql
 -- 선행: 00_공통.sql(ward), 기존 마이그레이션의 alert
--- visit은 아직 마이그레이션이 없다(설계안). 방문 기능(VIS-01) 작업에서 추가한다.
+-- visit은 V15__visit.sql 로 추가됐다(VIS-01).
 --
 -- 설계 문서다. Flyway 마이그레이션이 아니다.
 -- 원본 음성 파일은 RustFS에 두고 audio_asset에는 객체 키와 검증 메타데이터만 저장한다.
@@ -56,21 +56,30 @@ CREATE INDEX ix_alert_patient_occurred ON alert (emr_patient_id, occurred_at DES
 CREATE INDEX ix_alert_ward_occurred ON alert (ward_id, occurred_at DESC);
 
 -- ---------------------------------------------------------------------
--- visit: 간호사 환자 방문 모델 설계안. 아직 마이그레이션 없음, 방문 기능(VIS-01) 작업에서 추가
+-- visit: 간호사 환자 방문. V15__visit.sql
 --        V3와 직접 FK로 연결하지 않음
 -- ---------------------------------------------------------------------
 CREATE TABLE visit (
     id              uuid        NOT NULL DEFAULT gen_random_uuid(),
     staff_id        text        NOT NULL,
-    tag_id          text        NOT NULL,
-    emr_patient_id  text        NOT NULL,
+    nurse_name      text,                  -- V15: visit.changed nurseName (JWT)
+    ward_id         text,                  -- V15: 방문 간호사 병동 코드(JWT). 실시간 알림 병동
+    tag_id          text        NOT NULL,  -- 미확정(CH-3): FK 대상
+    emr_patient_id  text,                  -- V15: 미등록·미연결 태그면 NULL(방문은 열림)
     started_at      timestamptz NOT NULL,
     ended_at        timestamptz,
-    end_type        text,
+    end_type        text,                  -- CH-11: REQUESTED(앱 종료 요청) / TIMEOUT(30분 자동 종료)
     source          text        NOT NULL,
-    CONSTRAINT pk_visit PRIMARY KEY (id)
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_visit PRIMARY KEY (id),
+    CONSTRAINT ck_visit_source CHECK (source IN ('AUTO', 'MANUAL', 'REPLAY')),
+    CONSTRAINT ck_visit_end_type CHECK (end_type IS NULL OR end_type IN ('REQUESTED', 'TIMEOUT')),
+    CONSTRAINT ck_visit_ended CHECK ((ended_at IS NULL) = (end_type IS NULL)),
+    CONSTRAINT ck_visit_range CHECK (ended_at IS NULL OR ended_at >= started_at)
 );
-CREATE UNIQUE INDEX uk_visit_open_staff ON visit (staff_id) WHERE ended_at IS NULL;
+-- 같은 간호사·환자의 열린 방문 하나(V15). 라운딩 중 여러 환자 방문은 동시에 열려 있어도 된다
+CREATE UNIQUE INDEX uk_visit_open_staff_patient ON visit (staff_id, emr_patient_id) WHERE ended_at IS NULL AND emr_patient_id IS NOT NULL;
+CREATE UNIQUE INDEX uk_visit_open_staff_unlinked_tag ON visit (staff_id, tag_id) WHERE ended_at IS NULL AND emr_patient_id IS NULL;
 CREATE INDEX ix_visit_patient_started ON visit (emr_patient_id, started_at DESC);
 
 -- ---------------------------------------------------------------------

@@ -83,6 +83,8 @@ public class AlertController {
               + "NOT_FALL 은 오경보라 후처리 없이 바로 CLOSED(closedAt = confirmedAt). "
               + "같은 결과로 다시 보내면 상태(CONFIRMED·CLOSED)와 상관없이 처음 기록 그대로 200(재시도 안전). "
               + "다른 결과로 다시 보내면 409. "
+              + "누가 확인하든 막지 않고, 확인 간호사가 경보 뒤 그 환자를 방문한 기록이 있으면 confirmedOnSite=true "
+              + "(확인 뒤 2분 안에 방문이 잡혀도 true 로 바뀌고 safety.event.updated). "
               + "낙상 후처리 기록은 이 API 가 만들지 않고 앱이 FALL_FOLLOWUP 구술 접수(alertId 포함)로 만든다. "
               + "오류: 400 COMMON_INVALID_REQUEST, 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN, "
               + "404 ALERT_NOT_FOUND, 409 ALERT_NOT_OPEN",
