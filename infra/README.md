@@ -153,8 +153,11 @@ cd /srv/nightingale/src/infra
 docker compose --env-file /srv/nightingale/.env ps                # 상태 (모두 healthy 인지)
 docker compose --env-file /srv/nightingale/.env logs -f backend   # 지금 컨테이너 로그
 tail -f /srv/nightingale/logs/backend.log                         # 재배포 전 기록까지 남은 로그 파일
-docker compose --env-file /srv/nightingale/.env restart backend   # 백엔드만 재시작
+docker compose --env-file /srv/nightingale/.env restart backend   # 백엔드만 재시작 (.env 는 다시 읽지 않는다)
+docker compose --env-file /srv/nightingale/.env up -d backend      # .env 값을 바꾼 뒤. 컨테이너를 새로 만들어 반영한다
 ```
+
+운영 `.env` 의 `NIGHTINGALE_SECURITY_PERMITALL` 은 `false` 다. 이때 로그인(`POST /api/auth/login`)·헬스체크·API 문서 외 API 와 WebSocket 은 로그인 토큰이 있어야 한다. Swagger·curl 로 장치 등록이나 환자–태그 연결을 할 때도 먼저 로그인해 토큰을 붙인다(배치 등록은 수간호사 계정).
 
 **DB·RustFS 콘솔 보기 (SSH 터널)**: 둘 다 서버 안(`127.0.0.1`)에만 열려 있다. PC 에서 터널을 연 채로 `localhost` 로 붙는다. 계정은 서버 `.env` 값이다.
 
