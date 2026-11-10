@@ -14,7 +14,7 @@
 
 | 폴더 | 보드 | 역할 |
 |---|---|---|
-| `anchor_a` | 앵커 A, Portenta C33 + UWB Shield | 낙상 게이트웨이(태그 가속도를 BLE 로 받아 `POST /api/internal/sensor-batches`) + UWB 앵커 A. A 거리는 FD-01 의 `uwb` 필드로 간다 |
+| `anchor_a` | 앵커 A, Portenta C33 + UWB Shield | 낙상 게이트웨이(태그 가속도를 BLE 로 받아 `POST /api/internal/sensor-batches`) + UWB 앵커 A. A 거리는 FD-01 의 `uwb` 필드로 가고, 태그 BLE 가 끊겨 가속도가 1초 넘게 없으면 A 거리만 `POST /api/internal/uwb-ranges`(앵커 이름 `c33-02`)로 보낸다 |
 | `anchor_b` | 앵커 B, Portenta C33 + UWB Shield | UWB 앵커 B + BLE 주변기기 `NG-ANCHOR-B` 로 앵커 C 거리를 받아 함께 `POST /api/internal/uwb-ranges` |
 | `anchor_c` | 앵커 C, Stella | UWB 앵커 C. 잰 거리를 BLE 로 앵커 B 에 쓴다(10바이트 기록: seq·ms·거리, 실패 0xFFFF) |
 | `tag` | 환자 태그, Stella | SC7A20 가속도 50Hz 를 BLE(`NG-TAG`)로 보내고, 앵커 3개를 1:N 세션으로 잰다. 간호사 폰 UWB 세션에는 응답한다 |
