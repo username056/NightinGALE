@@ -192,7 +192,8 @@ class WardSnapshotApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.openEvents[0].status").value("confirmed"))
         .andExpect(jsonPath("$.openEvents[1].kind").value("fall"))
         .andExpect(jsonPath("$.lastVisits", empty()))
-        .andExpect(jsonPath("$.monitoring").isArray());
+        .andExpect(jsonPath("$.monitoring").isArray())
+        .andExpect(jsonPath("$.patterns", empty()));
   }
 
   @Test

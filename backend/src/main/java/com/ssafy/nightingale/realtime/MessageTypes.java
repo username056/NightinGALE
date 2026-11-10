@@ -15,7 +15,9 @@ public final class MessageTypes {
   /** 감시 상태가 바뀜. 감시 안 됨 시작·해제(POS-07). */
   public static final String MONITORING_CHANGED = "monitoring.changed";
 
-  /** 패턴 변화를 경보로 넘김(BHV-03). */
+  /**
+   * 이상행동 판정(watch·change·recovered)이 새로 나옴. 환자 카드 표시(BHV-03). 경보는 따로 {@code safety.event.created}.
+   */
   public static final String PATTERN_DETECTED = "pattern.detected";
 
   /** EMR 에서 환자 정보가 바뀜. 침상, 낙상 고위험, 입·퇴원(EMR-03). 받으면 환자 목록을 다시 부른다. */

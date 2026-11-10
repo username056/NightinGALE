@@ -10,6 +10,7 @@ import com.ssafy.nightingale.emr.service.EmrStaffService;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.patient.service.PatientLinkService;
+import com.ssafy.nightingale.pattern.service.PatternStates;
 import com.ssafy.nightingale.positioning.LivePositions;
 import com.ssafy.nightingale.positioning.MonitoringStates;
 import com.ssafy.nightingale.realtime.RealtimePublisher;
@@ -54,6 +55,7 @@ public class WardSnapshotService {
   private final PatientLinkService patientLinkService;
   private final LivePositions livePositions;
   private final MonitoringStates monitoringStates;
+  private final PatternStates patternStates;
   private final AlertQueryService alertQueryService;
 
   /**
@@ -84,6 +86,7 @@ public class WardSnapshotService {
         List.of(),
         deviceService.statuses(wardCode, now),
         monitoringStates.byWard(wardCode),
+        patternStates.byWard(wardCode),
         roster.map(EmrRoster::stale).orElse(true),
         roster.map(EmrRoster::fetchedAt).orElse(null));
   }
