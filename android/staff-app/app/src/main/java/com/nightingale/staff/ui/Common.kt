@@ -64,7 +64,7 @@ fun String?.isToday(): Boolean = this?.let {
 } ?: false
 
 fun eventKindLabel(kind: String?): String = when (kind) {
-    "fall" -> "낙상"; "fall_suspected" -> "낙상 의심"; "exit_approach" -> "이탈 접근"; "pattern_change" -> "패턴 변화"; else -> kind ?: "-"
+    "fall" -> "낙상"; "fall_suspected" -> "낙상 의심"; "exit_approach" -> "위험 구역 접근"; "pattern_change" -> "패턴 변화"; else -> kind ?: "-"
 }
 fun draftStatusLabel(status: String?): String = when (status) {
     "draft" -> "검토 대기"; "confirmed" -> "확정됨"; "copied" -> "EMR 반영"; else -> status ?: "-"
