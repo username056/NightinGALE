@@ -82,7 +82,7 @@ backend/
 │   ├── NightingaleApplication.java
 │   ├── common/        config(보안·CORS·OpenAPI·설정 프로퍼티), storage(S3 클라이언트)
 │   ├── realtime/      WebSocket 설정, 병동 구독·브로드캐스트, Envelope
-│   ├── ward/          병동·도면·구역·경계·관리자 설정, 스냅샷
+│   ├── ward/          병동·도면·구역·경계·관리자 설정, 스냅샷(API-04), 환자 카드 목록(API-06, 스냅샷의 patients 와 같은 변환)
 │   ├── patient/       환자 한 명 조회(API-07, EMR 정보 + 태그), 환자–태그 연결·해제(PUT·DELETE /api/devices/{id}/patient-link, 이력 보존), 태그 → 환자(resolveTag), 외출 허가
 │   ├── nurse/         로그인·내 정보(API-01·02), JWT 발급·검증, 근무조(DAY/NIGHT), NurseRef
 │   ├── device/        장치 등록(POST /api/devices), 병동 장치 목록(API-08), 연결 상태(15초 미수신이면 끊김, 바뀌면 device.status)

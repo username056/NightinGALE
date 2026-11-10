@@ -88,6 +88,24 @@ public class WardSnapshotService {
         roster.map(EmrRoster::fetchedAt).orElse(null));
   }
 
+  /**
+   * 병동 입원 환자 카드 목록(API-06). 스냅샷의 {@code patients} 와 같은 값이다. 웹이 {@code patient.changed} 를 받고 명단만 다시
+   * 부를 때 쓴다.
+   *
+   * <p>스냅샷과 달리 EMR 을 한 번도 읽지 못한 병동은 빈 목록 대신 503 으로 답한다. 명단만 묻는 요청은 빈 목록보다 원인이 보이는 쪽이 낫고, 웹은 그동안 스냅샷
+   * 명단을 그대로 쓴다.
+   *
+   * @throws BusinessException 없는 병동이면 WARD_NOT_FOUND, 아직 읽은 적 없는 병동인데 EMR 이 응답하지 않으면
+   *     EMR_UNAVAILABLE
+   */
+  public List<WardSnapshot.Patient> patients(String wardCode) {
+    Ward ward =
+        wardRepository
+            .findByCode(wardCode)
+            .orElseThrow(() -> new BusinessException(ErrorCode.WARD_NOT_FOUND));
+    return patients(wardCode, emrPatientService.roster(wardCode), layoutService.find(ward));
+  }
+
   /** 메모리에 둔 직원 명단을 쓴다. EMR 이 죽어 있어도 스냅샷마다 timeout 을 기다리지 않는다({@link EmrStaffService}) */
   private List<WardSnapshot.Nurse> nurses(String wardCode) {
     return emrStaffService.listByWard(wardCode).stream()
