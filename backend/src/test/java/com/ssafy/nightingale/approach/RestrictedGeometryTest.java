@@ -106,10 +106,17 @@ class RestrictedGeometryTest {
   void summaryText() {
     assertThat(
             ApproachAlertWriter.summaryOf(
+                ApproachAlertWriter.Kind.APPROACH,
                 new RestrictedGeometry.Hit("staff-only", "관계자 외 출입 금지", "door-staff", 2.14, false)))
         .isEqualTo("관계자 외 출입 금지 출입문 2.1 m 접근");
     assertThat(
             ApproachAlertWriter.summaryOf(
+                ApproachAlertWriter.Kind.APPROACH,
+                new RestrictedGeometry.Hit("stairs", "비상계단", null, 1.3, false)))
+        .isEqualTo("비상계단 1.3 m 접근");
+    assertThat(
+            ApproachAlertWriter.summaryOf(
+                ApproachAlertWriter.Kind.ENTRY,
                 new RestrictedGeometry.Hit("stairs", "비상계단", null, 0, true)))
         .isEqualTo("비상계단 진입");
   }
