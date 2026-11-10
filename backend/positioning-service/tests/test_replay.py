@@ -1,4 +1,4 @@
-"""11/09 실험 방 복도 왕복 거리 기록을 다시 넣어 ng-relay(로컬 시험 도구)와 같은 위치가 나오는지 본다.
+"""11/09 실험 방 복도 왕복 거리 기록을 다시 넣어 ng-relay(로컬 시험 도구)와 거의 같은 위치가 나오는지 본다(문틀 허용 뒤 0.8 m 안, 구역 같음).
 
 fixtures/*.csv: 0.5초마다 앵커별 거리 중앙값(m, 빈 칸은 그 주기에 거리 없음)과 ng-relay 가 낸 지도 좌표·상태.
 """
@@ -30,6 +30,7 @@ def test_same_as_ng_relay(path):
     tr, lay = tracker()
     rows = list(csv.DictReader(path.open()))
     worst = 0.0
+    zones_old, zones_new = set(), set()
     for i, row in enumerate(rows):
         now = 1000 + 0.5 * (i + 1)
         for a in "ABC":
@@ -42,8 +43,21 @@ def test_same_as_ng_relay(path):
             continue
         assert est is not None and est.state == row["state"], f"tick {i}"
         X, Y = lay.to_map(est.x, est.y)
-        worst = max(worst, math.dist((X, Y), (float(row["x_m"]), float(row["y_m"]))))
-    assert worst <= 0.1, worst
+        old = (float(row["x_m"]), float(row["y_m"]))
+        zones_old.add(lay.zone_of(old))
+        zones_new.add(lay.zone_of((X, Y)))
+        worst = max(worst, math.dist((X, Y), old))
+    # 11/10 문틀 허용(door_tol_m) 뒤로 복도 안에서만 최대 0.6 m 달라졌다(전에는 0.1 m 안). 다른 구역으로 새지 않아야 한다
+    assert zones_new == zones_old
+    assert worst <= 0.8, worst
+
+
+def test_door_jamb_is_not_a_wall():
+    # 11/10 13:51: 305호 문(13.2~14.1, 8.1) 오른쪽 문틀 앞(14.35, 7.96)에 잡힌 뒤 복도로 가는 위치가 모두 벽에 걸렸다
+    lay = layout_mod.load(LAYOUT)
+    assert lay.first_hit((14.35, 7.96), (14.5, 9.51)) is None  # 문틀 바로 옆: 문으로 지난 것으로 본다
+    assert lay.first_hit((11.0, 7.5), (11.0, 8.7)) is not None  # 문에서 먼 305호 앞벽은 그대로 막는다
+    assert lay.first_hit((5.0, 9.5), (5.0, 11.0)) is not None  # 복도 → 관계자 외 출입 금지 벽(문 9.05~11.35 에서 멂)
 
 
 def test_room_from_layout_matches_anchor_zone():

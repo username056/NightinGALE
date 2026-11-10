@@ -65,6 +65,17 @@ export function pointInPolygon(p: Point, polygon: Coord[]): boolean {
   return inside
 }
 
+/** 선분 p1→p2 와 q1→q2 가 서로 지나가는가(끝점이 닿는 것도 포함) */
+export function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
+  const side = (a: Point, b: Point, c: Point) =>
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+  const d1 = side(q1, q2, p1)
+  const d2 = side(q1, q2, p2)
+  const d3 = side(p1, p2, q1)
+  const d4 = side(p1, p2, q2)
+  return d1 * d2 <= 0 && d3 * d4 <= 0 && !(d1 === 0 && d2 === 0)
+}
+
 export function distance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }

@@ -47,7 +47,8 @@
 #define O2M_SESSION 0x000E0001  // 앵커 3개·태그 공통
 #define O2M_PREAMBLE 10
 // 성공이 이만큼 없으면 세션을 다시 연다. 태그가 세션을 다시 시작하면(재부팅) 응답자는 스스로 다시 붙지 못했다(11/10 시험)
-#define UWB_RECOVER_MS 5000
+#define UWB_RECOVER_MS 10000
+#define UWB_LOST_REBOOT_MS 600000UL
 
 // ───── BLE 짝 2 UUID (../tag 과 같게) ─────
 #define SVC_UUID   "4e470001-0b5e-4c8a-9d3e-2a6f1c000002"
@@ -56,6 +57,10 @@
 // ───── 서버 ─────
 #define HOST "server.example.com"
 #define PATH "/api/internal/sensor-batches"
+// 태그 BLE(가속도)가 끊기면 A 거리를 실어 보낼 FD-01 요청이 없어 위치까지 끊겼다(11/10 복도, 25초). 그동안은 A 거리만 이 경로로 보낸다
+#define RANGES_PATH "/api/internal/uwb-ranges"
+// 가속도를 이만큼 못 받으면 A 거리를 따로 보낸다
+#define RANGES_ONLY_AFTER_MS 1000
 #define GATEWAY_ID "c33-02"
 #define TAG_ID "patient-tag-01"
 #define PLACEMENT "chest_left"
@@ -137,19 +142,30 @@ uint32_t rangeOk = 0, rangeFail = 0;
 static UWBSession *g_sess = nullptr;
 static volatile uint32_t g_lastOkMs = 0;
 // C33(SR150)은 stop·deInit·init·start 로 세션을 다시 열어도 태그 세션에 다시 붙지 못했고(0x25 계속), 새로 부팅하면 바로 붙었다(11/10).
-// 그래서 성공이 UWB_RECOVER_MS 동안 없으면 보드를 다시 시작한다. 태그가 없을 때 계속 재부팅하지 않게 부팅 뒤 UWB_REBOOT_MIN_UP_MS 가
-// 지나야 한다(태그가 없으면 많아야 1분에 한 번)
-// 앵커 A 는 태그와 BLE(가속도)가 붙어 있을 때만 다시 시작한다: 태그가 살아 있는데 UWB 만 끊긴 경우. 낙상 BLE 를 괜히 끊지 않는다
+// 다만 측거가 몇 초 없다고 바로 재부팅하면 안 된다: 넘어져 복도로 나가 몸·벽에 가린 동안 A·B 가 재부팅해 A(낙상 BLE)가 45초,
+// B·C 가 13~17초 끊겼다(11/10 13:14, 태그는 재부팅하지 않았고 계속 측거 중). 그래서 "태그가 살아 있는데 이 앵커만 못 받는" 증거가
+// 있을 때만 재부팅하고, 그 밖에는 UWB_LOST_REBOOT_MS(10분) 동안 아무 측거가 없을 때만 다시 시작한다
+// 앵커 A: 태그와 BLE 가 끊겼다 다시 붙은 뒤(태그 재부팅 → 태그가 1:N 세션을 새로 시작) UWB_RECOVER_MS 동안 측거가 없으면 재부팅.
+// 가려서 측거만 없는 동안에는 기다린다(낙상 BLE 를 끊지 않는다)
 #define UWB_REBOOT_MIN_UP_MS 60000
-static void uwbWatchdog() {
-  uint32_t now = millis();
-  if (!g_sess || now - g_lastOkMs < UWB_RECOVER_MS || now < UWB_REBOOT_MIN_UP_MS || !linked) return;
+static uint32_t g_relinkAt = 0;  // 태그 BLE 다시 연결 시각(0 = 없음). 첫 연결은 세지 않는다
+static bool g_everLinked = false;
+static void uwbReboot(const char *why, uint32_t now) {
   Serial.print("# uwb no range for ");
   Serial.print(now - g_lastOkMs);
-  Serial.println(" ms -> reboot");
+  Serial.print(" ms (");
+  Serial.print(why);
+  Serial.println(") -> reboot");
   Serial.flush();
   delay(50);
   NVIC_SystemReset();
+}
+static void uwbWatchdog() {
+  uint32_t now = millis();
+  if (!g_sess || now < UWB_REBOOT_MIN_UP_MS) return;
+  if (g_relinkAt && (int32_t)(g_lastOkMs - g_relinkAt) > 0) g_relinkAt = 0;  // 다시 붙은 뒤 측거 성공: 세션 정상
+  if (g_relinkAt && linked && now - g_relinkAt > UWB_RECOVER_MS && now - g_lastOkMs > UWB_RECOVER_MS) uwbReboot("tag relinked", now);
+  if (now - g_lastOkMs > UWB_LOST_REBOOT_MS) uwbReboot("long", now);
 }
 // C33 라이브러리에는 멀티캐스트 응답자가 없어 직접 만든다(Stella 의 MulticastResponder 와 같은 값, 11/10 시험 100%)
 class O2mResponder : public UWBSession {
@@ -191,6 +207,7 @@ const uint32_t UR_N = 64;
 struct UpRange { uint32_t ms; uint8_t status; uint16_t dist; };
 static UpRange ur[UR_N];
 static volatile uint32_t urHead = 0, urTail = 0;
+static volatile uint32_t g_rangesOnly = 0;  // 가속도 없이 A 거리만 보낸 요청 수
 
 // 인자를 구조체로 받지 않는다(Arduino 빌드가 함수 원형을 파일 맨 위에 만들어 Range 정의보다 앞에 온다)
 static void urPush(uint32_t ms, uint8_t status, uint16_t dist) {
@@ -373,6 +390,10 @@ void tryLink(BLEDevice found) {
       tag = found;
       accel = c;
       linked = true;
+#if USE_UWB
+      if (g_everLinked) g_relinkAt = millis();
+      g_everLinked = true;
+#endif
       haveSeq = false;
       Serial.println("# ble subscribed");
       return;
@@ -610,6 +631,53 @@ static bool postOnce() {
   return keep && (strcmp(st, "TRUNCATED") == 0 || cnt >= MAX_PER_POST);
 }
 
+#if USE_UWB
+// 가속도 없이 A 거리만 보낸다(POST /api/internal/uwb-ranges, 앵커 B 와 같은 형식). anchorId 는 FD-01 로 갈 때와 같은 게이트웨이 ID 라
+// 서버·위치 서버·웹에서 같은 앵커(A)로 묶인다
+static void postRangesOnce() {
+  uint32_t uh = urHead;
+  __DMB();
+  uint32_t u = urTail;
+  if (u == uh) return;
+  int n = snprintf(body, sizeof(body), "{\"gatewayId\":\"" GATEWAY_ID "\",\"ranges\":[");
+  for (uint8_t k = 0; u != uh && k < UR_MAX; u++, k++) {
+    const UpRange &r = ur[u % UR_N];
+    n += snprintf(body + n, sizeof(body) - n,
+                  "%s{\"anchorId\":\"" GATEWAY_ID "\",\"tagId\":\"" TAG_ID "\",\"ms\":%lu,\"status\":%u,\"distanceCm\":%u}",
+                  k ? "," : "", (unsigned long)r.ms, (unsigned)r.status, (unsigned)r.dist);
+  }
+  n += snprintf(body + n, sizeof(body) - n, "]}");
+  if (!ensureConnected()) {
+    g_postFail = g_postFail + 1;
+    g_lastStatus = -1;
+    return;
+  }
+  char header[256];
+  int headerLen = snprintf(header, sizeof(header),
+                           "POST " RANGES_PATH " HTTP/1.1\r\nHost: " HOST "\r\nContent-Type: application/json\r\n"
+                           "X-Service-Key: %s\r\nConnection: keep-alive\r\nContent-Length: %u\r\n\r\n",
+                           SECRET_GATEWAY_KEY, (unsigned int)n);
+  g_step = "write-ranges";
+  bool written = client.write((const uint8_t *)header, headerLen) == (size_t)headerLen &&
+                 client.write((const uint8_t *)body, n) == (size_t)n;
+  int status = -1;
+  bool keepAlive = false;
+  if (written) {
+    g_step = "read-ranges";
+    status = readResponse(keepAlive);
+  }
+  g_lastStatus = status;
+  if (status <= 0 || !keepAlive) client.stop();
+  if (status != 200) {
+    g_postFail = g_postFail + 1;
+    return;
+  }
+  g_postOk = g_postOk + 1;
+  g_rangesOnly = g_rangesOnly + 1;
+  urTail = u;
+}
+#endif
+
 // Wi-Fi 상태·신호는 https 태스크만 묻는다. loop() 가 WiFi.* 를 부르면 TLS 연결 중 lwIP·ESP 버스를 기다리며
 // 2.6초 멈춰 그동안의 BLE 알림을 놓쳤다(2026-11-05, TLS 재연결마다 130샘플 누락)
 static volatile int g_wifiStatus = 0;
@@ -623,6 +691,12 @@ static void httpsTask(void *) {
     if (g_wifiStatus == WL_CONNECTED) {
       g_rssi = WiFi.RSSI();
       while (postOnce()) {}  // 밀린 만큼 이어서 보낸다
+#if USE_UWB
+      // 가속도가 끊긴 동안(태그 BLE 끊김)에는 A 거리만 따로 보낸다. 가속도가 오면 전처럼 FD-01 에 실린다
+      if (rHead == rTail && (!linked || millis() - lastPktAt > RANGES_ONLY_AFTER_MS)) {
+        postRangesOnce();  // 한 번만(0.5초에 측거 약 5개, 한 요청에 20개까지). 반복하면 보내는 동안 새 측거가 계속 와 끝나지 않았다
+      }
+#endif
       ok = g_lastStatus == 200 || rHead == rTail;
     }
     g_step = "idle";
@@ -664,6 +738,10 @@ void printStats() {
   Serial.print(g_rssi);
   Serial.print(" post_ok=");
   Serial.print(g_postOk);
+#if USE_UWB
+  Serial.print(" ranges_only=");
+  Serial.print(g_rangesOnly);
+#endif
   Serial.print(" post_fail=");
   Serial.print(g_postFail);
   Serial.print(" status=");

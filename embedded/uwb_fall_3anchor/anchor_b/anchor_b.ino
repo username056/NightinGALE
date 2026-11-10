@@ -29,7 +29,8 @@
 #define O2M_SESSION 0x000E0001  // 앵커 3개·태그 공통
 #define O2M_PREAMBLE 10
 // 성공이 이만큼 없으면 세션을 다시 연다. 태그가 세션을 다시 시작하면(재부팅) 응답자는 스스로 다시 붙지 못했다(11/10 시험)
-#define UWB_RECOVER_MS 5000
+#define UWB_RECOVER_MS 10000
+#define UWB_LOST_REBOOT_MS 600000UL
 
 #define ANCHOR_ID "B"
 #define GATEWAY_ID "c33-anchor-b"
@@ -82,18 +83,28 @@ static volatile uint8_t g_failSt = 0;
 static UWBSession *g_sess = nullptr;
 static volatile uint32_t g_lastOkMs = 0;
 // C33(SR150)은 stop·deInit·init·start 로 세션을 다시 열어도 태그 세션에 다시 붙지 못했고(0x25 계속), 새로 부팅하면 바로 붙었다(11/10).
-// 그래서 성공이 UWB_RECOVER_MS 동안 없으면 보드를 다시 시작한다. 태그가 없을 때 계속 재부팅하지 않게 부팅 뒤 UWB_REBOOT_MIN_UP_MS 가
-// 지나야 한다(태그가 없으면 많아야 1분에 한 번)
+// 다만 측거가 몇 초 없다고 바로 재부팅하면 안 된다: 넘어져 복도로 나가 몸·벽에 가린 동안 A·B 가 재부팅해 A(낙상 BLE)가 45초,
+// B·C 가 13~17초 끊겼다(11/10 13:14, 태그는 재부팅하지 않았고 계속 측거 중). 그래서 "태그가 살아 있는데 이 앵커만 못 받는" 증거가
+// 있을 때만 재부팅하고, 그 밖에는 UWB_LOST_REBOOT_MS(10분) 동안 아무 측거가 없을 때만 다시 시작한다
+// 앵커 B: 앵커 C(BLE 중계)는 측거가 되는데 B 만 UWB_RECOVER_MS 동안 못 받으면(태그는 살아 있고 B 만 세션에서 빠짐) 재부팅.
+// 셋 다 못 받으면 태그가 가렸거나 멀어진 것이라 기다린다
 #define UWB_REBOOT_MIN_UP_MS 60000
-static void uwbWatchdog() {
-  uint32_t now = millis();
-  if (!g_sess || now - g_lastOkMs < UWB_RECOVER_MS || now < UWB_REBOOT_MIN_UP_MS) return;
+static volatile uint32_t g_cOkMs = 0;  // 앵커 C 거리(성공)를 마지막으로 받은 시각
+static void uwbReboot(const char *why, uint32_t now) {
   Serial.print("# uwb no range for ");
   Serial.print(now - g_lastOkMs);
-  Serial.println(" ms -> reboot");
+  Serial.print(" ms (");
+  Serial.print(why);
+  Serial.println(") -> reboot");
   Serial.flush();
   delay(50);
   NVIC_SystemReset();
+}
+static void uwbWatchdog() {
+  uint32_t now = millis();
+  if (!g_sess || now < UWB_REBOOT_MIN_UP_MS) return;
+  if (now - g_lastOkMs > UWB_RECOVER_MS && g_cOkMs && now - g_cOkMs < 3000) uwbReboot("C ok, B not", now);
+  if (now - g_lastOkMs > UWB_LOST_REBOOT_MS) uwbReboot("long", now);
 }
 // C33 라이브러리에는 멀티캐스트 응답자가 없어 직접 만든다(Stella 의 MulticastResponder 와 같은 값, 11/10 시험 100%)
 class O2mResponder : public UWBSession {
@@ -198,7 +209,10 @@ static void onCWritten(BLEDevice, BLECharacteristic c) {
   if (g_cHaveSeq && seq > g_cExpect) g_cLost += seq - g_cExpect;
   g_cExpect = seq + 1;
   g_cHaveSeq = true;
-  if (d != 0xFFFF) g_cLastD = d;
+  if (d != 0xFFFF) {
+    g_cLastD = d;
+    g_cOkMs = millis();
+  }
   enqueue('C', d == 0xFFFF ? 0xFF : 0, d, ms);
 }
 

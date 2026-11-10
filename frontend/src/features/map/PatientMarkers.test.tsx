@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import type { Patient } from '../../api/types.ts'
+import { labLayout } from '../../mocks/labLayout.ts'
 import { mockLayout } from '../../mocks/layout.ts'
 import { positionFixture } from '../../test/fixtures.ts'
 import { WardMap } from './WardMap.tsx'
@@ -119,4 +120,23 @@ test('조금 움직이면 같은 마커가 이어서 움직이고, 2 m 넘게 �
   expect(jumped).not.toBe(first) // 3 m: 새로 그려 바로 옮긴다
   rerender(one(6.5, 5.6, 'corridor'))
   expect(marker()).not.toBe(jumped) // 구역이 바뀜
+})
+
+test('평면도에서는 문으로 구역이 바뀌면 이어서 옮기고, 벽을 넘으면 새로 그린다', () => {
+  const one = (x: number, y: number, zoneId: string) => (
+    <WardMap
+      layout={labLayout}
+      patients={patients}
+      now={NOW}
+      positions={[positionFixture({ targetId: 'tag-p-a', emrPatientId: 'p-a', x, y, zoneId })]}
+    />
+  )
+  const { rerender } = render(one(13.6, 7.6, 'room-101'))
+  const marker = () => screen.getByRole('button', { name: /김OO/ })
+  const first = marker()
+  rerender(one(13.7, 8.5, 'corridor')) // 305호 문(13.2~14.1, 8.1)으로 나감
+  expect(marker()).toBe(first)
+  rerender(one(12.6, 8.5, 'corridor'))
+  rerender(one(12.6, 7.6, 'room-101')) // 305호 앞벽을 넘음
+  expect(marker()).not.toBe(first)
 })

@@ -4,7 +4,7 @@
 // 누르면 환자 카드와 함께 강조된다.
 import { useState, type KeyboardEvent } from 'react'
 import type { Patient, Position, SafetyEventKind, WardLayout } from '../../api/types.ts'
-import type { Projection } from '../../lib/geometry.ts'
+import { segmentsCross, type Projection } from '../../lib/geometry.ts'
 import { formatAgo, formatTimeWithSeconds } from '../../lib/time.ts'
 import { AlertShape } from '../alerts/AlertShape.tsx'
 import { POSITION_STATE_LABEL } from './labels.ts'
@@ -15,6 +15,22 @@ import { svgPoint, zoneLabelPoint } from './projection.ts'
 const LINE_M = 0.42
 /** 이보다 크게 움직이거나 구역이 바뀌면 이어서 옮기지 않고 바로 옮긴다(벽을 미끄러져 통과하는 것처럼 보이지 않게) */
 const SNAP_M = 2
+
+/**
+ * 구역이 바뀌어도 이어서 옮겨도 되는가. 평면도(plan)가 있으면 직전 → 새 위치 선분이 벽을 지나지 않을 때(문으로 지남) 이어서 옮긴다.
+ * 문을 지날 때마다 바로 옮기면 문 근처에서 마커가 툭툭 끊겨 보였다(11/10 복도 왕복). 평면도가 없으면 전처럼 바로 옮긴다
+ */
+function glidesAcross(
+  layout: WardLayout,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+) {
+  const walls = layout.plan?.walls
+  if (!walls) return false
+  return !walls.some((w) =>
+    segmentsCross(from, to, { x: w.a[0], y: w.a[1] }, { x: w.b[0], y: w.b[1] }),
+  )
+}
 
 type Seen = Record<string, { x: number; y: number; zoneId: string | null; gen: number }>
 
@@ -46,15 +62,16 @@ export function PatientMarkers({
   const located = tags.filter((p) => p.state !== 'unknown' && p.x !== null && p.y !== null)
   const lost = tags.filter((p) => !located.includes(p))
 
-  // 마커는 CSS transition 으로 새 위치까지 이어서 움직인다(--marker-move). 크게 튀거나 구역이 바뀌면 key 를 바꿔
-  // 새로 그린다(바로 옮김). 직전 위치는 렌더 중 상태 조정으로 기억한다
+  // 마커는 CSS transition 으로 새 위치까지 이어서 움직인다(--marker-move). 크게 튀거나 벽을 넘어 구역이 바뀌면 key 를 바꿔
+  // 새로 그린다(바로 옮김). 문으로 구역이 바뀌면 이어서 옮긴다. 직전 위치는 렌더 중 상태 조정으로 기억한다
   const [seen, setSeen] = useState<Seen>({})
   let next: Seen | null = null
   for (const p of located) {
     const prev = seen[p.targetId]
     const jump =
       prev &&
-      (Math.hypot(p.x! - prev.x, p.y! - prev.y) > SNAP_M || (prev.zoneId ?? null) !== p.zoneId)
+      (Math.hypot(p.x! - prev.x, p.y! - prev.y) > SNAP_M ||
+        ((prev.zoneId ?? null) !== p.zoneId && !glidesAcross(layout, prev, { x: p.x!, y: p.y! })))
     if (!prev || prev.x !== p.x || prev.y !== p.y || prev.zoneId !== p.zoneId) {
       next ??= { ...seen }
       next[p.targetId] = {

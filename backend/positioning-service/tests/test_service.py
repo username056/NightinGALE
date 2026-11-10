@@ -70,3 +70,16 @@ def test_service_publishes_position_in_room(monkeypatch):
     assert last["target_id"] == "patient-tag-01" and last["target_kind"] == "patient_tag"
     assert last["state"] in ("valid", "degraded") and last["zone_id"] == "room-101"
     assert set(last) >= {"target_id", "target_kind", "x_m", "y_m", "zone_id", "state", "measured_at_ms"}
+
+
+def test_stabilize_is_off_by_default(monkeypatch):
+    # 11/10: 보정 없는 위치가 더 자연스러워 표시 안정화를 기본으로 끈다. 꺼져 있으면 계산 위치를 그대로 보낸다
+    monkeypatch.delenv("STABLE_ENABLED", raising=False)
+    svc = Service(Config(layout_path=str(LAYOUT)), __import__("posserver.engine", fromlist=["Settings"]).Settings())
+    assert svc.stabilize.enabled is False
+    est = Estimate(3.0, 4.0, "valid", "ok", 1000.0, "trilat3", ["A", "B", "C"])
+    msg = position_message("patient-tag-01", est, svc.lay, 1000.0, "patient_tag")
+    X, Y = svc.lay.to_map(3.0, 4.0)
+    assert (msg["x_m"], msg["y_m"]) == (round(X, 3), round(Y, 3))
+    monkeypatch.setenv("STABLE_ENABLED", "1")
+    assert Service(Config(layout_path=str(LAYOUT)), __import__("posserver.engine", fromlist=["Settings"]).Settings()).stabilize.enabled is True

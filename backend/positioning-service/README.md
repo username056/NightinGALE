@@ -14,10 +14,10 @@ ng-relay(로컬 시험 도구)에서 2026-11-09 실험 방 실측으로 정한 �
 
 1. 태그·앵커별 최근 1초 거리 중앙값, 보정 `d − 0.21 m`
 2. 위치 팀 `trilat2d.solve_xy`(embedded/uwb/positioning)
-3. 걸러내기: 거리 일관성 q 3단계(애매하면 부정확·구역 유지, 크게 어긋나면 가려진 앵커 하나 빼고 두 앵커로), 벽 통과 금지(조금 넘으면 벽 앞으로, 같은 구역 2초면 받음)
+3. 걸러내기: 거리 일관성 q 3단계(애매하면 부정확·구역 유지, 크게 어긋나면 가려진 앵커 하나 빼고 두 앵커로), 벽 통과 금지(조금 넘으면 벽 앞으로, 같은 구역 2초면 받음. 문틀에서 0.5 m 안으로 지나면 문으로 본다)
 4. 위치 팀 `PositionFilter`(점프 거부·경계·칼만)
 5. 거리가 안 오면 제자리, 3초 stale, 30초 unknown
-6. 표시 안정화(`posserver/stabilize.py`): 도면 밖이면 가장 가까운 구역 안으로, 가만히 있으면 마커 고정(1.5초·3.5초 중앙값이 모두 0.9 m 넘게 벗어나야 따라가고, 두 중앙값이 3초 동안 가까워야 다시 고정), valid ↔ degraded 는 1.5초 이어질 때만 바꿈
+6. 표시 안정화(`posserver/stabilize.py`, **기본 꺼짐** — 11/10 보정 없는 위치가 더 자연스러워 끔, `STABLE_ENABLED=1` 이면 켬): 도면 밖이면 가장 가까운 구역 안으로, 가만히 있으면 마커 고정(1.5초·3.5초 중앙값이 모두 0.9 m 넘게 벗어나야 따라가고, 두 중앙값이 3초 동안 가까워야 다시 고정), valid ↔ degraded 는 1.5초 이어질 때만 바꿈
 
 도면(벽·구역·좌표 변환·앵커 실측 좌표·별칭)은 공통 도면 `frontend/src/mocks/data/lab-layout.json` 하나에서 읽는다. 앵커 A 거리는 낙상 게이트웨이로 와서 이름이 `c33-02` 라 도면의 `signalAnchors` 별칭으로 A 에 붙인다.
 
@@ -37,7 +37,7 @@ MQTT_HOST=127.0.0.1 MQTT_PORT=1883 uv run python -m posserver   # 로컬 브로�
 | `LAYOUT_PATH` | 이미지 `/app/layout.json` | 공통 도면 |
 | `POSITIONING_LIB` | 이미지 `/app/lib`, 레포는 `embedded/uwb/positioning` | 위치 팀 계산 코드 |
 | `POS_<필드>` | `engine.Settings` | 문턱값. 예: `POS_OFFSET_M=0.21`, `POS_Q_MIN=-8` |
-| `STABLE_<필드>` | `stabilize.StabilizeSettings` | 표시 안정화. 예: `STABLE_LOCK_M=0.9`(작을수록 빨리 따라가고 더 흔들림) |
+| `STABLE_<필드>` | `stabilize.StabilizeSettings` | 표시 안정화. 기본 꺼짐, `STABLE_ENABLED=1` 이면 켬. 예: `STABLE_LOCK_M=0.9`(작을수록 빨리 따라가고 더 흔들림) |
 
 ## 이미지·배포
 
