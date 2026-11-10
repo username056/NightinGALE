@@ -62,6 +62,23 @@ public class WardController {
   }
 
   @Operation(
+      summary = "병동 환자 목록 (API-06)",
+      description =
+          "입원 환자 카드 목록. 스냅샷의 patients 와 같은 항목(EMR 명단 순, 병실 구역·침상 표시·지금 단 태그)이고, "
+              + "웹이 patient.changed 를 받고 명단만 다시 부를 때 쓴다. 경보·감시 상태·위치는 스냅샷과 실시간 메시지로 받는다. "
+              + "권한: 자기 병동 간호사(스냅샷과 같은 규칙). "
+              + "오류: 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN, 404 WARD_NOT_FOUND, "
+              + "503 EMR_UNAVAILABLE(한 번도 못 읽은 병동인데 EMR 미응답. 읽은 적 있으면 마지막 명단으로 200)",
+      security = @SecurityRequirement(name = "bearer"))
+  @GetMapping("/api/wards/{wardId}/patients")
+  public List<WardSnapshot.Patient> patients(
+      @Parameter(hidden = true) @AuthenticationPrincipal NurseRef nurse,
+      @PathVariable String wardId) {
+    requireOwnWard(nurse, wardId);
+    return wardSnapshotService.patients(wardId);
+  }
+
+  @Operation(
       summary = "병동 배치 조회",
       description =
           "지금 쓰는 배치. 구역은 등록한 순서. 파일로 저장하면 웹·위치 서버가 공통 도면으로 그대로 읽는다. "
