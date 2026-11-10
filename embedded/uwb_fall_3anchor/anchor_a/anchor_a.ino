@@ -47,7 +47,8 @@
 #define O2M_SESSION 0x000E0001  // 앵커 3개·태그 공통
 #define O2M_PREAMBLE 10
 // 성공이 이만큼 없으면 세션을 다시 연다. 태그가 세션을 다시 시작하면(재부팅) 응답자는 스스로 다시 붙지 못했다(11/10 시험)
-#define UWB_RECOVER_MS 5000
+#define UWB_RECOVER_MS 10000
+#define UWB_LOST_REBOOT_MS 600000UL
 
 // ───── BLE 짝 2 UUID (../tag 과 같게) ─────
 #define SVC_UUID   "4e470001-0b5e-4c8a-9d3e-2a6f1c000002"
@@ -137,19 +138,30 @@ uint32_t rangeOk = 0, rangeFail = 0;
 static UWBSession *g_sess = nullptr;
 static volatile uint32_t g_lastOkMs = 0;
 // C33(SR150)은 stop·deInit·init·start 로 세션을 다시 열어도 태그 세션에 다시 붙지 못했고(0x25 계속), 새로 부팅하면 바로 붙었다(11/10).
-// 그래서 성공이 UWB_RECOVER_MS 동안 없으면 보드를 다시 시작한다. 태그가 없을 때 계속 재부팅하지 않게 부팅 뒤 UWB_REBOOT_MIN_UP_MS 가
-// 지나야 한다(태그가 없으면 많아야 1분에 한 번)
-// 앵커 A 는 태그와 BLE(가속도)가 붙어 있을 때만 다시 시작한다: 태그가 살아 있는데 UWB 만 끊긴 경우. 낙상 BLE 를 괜히 끊지 않는다
+// 다만 측거가 몇 초 없다고 바로 재부팅하면 안 된다: 넘어져 복도로 나가 몸·벽에 가린 동안 A·B 가 재부팅해 A(낙상 BLE)가 45초,
+// B·C 가 13~17초 끊겼다(11/10 13:14, 태그는 재부팅하지 않았고 계속 측거 중). 그래서 "태그가 살아 있는데 이 앵커만 못 받는" 증거가
+// 있을 때만 재부팅하고, 그 밖에는 UWB_LOST_REBOOT_MS(10분) 동안 아무 측거가 없을 때만 다시 시작한다
+// 앵커 A: 태그와 BLE 가 끊겼다 다시 붙은 뒤(태그 재부팅 → 태그가 1:N 세션을 새로 시작) UWB_RECOVER_MS 동안 측거가 없으면 재부팅.
+// 가려서 측거만 없는 동안에는 기다린다(낙상 BLE 를 끊지 않는다)
 #define UWB_REBOOT_MIN_UP_MS 60000
-static void uwbWatchdog() {
-  uint32_t now = millis();
-  if (!g_sess || now - g_lastOkMs < UWB_RECOVER_MS || now < UWB_REBOOT_MIN_UP_MS || !linked) return;
+static uint32_t g_relinkAt = 0;  // 태그 BLE 다시 연결 시각(0 = 없음). 첫 연결은 세지 않는다
+static bool g_everLinked = false;
+static void uwbReboot(const char *why, uint32_t now) {
   Serial.print("# uwb no range for ");
   Serial.print(now - g_lastOkMs);
-  Serial.println(" ms -> reboot");
+  Serial.print(" ms (");
+  Serial.print(why);
+  Serial.println(") -> reboot");
   Serial.flush();
   delay(50);
   NVIC_SystemReset();
+}
+static void uwbWatchdog() {
+  uint32_t now = millis();
+  if (!g_sess || now < UWB_REBOOT_MIN_UP_MS) return;
+  if (g_relinkAt && (int32_t)(g_lastOkMs - g_relinkAt) > 0) g_relinkAt = 0;  // 다시 붙은 뒤 측거 성공: 세션 정상
+  if (g_relinkAt && linked && now - g_relinkAt > UWB_RECOVER_MS && now - g_lastOkMs > UWB_RECOVER_MS) uwbReboot("tag relinked", now);
+  if (now - g_lastOkMs > UWB_LOST_REBOOT_MS) uwbReboot("long", now);
 }
 // C33 라이브러리에는 멀티캐스트 응답자가 없어 직접 만든다(Stella 의 MulticastResponder 와 같은 값, 11/10 시험 100%)
 class O2mResponder : public UWBSession {
@@ -373,6 +385,10 @@ void tryLink(BLEDevice found) {
       tag = found;
       accel = c;
       linked = true;
+#if USE_UWB
+      if (g_everLinked) g_relinkAt = millis();
+      g_everLinked = true;
+#endif
       haveSeq = false;
       Serial.println("# ble subscribed");
       return;
