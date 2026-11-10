@@ -19,6 +19,7 @@ import paho.mqtt.client as mqtt
 from . import layout as layout_mod
 from .engine import Estimate, Settings, TagTracker
 from .lib import load
+from .median import MedianFilter, MedianSettings
 from .stabilize import StabilizeSettings, Stabilizer
 
 log = logging.getLogger("posserver")
@@ -60,6 +61,16 @@ def settings_from_env() -> Settings:
     s = Settings()
     for name in s.__dataclass_fields__:
         v = os.environ.get("POS_" + name.upper())
+        if v is not None:
+            setattr(s, name, type(getattr(s, name))(float(v)))
+    return s
+
+
+def median_settings_from_env() -> MedianSettings:
+    """MEDIAN_N 처럼 MEDIAN_ + 필드 이름 대문자. MEDIAN_N=1 이면 끈다"""
+    s = MedianSettings()
+    for name in s.__dataclass_fields__:
+        v = os.environ.get("MEDIAN_" + name.upper())
         if v is not None:
             setattr(s, name, type(getattr(s, name))(float(v)))
     return s
@@ -128,6 +139,8 @@ class Service:
         self.tags: dict[str, TagTracker] = {}
         self.stable: dict[str, Stabilizer] = {}
         self.stabilize = stabilize_settings_from_env()
+        self.median_settings = median_settings_from_env()
+        self.median: dict[str, MedianFilter] = {}
         self.seen: dict[str, float] = {}  # 태그 → 마지막 거리 수신(서비스 시계)
         self.unknown_sent: set[str] = set()
         self.lock = threading.Lock()
@@ -175,20 +188,26 @@ class Service:
                 if now - self.seen.get(tag, now) > self.cfg.forget_s:
                     del self.tags[tag]
                     self.stable.pop(tag, None)
+                    self.median.pop(tag, None)
                     continue
                 est = tr.tick(now, self.cfg.period_s)
                 if est is None:
                     continue
                 st = self.stable.setdefault(tag, Stabilizer(self.lay, self.stabilize))
                 shown = None
+                med = self.median.setdefault(tag, MedianFilter(self.median_settings))
                 if est.state == "unknown":
                     st.reset()
+                    med.reset()
                     if tag in self.unknown_sent:
                         continue
                     self.unknown_sent.add(tag)
                 elif est.x is not None and self.stabilize.enabled:
                     weak = est.note == "weak" or est.method.startswith("drop1")
                     shown = st.update(self.lay.to_map(est.x, est.y), est.state, now, self.cfg.period_s, weak)
+                elif est.x is not None:
+                    # 안정화가 꺼져 있으면(기본) 최근 3개 중앙값만 낸다. 상태는 계산 그대로
+                    shown = (med.update(self.lay.to_map(est.x, est.y), now), est.state)
                 out.append(position_message(tag, est, self.lay, now, self.cfg.target_kind, shown))
         return out
 

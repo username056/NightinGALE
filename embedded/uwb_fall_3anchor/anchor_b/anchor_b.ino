@@ -86,7 +86,10 @@ static volatile uint32_t g_lastOkMs = 0;
 // 다만 측거가 몇 초 없다고 바로 재부팅하면 안 된다: 넘어져 복도로 나가 몸·벽에 가린 동안 A·B 가 재부팅해 A(낙상 BLE)가 45초,
 // B·C 가 13~17초 끊겼다(11/10 13:14, 태그는 재부팅하지 않았고 계속 측거 중). 그래서 "태그가 살아 있는데 이 앵커만 못 받는" 증거가
 // 있을 때만 재부팅하고, 그 밖에는 UWB_LOST_REBOOT_MS(10분) 동안 아무 측거가 없을 때만 다시 시작한다
-// 앵커 B: 앵커 C(BLE 중계)는 측거가 되는데 B 만 UWB_RECOVER_MS 동안 못 받으면(태그는 살아 있고 B 만 세션에서 빠짐) 재부팅.
+// 앵커 B: 앵커 C(BLE 중계)는 측거가 되는데 B 만 UWB_B_RECOVER_MS 동안 못 받으면(태그는 살아 있고 B 만 세션에서 빠짐) 재부팅.
+// 10초였을 때 태그가 305호 문 바로 밖에 서면 B(복도 쪽 벽)만 가려져 B 가 멀쩡한데 재부팅했고, 그동안 B·C 가 22초 끊겼다(11/10 15:18).
+// UWB 만 다시 시작하는 방법(스택 재시작·칩 리셋)은 라이브러리에서 되지 않아 시간을 늘린다. 위치는 그동안 A·C 두 앵커로 이어진다
+#define UWB_B_RECOVER_MS 60000
 // 셋 다 못 받으면 태그가 가렸거나 멀어진 것이라 기다린다
 #define UWB_REBOOT_MIN_UP_MS 60000
 static volatile uint32_t g_cOkMs = 0;  // 앵커 C 거리(성공)를 마지막으로 받은 시각
@@ -103,7 +106,7 @@ static void uwbReboot(const char *why, uint32_t now) {
 static void uwbWatchdog() {
   uint32_t now = millis();
   if (!g_sess || now < UWB_REBOOT_MIN_UP_MS) return;
-  if (now - g_lastOkMs > UWB_RECOVER_MS && g_cOkMs && now - g_cOkMs < 3000) uwbReboot("C ok, B not", now);
+  if (now - g_lastOkMs > UWB_B_RECOVER_MS && g_cOkMs && now - g_cOkMs < 3000) uwbReboot("C ok, B not", now);
   if (now - g_lastOkMs > UWB_LOST_REBOOT_MS) uwbReboot("long", now);
 }
 // C33 라이브러리에는 멀티캐스트 응답자가 없어 직접 만든다(Stella 의 MulticastResponder 와 같은 값, 11/10 시험 100%)

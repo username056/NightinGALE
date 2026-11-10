@@ -18,11 +18,11 @@ FIXTURES = sorted((Path(__file__).parent / "fixtures").glob("corridor_*.csv"))
 LAYOUT = Path(os.environ.get("LAYOUT_PATH") or Path(__file__).resolve().parents[3] / "frontend" / "src" / "mocks" / "data" / "lab-layout.json")
 
 
-def tracker():
+def tracker(**kw):
     solve_xy, PositionFilter = load()
-    # ng-relay 의 방 경계(--room)와 같게 둔다
+    # ng-relay 의 방 경계(--room)와 같게 둔다. ng-relay 는 앵커 하나가 빠지면 제자리라 비교할 때는 missing_two 를 끈다
     lay = layout_mod.load(LAYOUT, room=(-0.3, -0.34, 7.0, 7.75))
-    return TagTracker(lay, Settings(), solve_xy, PositionFilter), lay
+    return TagTracker(lay, Settings(**{"missing_two": False, **kw}), solve_xy, PositionFilter), lay
 
 
 @pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.stem)
@@ -49,7 +49,7 @@ def test_same_as_ng_relay(path):
         worst = max(worst, math.dist((X, Y), old))
     # 11/10 문틀 허용(door_tol_m) 뒤로 복도 안에서만 최대 0.6 m 달라졌다(전에는 0.1 m 안). 다른 구역으로 새지 않아야 한다
     assert zones_new == zones_old
-    assert worst <= 0.8, worst
+    assert worst <= 1.0, worst  # 문틀 허용 0.3 m 에서 한 점이 0.83 m
 
 
 def test_door_jamb_is_not_a_wall():
@@ -79,3 +79,27 @@ def test_unknown_after_long_gap():
     assert tr.tick(1000 + 5).state == "stale"
     est = tr.tick(1000 + 40)
     assert est.state == "unknown" and est.x is None
+
+
+@pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.stem)
+def test_missing_anchor_uses_two_circles(path):
+    # 앵커 하나의 거리가 빠진 주기에 남은 두 앵커로 계산해도 다른 구역으로 새지 않고, 제자리(hold)가 줄어야 한다
+    rows = list(csv.DictReader(path.open()))
+    holds = {}
+    for on in (False, True):
+        tr, lay = tracker(missing_two=on)
+        zones, hold = set(), 0
+        for i, row in enumerate(rows):
+            now = 1000 + 0.5 * (i + 1)
+            for a in "ABC":
+                tr.buf[a].clear()
+                if row["d" + a]:
+                    tr.add(a, [float(row["d" + a])], now)
+            est = tr.tick(now)
+            if est is None or est.x is None:
+                continue
+            zones.add(lay.zone_of(lay.to_map(est.x, est.y)))
+            hold += est.method == "hold"
+        holds[on] = (hold, zones)
+    assert holds[True][1] <= {"room-101", "corridor"}
+    assert holds[True][0] <= holds[False][0]

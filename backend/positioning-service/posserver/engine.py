@@ -40,6 +40,9 @@ class Settings:
     drop_tol_m: float = 0.3
     drop_jump_m: float = 1.5
     walk_mps: float = 1.2
+    # 앵커 하나의 거리가 아예 없으면(문 앞에서 앵커 B 가 벽을 따라 가려 측거가 모두 실패, 11/10 15:18 에 48초 멈춤) 남은 두 앵커의
+    # 두 원 교점 중 직전 위치에 가까운 쪽을 쓴다. 문으로는 구역을 바꿀 수 있고 벽은 넘지 않는다. 끄려면 False
+    missing_two: bool = True
 
 
 @dataclass
@@ -166,6 +169,43 @@ class TagTracker:
             return True, "hold", raw, weak
         return False, why, raw, weak
 
+    def _two_circles(self, keep: list[str], d: list[float]):
+        """앵커 둘(keep)의 원 교점 중 쓸 만한 지도 밖 좌표계 위치. 없으면 None. 벽은 넘지 않고(문은 됨) 걸은 만큼만 움직인다"""
+        if self.held is None:
+            return None
+        lay, s = self.lay, self.s
+        last = lay.to_map(self.held.x, self.held.y)
+        pts = [lay.to_map(*v) for v in lay.anchors.values()]
+        home = lay.zone_of((sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)))  # 앵커가 있는 방
+        (x1, y1), (x2, y2) = lay.anchors[keep[0]], lay.anchors[keep[1]]
+        r1, r2 = d
+        D = math.hypot(x2 - x1, y2 - y1)
+        if D < 1e-6:
+            return None
+        a = (r1 * r1 - r2 * r2 + D * D) / (2 * D)
+        h2 = r1 * r1 - a * a
+        h = math.sqrt(h2) if h2 > 0 else 0.0
+        mx, my = x1 + a * (x2 - x1) / D, y1 + a * (y2 - y1) / D
+        best = None
+        waited = (self.now - self.last_accept) if self.last_accept else 0.0
+        for sgn in ((1, -1) if h > 0 else (1,)):
+            px, py = mx + sgn * h * (y2 - y1) / D, my - sgn * h * (x2 - x1) / D
+            P = lay.to_map(px, py)
+            if lay.walls and lay.first_hit(last, P) is not None:
+                continue
+            if lay.zones:
+                z, z0 = lay.zone_of(P), lay.zone_of(last)
+                if z is None:
+                    continue  # 도면 밖(11/10 기록에서 두 원 교점이 건물 밖으로 65번 나갔다)
+                if z != z0 and home not in (z, z0):
+                    continue  # 앵커가 있는 방을 드나들 때만 구역을 바꾼다(복도 → 관계자 외 출입 금지로 새지 않게)
+            dist = math.dist(last, P)
+            if dist > s.drop_jump_m + s.walk_mps * waited:
+                continue
+            if best is None or dist < best[0]:
+                best = (dist, (px, py))
+        return None if best is None else best[1]
+
     # ---- 계산 ----
 
     def tick(self, now: float, dt: float = 0.5) -> Estimate | None:
@@ -183,6 +223,14 @@ class TagTracker:
                 missing.append(a)
         raw, gate, weak = None, "", False
         self.q = None
+        if len(missing) == 1 and s.missing_two and self.held is not None:
+            keep = [a for a in self.names if a != missing[0]]
+            alt = self._two_circles(keep, [(med[a] - s.offset_m) / s.scale for a in keep])
+            if alt is not None:
+                raw, gate, weak = alt, "drop:" + missing[0], True
+                if self.last_accept and now - self.last_accept > s.resume_s:
+                    self.filter = self.Filter(room=self.lay.room)
+                self.last_accept = now
         if not missing:
             d = [(med[a] - s.offset_m) / s.scale for a in self.names]
             r = self.solve_xy([self.lay.anchors[a] for a in self.names], d)
@@ -205,7 +253,7 @@ class TagTracker:
         out = self.filter.update(raw, dt=dt)
         if raw:
             self.last_meas = now
-        weak = raw is not None and self.q is not None and self.q < s.q_weak
+        weak = raw is not None and (gate.startswith("drop:") or (self.q is not None and self.q < s.q_weak))
         if out is not None and (out.state == "degraded" or weak) and self.held is not None:
             a, o = (s.smooth_weak if weak else s.smooth), self.held
             out = type(out)(o.x + a * (out.x - o.x), o.y + a * (out.y - o.y), "degraded",
