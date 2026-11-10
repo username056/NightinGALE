@@ -2,7 +2,7 @@
 
 Portenta C33 한 대에서 UWB Shield 측거와 Wi-Fi 전송(UDP·TCP)을 함께 쓰기 위한 코어 패치와 라이브러리다(S15P31C101-572). 공식 코어에서는 함께 쓸 수 없다([`embedded/README.md`](../README.md)의 C15 시험 기록).
 
-**HTTPS와 Stella 태그, BLE 동시 사용은 아직 시험하지 않았다.** 그래서 계획서의 앵커 A·B 기본 경로는 그대로 BLE 브리지다(계획서 C15).
+이 패치 위에서 Stella 짝과 측거하며 서버에 HTTPS로 보내는 것(34.5분, S15P31C101-583)과, UWB 측거·HTTPS 전송·BLE 수신을 한 보드에서 함께 하는 것(약 49분, S15P31C101-588)을 확인했다([`embedded/README.md`](../README.md) 「공존 패치 위에서 다시」, 「중계 C33: BLE 수신까지 같이」). 그래서 계획서의 앵커 A·B 기본 경로는 Wi-Fi HTTPS 직접 전송이다(계획서 C15, S15P31C101-591).
 
 ## 원인
 
@@ -125,10 +125,14 @@ session.appParams.destinationMacAddr(peerKeep);
 
 ## 아직 확인하지 않은 것
 
-앵커 A·B를 Wi-Fi 경로로 바꾸기 전에 필요한 시험이다.
+2026-11-04·05에 확인한 것은 아래 항목에서 뺐다. 자세한 결과는 [`embedded/README.md`](../README.md)에 있다.
 
-- **HTTPS.** 시험한 것은 UDP와 PC로 보내는 평문 HTTP뿐이다. 서버 경로는 HTTPS이고 첫 TLS 연결이 약 3.1초 걸린다([HTTPS 시험](../c33_https_test/c33_https_test.ino)). HTTP 태스크를 넣었을 때 남은 힙은 약 16 KB였다. UDP만으로는 서버에 바로 갈 수 없어 브리지가 남는다.
-- **Stella 태그와 실제 세션 설정.** C33 앵커와 Stella 태그 여러 대, 실제 채널·주기·슬롯·STS로 30분 이상.
-- **UWB + Wi-Fi + BLE.** C33이 Stella 가속도를 BLE로 받으면서 Wi-Fi로 보내는 구성. BLE는 UART라 SPI 문제와 별개지만 2.4 GHz 안테나를 Wi-Fi와 나눠 쓴다.
+| 항목 | 확인한 것 | 남은 것 |
+|---|---|---|
+| HTTPS | Stella 짝과 측거하며 서버(FD-01)에 1초마다 POST, 34.5분 실패 0, Nginx 재연결(약 17분마다) 2번도 실패 0. 남은 힙 약 12 KB(HTTPS 태스크 스택 8 KB) (S15P31C101-583) | 실제 앵커 측정 형식으로 보내기(S15P31C101-497) |
+| UWB + Wi-Fi + BLE | 중계 C33이 측거·HTTPS 전송·BLE 수신(200 ms마다 10바이트)을 약 49분 함께 함. 재연결 2번, BLE 유실 0, 버스 timeout 0, 남은 힙 11336 (S15P31C101-588) | BLE 끊긴 뒤 재연결, 폰 측거용 BLE(NUS)와 함께 열기 |
+
+- **Stella 태그와 실제 세션 설정.** 위 시험은 Stella 짝 하나와 예제 세션 설정(1:1)이었다. C33 앵커와 Stella 태그 여러 대, 실제 채널·주기·슬롯·STS로 30분 이상은 아직이다.
+- **UWB 시작 실패.** 588에서 처음 빌드는 부팅마다 `could not set app params: 2`로 UWB 시작에 실패했다. 칩에 자기 주소가 `51 07 00…`(8바이트 모드)으로 나갔다. 소스 없는 `libUWBShieldApi.a` 내부 문제로 의심하며 원인은 확정하지 못했다. 코드를 바꿀 때마다 `[UWB] init 0x0`을 확인한다.
 - **Wi-Fi 재연결.** 라이브러리와 예제에 없다. 공유기를 껐다 켜는 시험도 하지 않았다.
 - **업스트림 이슈.** 초안은 포크 `analysis/`에 있고 등록하지 않았다.
