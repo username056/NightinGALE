@@ -87,7 +87,7 @@ fun AlertsScreen(c: AppContainer, openId: String?, onOpen: (String?) -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 Text("${eventKindLabel(e.kind)} · ${p?.name ?: e.emrPatientId}", style = MaterialTheme.typography.titleSmall, color = Gray900)
                                 Text(
-                                    e.occurredAt.toDateTime() + (e.result?.let { " · " + if (it == "FALL") "낙상 맞음" else "낙상 아님" } ?: ""),
+                                    e.occurredAt.toDateTime() + (e.result?.let { " · " + if (e.kind == "exit_approach") "확인됨" else if (it == "FALL") "낙상 맞음" else "낙상 아님" } ?: ""),
                                     style = MaterialTheme.typography.bodySmall, color = Gray700,
                                 )
                             }
@@ -105,6 +105,8 @@ private fun AlertDetail(c: AppContainer, e: SafetyEvent, onBack: () -> Unit) {
     val st by c.store.state.collectAsState()
     val p = st.patient(e.emrPatientId)
     val draft = e.draftId?.let { st.drafts[it] }
+    // 위험 구역 접근(exit_approach)은 낙상 판정이 없다. 버튼은 "확인" 하나, 서버에는 NOT_FALL(열림 → 종료, 후처리 초안 없음)로 보낸다
+    val approach = e.kind == "exit_approach"
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var confirmMsg by remember { mutableStateOf<String?>(null) }
@@ -149,16 +151,20 @@ private fun AlertDetail(c: AppContainer, e: SafetyEvent, onBack: () -> Unit) {
         SectionTitle("현장 확인")
         if (e.result == null && e.closedAt == null) {
             Row(Modifier.padding(horizontal = PagePadding), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryButton("낙상 맞음", Modifier.weight(1f), enabled = !busy) { confirm("FALL") }
-                SecondaryButton("낙상 아님", Modifier.weight(1f), enabled = !busy) { confirm("NOT_FALL") }
+                if (approach) {
+                    PrimaryButton("확인", Modifier.weight(1f), enabled = !busy) { confirm("NOT_FALL") }
+                } else {
+                    PrimaryButton("낙상 맞음", Modifier.weight(1f), enabled = !busy) { confirm("FALL") }
+                    SecondaryButton("낙상 아님", Modifier.weight(1f), enabled = !busy) { confirm("NOT_FALL") }
+                }
             }
         } else {
             AppCard(color = GreenLight) {
-                Text(if (e.result == "FALL") "낙상 맞음으로 확인됨" else if (e.result == "NOT_FALL") "낙상 아님으로 확인됨" else "확인됨", style = MaterialTheme.typography.titleSmall, color = Green)
+                Text(if (approach) "확인됨" else if (e.result == "FALL") "낙상 맞음으로 확인됨" else if (e.result == "NOT_FALL") "낙상 아님으로 확인됨" else "확인됨", style = MaterialTheme.typography.titleSmall, color = Green)
             }
         }
         confirmMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it.startsWith("실패")) Red else Gray500, modifier = Modifier.padding(horizontal = PagePadding, vertical = 4.dp)) }
-        AppCard(color = BlueLight) {
+        if (!approach) AppCard(color = BlueLight) {
             Text("기록 초안", style = MaterialTheme.typography.titleSmall, color = Blue)
             Text(
                 if (e.result == "NOT_FALL") "오경보는 후처리 초안 없이 종료됩니다"
@@ -169,7 +175,8 @@ private fun AlertDetail(c: AppContainer, e: SafetyEvent, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         HorizontalDivider(Modifier.padding(horizontal = PagePadding), color = Gray100)
         Text(
-            if (e.result == "NOT_FALL") "오경보로 확인되어 경보가 종료되었습니다."
+            if (approach) (if (e.result != null || e.closedAt != null) "확인되어 경보가 종료되었습니다." else "확인을 누르면 경보가 종료됩니다.")
+            else if (e.result == "NOT_FALL") "오경보로 확인되어 경보가 종료되었습니다."
             else if (e.status == "closed") "낙상 후처리 기록이 확정되어 경보가 종료되었습니다."
             else "낙상 후처리 기록 초안을 확정하면 이 경보가 닫힙니다.",
             style = MaterialTheme.typography.bodySmall, color = Gray500, modifier = Modifier.padding(PagePadding),
