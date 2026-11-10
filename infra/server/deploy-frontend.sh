@@ -4,9 +4,9 @@
 #   바로 전 버전은 /srv/nightingale/frontend.prev 에 남는다. 되돌리는 방법은 README.md 2-2단계.
 set -euo pipefail
 
-# 목 모드(가짜 데이터). 로그인 API 가 백엔드에 들어오면 false 로 바꾼다 (프론트 담당과 정한다).
-# 한 번만 다르게 올릴 때: VITE_USE_MOCK=false bash deploy-frontend.sh
-USE_MOCK="${VITE_USE_MOCK:-true}"
+# 실서버 모드. 대시보드가 같은 도메인의 /api/·/ws/(Nginx → 백엔드)를 쓴다(S15P31C101-708).
+# 목 모드(브라우저 안 가짜 데이터)로 한 번만 올릴 때: VITE_USE_MOCK=true bash deploy-frontend.sh
+USE_MOCK="${VITE_USE_MOCK:-false}"
 
 DOMAIN=server.example.com
 WEB_DIR=/srv/nightingale/frontend

@@ -1,17 +1,22 @@
 // 시연 시나리오(차팅 계획서)의 305호 김OO(2번 침상)·박OO(1번 침상), 307호 이OO.
-// 시각은 목을 켠 시점 기준으로 만든다. 2단계(라운딩 후 초안 1건, 확인 필요 1건)까지 지난 상태다.
+// 시각은 목을 켠 시점 기준으로 만든다. 2단계(라운딩 후 초안 1건, 확인 필요 1건)까지 지난 상태이고,
+// 307호 이OO 의 앞 기록 하나는 EMR 전송이 실패해 복사를 기다린다.
 import type {
   BindingCandidate,
   DeviceStatus,
-  Draft,
   MonitoringChange,
   Nurse,
   Patient,
+  PatternFinding,
   Position,
   SafetyEvent,
   Visit,
 } from '../api/types.ts'
+import { seoulDate } from '../lib/time.ts'
+import { copyTextOf, mockDraft, setFieldValues, type MockDraft } from './drafts.ts'
 import { mockLayout } from './layout.ts'
+
+const seoulDay = (ms: number) => seoulDate(new Date(ms).toISOString())
 
 export interface MockAccount {
   loginId: string
@@ -22,7 +27,8 @@ export interface MockAccount {
 export interface MockDictation {
   id: string
   text: string
-  nurseName: string
+  /** 녹음한 간호사. 서버처럼 미처리 nurseName 에 이름 대신 이 사번을 싣는다 */
+  staffId: string
   candidates: BindingCandidate[]
   createdAt: string
 }
@@ -38,8 +44,23 @@ export interface MockData {
   visits: Visit[]
   devices: DeviceStatus[]
   monitoring: MonitoringChange[]
-  drafts: Draft[]
+  patterns: PatternFinding[]
+  drafts: MockDraft[]
   dictations: MockDictation[]
+}
+
+/** AI 참고본을 그대로 작성본으로 확정했고 EMR 전송이 실패한 상태로 만든다 */
+function sendFailed(draft: MockDraft, confirmedAt: string): MockDraft {
+  setFieldValues(
+    draft,
+    draft.aiFields.map((f) => ({ fieldKey: f.fieldKey, value: f.value })),
+  )
+  draft.version = 1
+  draft.status = 'SEND_FAILED'
+  draft.confirmedAt = confirmedAt
+  draft.confirmedBy = draft.staffId
+  draft.copyText = copyTextOf(draft.status, draft.fields)
+  return draft
 }
 
 export function createSeed(nowMs: number): MockData {
@@ -168,30 +189,67 @@ export function createSeed(nowMs: number): MockData {
       reason: null,
       since: ago(60),
     })),
-    drafts: [
+    // 307호 이OO 의 보행 속도가 이틀째 평소보다 느리다(주의). 경보는 change 부터라 없다
+    patterns: [
       {
-        id: 'dr-visit-kim-1',
-        version: 1,
-        status: 'draft',
-        source: { kind: 'visit', id: 'v-kim-1' },
-        emrPatientId: 'p-kim',
-        focus: '체위변경',
-        data: '305호 2번 침상. 천골 부위 발적 있음.',
-        action: '우측위로 체위변경함.',
-        response: '(확인 필요)',
-        dictation: '2번 침상 김OO 님 우측위로 체위변경함, 천골 부위 발적 있음',
-        generatedBy: 'llm',
-        fallCheckResult: null,
-        confirmedBy: null,
-        confirmedAt: null,
-        copiedAt: null,
+        emrPatientId: 'p-lee',
+        findingId: 'pf-lee-gait',
+        item: 'gait_speed',
+        level: 'watch',
+        baseline: 0.92,
+        current: 0.78,
+        unit: 'm/s',
+        startedOn: seoulDay(nowMs - 86_400_000),
+        days: 2,
+        quality: 'ok',
+        judgedFor: seoulDay(nowMs - 86_400_000),
+        summary: '보행 속도 0.92 → 0.78 m/s, 2일째',
+        replay: false,
       },
+    ],
+    drafts: [
+      // 라운딩 뒤 검토 대기 초안. 간호사 작성본은 비어 있고 AI 참고본만 있다
+      mockDraft({
+        draftId: 'dr-visit-kim-1',
+        staffId: 'nurse-a',
+        patientId: 'p-kim',
+        templateType: 'ROUNDING',
+        createdAt: ago(9),
+        utterances: [
+          ['NURSE', '김OO 님 우측위로 체위변경해 드릴게요.'],
+          ['NURSE', '천골 부위 발적 있음.'],
+        ],
+        ai: {
+          focus: '체위변경',
+          data: '305호 2번 침상. 천골 부위 발적 있음.',
+          action: '우측위로 체위변경함.',
+          response: null,
+        },
+      }),
+      // EMR 자동 전송이 실패해 직접 붙여 넣어야 하는 기록(SEND_FAILED)
+      sendFailed(
+        mockDraft({
+          draftId: 'dr-visit-lee-1',
+          staffId: 'nurse-b',
+          patientId: 'p-lee',
+          templateType: 'ROUNDING',
+          createdAt: ago(42),
+          utterances: [['NURSE', '이OO 님 활력징후 측정했고 특이사항 없습니다.']],
+          ai: {
+            focus: '활력징후',
+            data: '307호 1번 침상. 활력징후 측정.',
+            action: '활력징후 측정함.',
+            response: '특이사항 없음.',
+          },
+        }),
+        ago(40),
+      ),
     ],
     dictations: [
       {
         id: 'dict-1',
         text: '체위변경함',
-        nurseName: '간호사 A',
+        staffId: 'nurse-a',
         candidates: [candidate(patients[0]), candidate(patients[1])],
         createdAt: ago(10),
       },

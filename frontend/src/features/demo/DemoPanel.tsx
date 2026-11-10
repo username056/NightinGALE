@@ -1,12 +1,53 @@
-// 시연 패널(?demo=1). 시나리오를 한 단계씩 보내고, 경보 생성·근접 주입·센서 끊기를 따로 넣고, 리셋한다(계획서 3절 W5).
+// 시연 패널(?demo=1). 시나리오를 한 단계씩 보내고, 경보 생성·근접 주입·판정 넣기·센서 끊기를 따로 넣고, 리셋한다(계획서 3절 W5).
 // 개발용 API 만 부른다. 화면 상태는 다른 영역처럼 WebSocket 으로 돌아온다.
+// 판정 넣기만 목 전용이다. 실제 서버 입구(POST /api/internal/dev/patterns)는 서비스 키라 스크립트·Swagger 로 넣는다.
 import { useState, type FormEvent } from 'react'
 import { api } from '../../api/endpoints.ts'
-import type { SafetyEventKind } from '../../api/types.ts'
+import type {
+  DevPatternRequest,
+  PatternItem,
+  PatternLevel,
+  SafetyEventKind,
+} from '../../api/types.ts'
+import { seoulDate } from '../../lib/time.ts'
 import type { WardState } from '../../realtime/index.ts'
 import { EVENT_KIND_LABEL } from '../alerts/labels.ts'
+import { PATTERN_LEVEL_LABEL } from '../patients/labels.ts'
 import styles from './DemoPanel.module.css'
 import { SCENARIO } from './scenario.ts'
+
+const PATTERN_ITEM_LABEL: Record<PatternItem, string> = {
+  gait_speed: '보행 속도',
+  activity_range: '활동 반경',
+}
+
+/** 시연용 값. 3일째 평소보다 느려짐·줄어듦. 회복이면 평소 값으로 돌아온다 */
+const PATTERN_SAMPLE: Record<PatternItem, { baseline: number; current: number; unit: string }> = {
+  gait_speed: { baseline: 0.92, current: 0.71, unit: 'm/s' },
+  activity_range: { baseline: 420, current: 260, unit: 'm' },
+}
+
+function samplePattern(
+  emrPatientId: string,
+  item: PatternItem,
+  level: PatternLevel,
+  insufficient: boolean,
+): DevPatternRequest {
+  const { baseline, current, unit } = PATTERN_SAMPLE[item]
+  const days = level === 'recovered' ? 1 : 3
+  const startedOn = seoulDate(new Date(Date.now() - (days - 1) * 86_400_000).toISOString())
+  return {
+    emrPatientId,
+    item,
+    level,
+    baseline,
+    current: level === 'recovered' ? baseline : current,
+    unit,
+    startedOn,
+    days,
+    quality: insufficient ? 'insufficient' : 'ok',
+  }
+}
 
 interface Props {
   ward: WardState
@@ -22,9 +63,12 @@ export function DemoPanel({ ward, onReset }: Props) {
   const firstPatient = ward.patients[0]?.emrPatientId ?? ''
   const [kind, setKind] = useState<SafetyEventKind>('fall_suspected')
   const [eventPatient, setEventPatient] = useState(firstPatient)
-  const [deliver, setDeliver] = useState(true)
   const [nurse, setNurse] = useState(ward.nurses[0]?.id ?? '')
   const [visitPatient, setVisitPatient] = useState(firstPatient)
+  const [patternPatient, setPatternPatient] = useState(firstPatient)
+  const [patternItem, setPatternItem] = useState<PatternItem>('gait_speed')
+  const [patternLevel, setPatternLevel] = useState<PatternLevel>('watch')
+  const [insufficient, setInsufficient] = useState(false)
   const devices = Object.values(ward.devices)
   const [deviceId, setDeviceId] = useState(devices[0]?.deviceId ?? '')
   const device = ward.devices[deviceId]
@@ -94,9 +138,7 @@ export function DemoPanel({ ward, onReset }: Props) {
       <form
         className={styles.row}
         aria-label="경보 생성"
-        onSubmit={submit(() =>
-          api.devEvent({ kind, emrPatientId: eventPatient, deliver: deliver ? undefined : false }),
-        )}
+        onSubmit={submit(() => api.devEvent({ kind, emrPatientId: eventPatient }))}
       >
         <select
           aria-label="경보 종류"
@@ -115,14 +157,6 @@ export function DemoPanel({ ward, onReset }: Props) {
           value={eventPatient}
           onChange={setEventPatient}
         />
-        <label className={styles.check}>
-          <input
-            type="checkbox"
-            checked={!deliver}
-            onChange={(e) => setDeliver(!e.target.checked)}
-          />
-          전달 안 됨
-        </label>
         <button type="submit" className={styles.secondary} disabled={busy}>
           경보
         </button>
@@ -148,6 +182,55 @@ export function DemoPanel({ ward, onReset }: Props) {
         />
         <button type="submit" className={styles.secondary} disabled={busy}>
           도착
+        </button>
+      </form>
+
+      {/* 이상행동 판정(BHV-03) 시연. 경보는 만들지 않는다(서버 개발용 입구와 같다) */}
+      <form
+        className={styles.row}
+        aria-label="판정 넣기"
+        onSubmit={submit(() =>
+          api.devPattern(samplePattern(patternPatient, patternItem, patternLevel, insufficient)),
+        )}
+      >
+        <PatientSelect
+          label="판정 환자"
+          ward={ward}
+          value={patternPatient}
+          onChange={setPatternPatient}
+        />
+        <select
+          aria-label="판정 항목"
+          value={patternItem}
+          onChange={(e) => setPatternItem(e.target.value as PatternItem)}
+        >
+          {Object.entries(PATTERN_ITEM_LABEL).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="판정 단계"
+          value={patternLevel}
+          onChange={(e) => setPatternLevel(e.target.value as PatternLevel)}
+        >
+          {Object.entries(PATTERN_LEVEL_LABEL).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={insufficient}
+            onChange={(e) => setInsufficient(e.target.checked)}
+          />
+          데이터 부족
+        </label>
+        <button type="submit" className={styles.secondary} disabled={busy}>
+          판정
         </button>
       </form>
 

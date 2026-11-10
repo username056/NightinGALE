@@ -37,6 +37,12 @@ export function formatDateTime(iso: string): string {
   return `${p.month}-${p.day} ${p.hour}:${p.minute}`
 }
 
+/** "2026-11-10" (서울 날짜) */
+export function seoulDate(iso: string): string {
+  const p = seoulParts(iso)
+  return `${p.year}-${p.month}-${p.day}`
+}
+
 /** 경과 초. 미래 시각(시계 차이)은 0 으로 본다 */
 export function ageSeconds(iso: string, nowMs: number): number {
   return Math.max(0, Math.floor((nowMs - Date.parse(iso)) / 1000))

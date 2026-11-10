@@ -44,6 +44,25 @@ test('장치가 끊기거나 배터리가 낮으면 요약이 경고로 바뀌�
   await expect.poll(() => summary.textContent).toBe('센서 9/10 · 끊김 1 · 배터리 부족 1')
 })
 
+test('환자에 연결되지 않은 여분 태그는 센서 목록·집계에서 뺀다', async () => {
+  const summary = await openWard()
+  // 서버는 병동에 등록된 장치를 모두 보낸다(시드의 patient-tag-02·03 처럼 아무에게도 달리지 않은 태그 포함)
+  ctx.ward.emit('device.status', {
+    deviceId: 'patient-tag-09',
+    kind: 'patient_tag',
+    label: 'patient-tag-09',
+    online: false,
+    battery: null,
+    lastSeenAt: null,
+  })
+  await new Promise((r) => setTimeout(r, 50))
+  expect(summary).toHaveTextContent('센서 10/10')
+  fireEvent.click(summary)
+  expect(screen.getByRole('list', { name: '센서 연결 상태' })).not.toHaveTextContent(
+    'patient-tag-09',
+  )
+})
+
 test('시연 패널에서 센서를 끊고 다시 연결할 수 있다', async () => {
   const summary = await openWard('/wards/1?demo=1')
   const form = screen.getByRole('form', { name: '센서 연결' })

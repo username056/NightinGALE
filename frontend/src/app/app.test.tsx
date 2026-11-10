@@ -55,13 +55,10 @@ test('WebSocket 으로 온 경보가 배너와 미처리에 반영된다', async
   const banner = await screen.findByRole('alert')
   expect(banner).toHaveTextContent('낙상 의심')
   expect(banner).toHaveTextContent('305호 2번 침상')
-  expect(banner).toHaveTextContent('수신 0대')
-  // 초안이 아직 없는 경보는 미처리에 보이지만 열 수 없다
+  // 현장 확인 전 경보는 미처리에 보이지만 열 수 없다(현장 확인은 앱이 한다)
   const item = await screen.findByRole('button', { name: /낙상 의심 · 김OO/ })
   expect(item).toBeDisabled()
-  expect(item).toHaveTextContent('초안 준비 전')
-  // 목은 1.5초 뒤 폰 2대 수신으로 바꾼다
-  expect(await screen.findByText('수신 2대', {}, { timeout: 3000 })).toBeInTheDocument()
+  expect(item).toHaveTextContent('현장 확인 전')
 
   ctx.ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-kim' })
   expect(await screen.findByText(/^간호사 B 도착 · \d{2}:\d{2}$/)).toBeInTheDocument()

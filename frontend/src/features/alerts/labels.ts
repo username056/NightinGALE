@@ -1,4 +1,16 @@
-import type { SafetyEventKind } from '../../api/types.ts'
+import type { SafetyEvent, SafetyEventKind } from '../../api/types.ts'
+
+/**
+ * 아직 누가 가서 봐야 하는 경보(현장 확인 전, open). 배너·경보음·지도 마커는 이것만 쓴다.
+ * 앱이 현장 확인한(confirmed) 경보는 후속 기록 확정만 남아 환자 카드에만 보인다
+ */
+export const needsResponse = (event: Pick<SafetyEvent, 'status'>) => event.status === 'open'
+
+/** 경보 장소. 서버는 병실 이름과 침상 번호만 싣는다. 예) 305호 2번 침상 */
+export function eventPlace(event: Pick<SafetyEvent, 'roomLabel' | 'bedNo'>): string {
+  const bed = event.bedNo !== null ? `${event.bedNo}번 침상` : null
+  return [event.roomLabel, bed].filter(Boolean).join(' ')
+}
 
 export const EVENT_KIND_LABEL: Record<SafetyEventKind, string> = {
   fall: '낙상',

@@ -51,6 +51,15 @@
   background: color-mix(in srgb, var(--stripe) 12%, var(--color-surface));
 }
 
+/* 현장 확인을 마치고 후속 기록만 남은 경보. 급하지 않으니 띠·글자를 회색으로 */
+.card[data-followup] {
+  --stripe: var(--color-border);
+}
+
+.card[data-followup] .alert {
+  color: var(--color-muted);
+}
+
 .card[data-alert][aria-pressed='true'] {
   background: var(--color-selected);
 }
@@ -87,6 +96,30 @@
   color: var(--alert-pattern-ink);
 }
 
+/* 이상행동 판정. 주의는 경보보다 약하게, 변화는 패턴 경보 색, 회복은 회색 */
+.pattern {
+  font-size: 12px;
+  color: var(--alert-pattern-ink);
+}
+
+.pattern[data-level='change'] {
+  font-weight: 600;
+}
+
+.pattern[data-level='recovered'] {
+  color: var(--color-muted);
+}
+
+/* 측정 공백이 많아 근거가 약함. 활동 감소로 읽지 않게 알린다 */
+.weak {
+  color: var(--color-warning);
+}
+
+.replay {
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
 /* 감시 안 됨. 경보처럼 급하지 않으니 회색으로 */
 .unmonitored {
   font-size: 12px;
@@ -121,6 +154,10 @@
 
 :global([data-density='far']) .alert {
   font-size: 17px;
+}
+
+:global([data-density='far']) .pattern {
+  font-size: 15px;
 }
 
 :global([data-density='far']) .line {

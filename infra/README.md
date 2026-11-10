@@ -179,11 +179,11 @@ ssh -i <키 경로>/server-key.pem -L 15432:127.0.0.1:5432 -L 19001:127.0.0.1:90
 
 | 확인 | 방법 | 기대 결과 |
 |---|---|---|
-| 대시보드 | 브라우저에서 `https://server.example.com` | 로그인 화면. 목 모드 계정 `nurse01` / `demo1234`(Mock EMR 시드와 같음)로 병동 화면까지 들어간다 |
+| 대시보드 | 브라우저에서 `https://server.example.com` | 로그인 화면. Mock EMR 간호사 계정(`nurse01` / `demo1234` 등)으로 병동 화면까지 들어간다 |
 | 새로고침 | `/login`, `/wards/1` 에서 새로고침 | 404 없이 같은 화면 |
 | 캐시 | `curl -sI https://server.example.com/` 와 `/assets/` 아래 파일 | `index.html` 은 `no-cache`, assets 는 `immutable` |
 
-**목 모드**: 지금은 `VITE_USE_MOCK=true` 로 빌드한다. 화면 데이터는 서버가 아니라 브라우저 안의 가짜 데이터다. 로그인 API 가 백엔드에 들어오면 `deploy-frontend.sh` 의 `USE_MOCK` 기본값을 `false` 로 바꿔 MR 로 올린다 (바꾸는 시점은 프론트 담당과 정한다).
+**실서버 모드**: `VITE_USE_MOCK=false`(기본)로 빌드한다. 화면은 같은 도메인의 `/api/`·`/ws/`(Nginx → 백엔드)에서 실제 데이터를 받는다(S15P31C101-708). 목 시연 패널(`?demo=1`)은 실서버 모드에서 뜨지 않는다. 브라우저 안 가짜 데이터로 한 번만 올릴 때는 `VITE_USE_MOCK=true bash deploy-frontend.sh`.
 
 **되돌리기**: 바로 전 버전으로 돌린다.
 

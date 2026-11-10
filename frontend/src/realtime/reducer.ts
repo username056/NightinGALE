@@ -2,14 +2,17 @@
 import type {
   DeviceStatus,
   MonitoringChange,
+  IsoTime,
   Nurse,
   Patient,
+  PatternFinding,
   Position,
   SafetyEvent,
   Visit,
   WardLayout,
   WardSnapshot,
 } from '../api/types.ts'
+import { seoulDate } from '../lib/time.ts'
 import type { Envelope, WardMessage } from './envelope.ts'
 
 export interface WardState {
@@ -20,6 +23,10 @@ export interface WardState {
   layout: WardLayout
   nurses: Nurse[]
   patients: Patient[]
+  /** 환자 명단이 EMR 장애로 오래됐거나 비었다(스냅샷 emrStale). 재연결해 스냅샷을 다시 받을 때 바뀐다 */
+  emrStale: boolean
+  /** 환자 명단을 EMR 에서 마지막으로 읽은 시각. 읽은 적 없으면 null */
+  emrFetchedAt: IsoTime | null
   /** targetId → 위치 */
   positions: Record<string, Position>
   /** eventId → 닫히지 않은 경보 */
@@ -30,6 +37,8 @@ export interface WardState {
   devices: Record<string, DeviceStatus>
   /** emrPatientId → 감시 상태 */
   monitoring: Record<string, MonitoringChange>
+  /** `${emrPatientId}:${item}` → 마지막 이상행동 판정 */
+  patterns: Record<string, PatternEntry>
   /** 미처리 목록을 다시 조회해야 할 때마다 1씩 오른다. 미처리 자체는 REST 로 받는다 */
   pendingRevision: number
   /** EMR 이 바뀌어 환자 목록을 다시 조회해야 할 때마다 1씩 오른다(patient.changed) */
@@ -48,23 +57,52 @@ export interface AnchorSignal {
   lastDistanceCm: number | null
 }
 
+/** 판정과 받은 날(Asia/Seoul YYYY-MM-DD). 회복은 받은 날만 보인다(서버 스냅샷 규칙과 같다) */
+export interface PatternEntry {
+  finding: PatternFinding
+  receivedOn: string
+}
+
+export const patternKey = (f: Pick<PatternFinding, 'emrPatientId' | 'item'>) =>
+  `${f.emrPatientId}:${f.item}`
+
 export const SIGNAL_WINDOW_MS = 10_000
 
 const isOkRange = (r: { status: number; distanceCm: number }) =>
   r.status === 0 && r.distanceCm !== 0xffff
 
+/** 서버에 등록된 배치가 없을 때(스냅샷 layout=null). 지도는 빈 칸으로 그린다 */
+export const EMPTY_LAYOUT: WardLayout = {
+  configVersion: '',
+  unit: 'm',
+  bounds: [0, 0, 10, 10],
+  zones: [],
+  walls: [],
+  anchors: [],
+  beds: [],
+  doors: [],
+  mmwaveSensors: [],
+}
+
 function byKey<T>(items: T[], key: (item: T) => string): Record<string, T> {
   return Object.fromEntries(items.map((item) => [key(item), item]))
 }
 
-export function fromSnapshot(s: WardSnapshot): WardState {
+/** receivedAt 은 스냅샷을 받은 시각. 스냅샷의 판정은 그날 받은 것으로 본다 */
+export function fromSnapshot(
+  s: WardSnapshot,
+  receivedAt: IsoTime = new Date().toISOString(),
+): WardState {
+  const receivedOn = seoulDate(receivedAt)
   return {
     wardId: s.wardId,
     wardName: s.wardName,
     seq: s.seq,
-    layout: s.layout,
+    layout: s.layout ?? EMPTY_LAYOUT,
     nurses: s.nurses,
     patients: s.patients,
+    emrStale: s.emrStale,
+    emrFetchedAt: s.emrFetchedAt,
     positions: byKey(s.positions, (p) => p.targetId),
     openEvents: byKey(
       s.openEvents.filter((e) => !e.closedAt),
@@ -73,6 +111,9 @@ export function fromSnapshot(s: WardSnapshot): WardState {
     lastVisits: byKey(s.lastVisits, (v) => v.emrPatientId),
     devices: byKey(s.devices, (d) => d.deviceId),
     monitoring: byKey(s.monitoring, (m) => m.emrPatientId),
+    patterns: Object.fromEntries(
+      (s.patterns ?? []).map((finding) => [patternKey(finding), { finding, receivedOn }]),
+    ),
     pendingRevision: 0,
     patientsRevision: 0,
     anchorSignals: {},
@@ -130,6 +171,12 @@ export function applyMessage(state: WardState, env: Envelope): WardState {
         ...next,
         monitoring: { ...state.monitoring, [msg.payload.emrPatientId]: msg.payload },
       }
+
+    case 'pattern.detected': {
+      // 나중에 받은 판정이 이긴다(서버 PatternStates 와 같다)
+      const entry: PatternEntry = { finding: msg.payload, receivedOn: seoulDate(env.ts) }
+      return { ...next, patterns: { ...state.patterns, [patternKey(msg.payload)]: entry } }
+    }
 
     case 'patient.changed':
       return { ...next, patientsRevision: state.patientsRevision + 1 }

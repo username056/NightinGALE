@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import { envelope, eventFixture, positionFixture, snapshotFixture } from '../test/fixtures.ts'
+import {
+  envelope,
+  eventFixture,
+  patternFixture,
+  positionFixture,
+  snapshotFixture,
+} from '../test/fixtures.ts'
 import { applyMessage, fromSnapshot, ingest } from './reducer.ts'
 
 const base = () =>
@@ -30,6 +36,18 @@ describe('fromSnapshot', () => {
     expect(state.lastVisits['p-kim'].nurseName).toBe('간호사 A')
     expect(state.pendingRevision).toBe(0)
     expect(state.patientsRevision).toBe(0)
+  })
+
+  test('판정은 환자·항목 키로 두고 스냅샷을 받은 날을 받은 날로 본다', () => {
+    const state = fromSnapshot(
+      snapshotFixture({ patterns: [patternFixture()] }),
+      // 서울 11-11 00:30
+      '2026-11-10T15:30:00Z',
+    )
+    expect(state.patterns['p-kim:gait_speed']).toEqual({
+      finding: patternFixture(),
+      receivedOn: '2026-11-11',
+    })
   })
 })
 
@@ -87,21 +105,21 @@ describe('applyMessage: 종류별', () => {
     expect(next.pendingRevision).toBe(1)
   })
 
-  test('safety.event.updated 는 수신·도착을 반영한다', () => {
+  test('safety.event.updated 는 도착·현장 확인을 반영한다', () => {
     const next = applyMessage(
       base(),
       envelope(
         11,
         'safety.event.updated',
         eventFixture({
-          receivedCount: 2,
-          arrivedBy: '간호사 B',
+          status: 'confirmed',
+          result: 'FALL',
+          arrivedBy: 'nurse-b',
           arrivedAt: '2026-10-28T12:42:00Z',
         }),
       ),
     )
-    expect(next.openEvents['ev-1'].receivedCount).toBe(2)
-    expect(next.openEvents['ev-1'].arrivedBy).toBe('간호사 B')
+    expect(next.openEvents['ev-1']).toMatchObject({ status: 'confirmed', arrivedBy: 'nurse-b' })
   })
 
   test('safety.event.updated 에 closedAt 이 있으면 열린 경보에서 뺀다', () => {
@@ -163,6 +181,37 @@ describe('applyMessage: 종류별', () => {
       status: 'not_monitoring',
       reason: 'tag_unlinked',
     })
+  })
+
+  test('pattern.detected 는 환자·항목별로 덮어쓰고 받은 날을 둔다', () => {
+    const gait = applyMessage(base(), envelope(11, 'pattern.detected', patternFixture()))
+    const range = applyMessage(
+      gait,
+      envelope(
+        12,
+        'pattern.detected',
+        patternFixture({ item: 'activity_range', summary: '활동 반경 420 → 260 m, 3일째' }),
+      ),
+    )
+    const recovered = applyMessage(
+      range,
+      envelope(
+        13,
+        'pattern.detected',
+        patternFixture({ level: 'recovered', summary: '보행 속도 회복' }),
+      ),
+    )
+
+    expect(Object.keys(recovered.patterns).sort()).toEqual([
+      'p-kim:activity_range',
+      'p-kim:gait_speed',
+    ])
+    expect(recovered.patterns['p-kim:gait_speed']).toEqual({
+      finding: expect.objectContaining({ level: 'recovered', summary: '보행 속도 회복' }),
+      // 봉투 ts 2026-10-28T12:40Z 는 서울 21:40
+      receivedOn: '2026-10-28',
+    })
+    expect(recovered.patterns['p-kim:activity_range'].finding.level).toBe('watch')
   })
 
   test('patient.changed 는 환자 목록을 다시 부르게 한다', () => {

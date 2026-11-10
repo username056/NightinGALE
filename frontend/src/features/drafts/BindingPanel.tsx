@@ -3,9 +3,10 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '../../api/endpoints.ts'
-import type { PendingItem } from '../../api/types.ts'
+import type { Nurse, PendingItem } from '../../api/types.ts'
 import { formatAgo } from '../../lib/time.ts'
 import styles from './BindingPanel.module.css'
+import { nurseName } from './format.ts'
 
 type BindingItem = Extract<PendingItem, { kind: 'binding_needed' }>
 
@@ -21,11 +22,13 @@ interface Props {
   /** 미처리에서 찾은 항목. 다른 곳에서 먼저 처리했으면 없다 */
   item: BindingItem | undefined
   pendingItems: PendingItem[]
+  /** 서버는 구술한 간호사를 사번으로 싣는다. 이름은 병동 간호사 명단에서 찾는다 */
+  nurses: Nurse[]
   now: number
   onDraftReady(draftId: string): void
 }
 
-export function BindingPanel({ item, pendingItems, now, onDraftReady }: Props) {
+export function BindingPanel({ item, pendingItems, nurses, now, onDraftReady }: Props) {
   const [chosen, setChosen] = useState<string | null>(null)
   const [waiting, setWaiting] = useState<Waiting | null>(null)
   const resolve = useMutation({
@@ -70,7 +73,7 @@ export function BindingPanel({ item, pendingItems, now, onDraftReady }: Props) {
         onSuccess: () =>
           setWaiting({
             emrPatientId: candidate.emrPatientId,
-            name: candidate.name,
+            name: candidate.name ?? candidate.emrPatientId,
             text: item.text,
             known,
           }),
@@ -82,7 +85,8 @@ export function BindingPanel({ item, pendingItems, now, onDraftReady }: Props) {
     <div className={styles.binding}>
       <p className={styles.quote}>"{item.text}"</p>
       <p className={styles.hint}>
-        {item.nurseName} · {formatAgo(item.createdAt, now)} · 구술만으로 환자를 정하지 못했습니다
+        {nurseName(nurses, item.nurseName)} · {formatAgo(item.createdAt, now)} · 구술만으로 환자를
+        정하지 못했습니다
       </p>
 
       <fieldset className={styles.candidates} disabled={resolve.isPending}>
@@ -96,10 +100,9 @@ export function BindingPanel({ item, pendingItems, now, onDraftReady }: Props) {
               checked={chosen === c.emrPatientId}
               onChange={() => setChosen(c.emrPatientId)}
             />
-            <strong>{c.name}</strong>
-            <span>
-              {c.roomLabel} {c.bedLabel}
-            </span>
+            {/* EMR 장애·연결 없는 태그면 이름·병실·침상이 비어 온다 */}
+            <strong>{c.name ?? c.emrPatientId}</strong>
+            <span>{[c.roomLabel, c.bedLabel].filter(Boolean).join(' ')}</span>
           </label>
         ))}
       </fieldset>

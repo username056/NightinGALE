@@ -1,4 +1,5 @@
-// 미처리 → 초안 확인·수정 → 확정 → 복사 → 미처리에서 빠짐(FE-06, 383 완료 기준).
+// 미처리 → 초안 확인·수정 → 확정 → EMR 자동 전송(실패하면 복사) → 미처리에서 빠짐(FE-06, 383 완료 기준).
+// 초안 모양·상태는 백엔드 DraftReviewResponse 와 같다.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import type { FakeOptions } from '../../platform/index.ts'
@@ -6,15 +7,20 @@ import { setupMockApp } from '../../test/mockApp.tsx'
 
 const { ctx, renderApp } = setupMockApp()
 
-async function openSeedDraft(platform?: FakeOptions) {
+/** 확정 → 전송 시작 → 결과(목 SEND_DELAY_MS 두 번) + 초안 다시 부르기(2초) */
+const SEND_TIMEOUT = { timeout: 4000 }
+
+async function openDraft(name: RegExp, platform?: FakeOptions) {
   const app = renderApp('/wards/1', { signedIn: true, platform })
   await screen.findByText('실시간')
   const list = await screen.findByRole('list', { name: '미처리 목록' })
-  fireEvent.click(within(list).getByRole('button', { name: /김OO · 305호 2번 침상/ }))
+  fireEvent.click(await within(list).findByRole('button', { name }))
   const panel = await screen.findByRole('region', { name: '간호기록 초안' })
   await within(panel).findByRole('complementary', { name: '서버가 정한 값' })
   return { ...app, list, panel }
 }
+
+const openSeedDraft = (platform?: FakeOptions) => openDraft(/김OO · 305호 2번 침상/, platform)
 
 const field = (panel: HTMLElement, label: RegExp) =>
   within(panel).getByLabelText(label) as HTMLInputElement
@@ -24,34 +30,58 @@ test('서버가 정한 값은 읽기 전용으로, 구술 원문은 DAR 옆에 �
   const source = within(panel).getByRole('complementary', { name: '서버가 정한 값' })
 
   expect(source).toHaveTextContent('검토 중')
-  expect(source).toHaveTextContent('방문 중 구술')
+  expect(source).toHaveTextContent('라운딩 기록')
+  expect(source).toHaveTextContent('간호사 A')
   expect(source).toHaveTextContent('AI 초안')
-  expect(within(source).getByText(/우측위로 체위변경함, 천골 부위 발적 있음/)).toBeVisible()
+  expect(within(source).getByText(/천골 부위 발적 있음/)).toBeVisible()
   expect(within(source).queryByRole('textbox')).not.toBeInTheDocument()
+  // 간호사 작성본이 비어 있어 AI 참고본으로 채워 보인다
   expect(field(panel, /Focus/)).toHaveValue('체위변경')
+  // 확정자는 토큰으로 정하므로 고르지 않는다
+  expect(within(panel).queryByLabelText('확정자')).not.toBeInTheDocument()
 })
 
-test('(확인 필요)가 남으면 확정할 수 없다', async () => {
+test('필수 칸(Focus)이 비면 확정할 수 없다', async () => {
   const { panel } = await openSeedDraft()
 
-  expect(within(panel).getByText('확인 필요', { selector: 'span span' })).toBeInTheDocument()
+  fireEvent.change(field(panel, /Focus/), { target: { value: '' } })
   expect(within(panel).getByRole('list', { name: '확정 전 확인할 것' })).toHaveTextContent(
-    'R (Response)에 (확인 필요)가 남아 있습니다',
+    'Focus을(를) 채우세요',
   )
-  expect(within(panel).getByRole('button', { name: '확정' })).toBeDisabled()
+  expect(within(panel).getByRole('button', { name: '저장하고 확정' })).toBeDisabled()
 })
 
-test('고치고 확정한 뒤 복사하면 미처리에서 빠진다', async () => {
+test('고쳐 확정하면 EMR 로 보내고, 저장되면 미처리에서 빠진다', async () => {
+  const { panel, list } = await openSeedDraft()
+
+  fireEvent.change(field(panel, /R \(Response\)/), { target: { value: '통증 호소 없음.' } })
+  fireEvent.click(within(panel).getByRole('button', { name: '저장하고 확정' }))
+
+  expect(await within(panel).findByText('EMR 저장됨', {}, SEND_TIMEOUT)).toBeInTheDocument()
+  expect(within(panel).getByText(/간호사 A ·/)).toBeInTheDocument()
+  expect(within(panel).getByText('통증 호소 없음.')).toBeInTheDocument()
+  // 서버에 남은 작성본은 화면에서 채운 AI 값까지 포함한다
+  expect(ctx.ward.draft('dr-visit-kim-1')?.fields.map((f) => f.value)).toEqual([
+    '체위변경',
+    '305호 2번 침상. 천골 부위 발적 있음.',
+    '우측위로 체위변경함.',
+    '통증 호소 없음.',
+  ])
+  await waitFor(() =>
+    expect(within(list).queryByRole('button', { name: /김OO/ })).not.toBeInTheDocument(),
+  )
+  expect(within(panel).queryByRole('button', { name: '복사' })).not.toBeInTheDocument()
+})
+
+test('EMR 전송이 실패하면 복사해 붙여 넣고, 복사하면 미처리에서 빠진다', async () => {
+  ctx.ward.emrSend = 'fail'
   const { panel, list, platform } = await openSeedDraft()
 
   fireEvent.change(field(panel, /R \(Response\)/), { target: { value: '통증 호소 없음.' } })
-  // 확정자는 로그인한 간호사가 기본값
-  expect(within(panel).getByLabelText('확정자')).toHaveValue('nurse-a')
   fireEvent.click(within(panel).getByRole('button', { name: '저장하고 확정' }))
-
-  expect(await within(panel).findByText('확정 · 복사 전')).toBeInTheDocument()
-  expect(within(panel).getByText(/간호사 A ·/)).toBeInTheDocument()
-  expect(await within(list).findByRole('button', { name: /복사 안 함/ })).toBeInTheDocument()
+  expect(
+    await within(panel).findByText('EMR 전송 실패 · 복사 필요', {}, SEND_TIMEOUT),
+  ).toBeInTheDocument()
 
   fireEvent.click(within(panel).getByRole('button', { name: '복사' }))
   expect(await within(panel).findByRole('status')).toHaveTextContent('복사했습니다')
@@ -67,30 +97,40 @@ test('고치고 확정한 뒤 복사하면 미처리에서 빠진다', async () 
 })
 
 test('자동 복사가 안 되면 글을 선택해 두고 직접 복사하게 한다', async () => {
-  ctx.ward.confirmDraft('dr-visit-kim-1', { version: 1, confirmedBy: 'nurse-a' })
-  const { panel, list } = await openSeedDraft({ copyResult: 'unavailable' })
+  // 시드의 이OO 기록은 EMR 전송이 실패해 있다
+  const { panel, list } = await openDraft(/이OO · 307호/, { copyResult: 'unavailable' })
 
   fireEvent.click(within(panel).getByRole('button', { name: '복사' }))
   const text = await within(panel).findByRole('textbox', { name: '복사할 기록' })
-  expect((text as HTMLTextAreaElement).value).toContain('Focus: 체위변경')
+  expect((text as HTMLTextAreaElement).value).toContain('Focus: 활력징후')
   expect(within(panel).getByText(/HTTPS 아님/)).toBeInTheDocument()
 
   fireEvent.click(within(panel).getByRole('button', { name: '직접 복사했습니다' }))
   expect(await within(panel).findByText('복사함')).toBeInTheDocument()
   await waitFor(() =>
-    expect(within(list).queryByRole('button', { name: /복사 안 함/ })).not.toBeInTheDocument(),
+    expect(within(list).queryByRole('button', { name: /이OO/ })).not.toBeInTheDocument(),
   )
+})
+
+test('EMR 저장 여부를 모르면 다시 보낼 수 있다', async () => {
+  ctx.ward.emrSend = 'unknown'
+  const { panel } = await openSeedDraft()
+
+  fireEvent.change(field(panel, /R \(Response\)/), { target: { value: '통증 호소 없음.' } })
+  fireEvent.click(within(panel).getByRole('button', { name: '저장하고 확정' }))
+  expect(await within(panel).findByText('EMR 저장 여부 모름', {}, SEND_TIMEOUT)).toBeInTheDocument()
+
+  ctx.ward.emrSend = 'ok'
+  fireEvent.click(within(panel).getByRole('button', { name: 'EMR 로 다시 보내기' }))
+  expect(await within(panel).findByText('EMR 저장됨', {}, SEND_TIMEOUT)).toBeInTheDocument()
 })
 
 test('다른 곳에서 먼저 고쳤으면 최신본을 다시 불러오고 알린다', async () => {
   const { panel } = await openSeedDraft()
-  // 앱에서 먼저 고침
-  ctx.ward.updateDraft('dr-visit-kim-1', {
-    version: 1,
-    focus: '피부 손상 위험',
-    data: '천골 발적',
-    action: '체위변경',
-    response: '(확인 필요)',
+  // 다른 PC 에서 먼저 고침
+  ctx.ward.updateDraftFields('dr-visit-kim-1', {
+    version: 0,
+    fields: [{ fieldKey: 'focus', value: '피부 손상 위험' }],
   })
 
   fireEvent.change(field(panel, /Focus/), { target: { value: '내가 고친 값' } })
@@ -100,32 +140,32 @@ test('다른 곳에서 먼저 고쳤으면 최신본을 다시 불러오고 알�
   await waitFor(() => expect(field(panel, /Focus/)).toHaveValue('피부 손상 위험'))
 })
 
-test('경보 처리 기록은 낙상 확인 결과를 고르고, 오경보면 사유를 받는다', async () => {
+test('낙상 경보는 앱 현장 확인 뒤 후속 기록 초안으로 오고, 확정하면 경보가 닫힌다', async () => {
   renderApp('/wards/1', { signedIn: true })
   await screen.findByText('실시간')
   ctx.ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-park' })
-  ctx.ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-park' })
 
   const list = await screen.findByRole('list', { name: '미처리 목록' })
-  const item = await within(list).findByRole('button', { name: /낙상 의심 · 박OO/ })
-  await waitFor(() => expect(item).toBeEnabled(), { timeout: 3000 })
+  // 현장 확인 전 경보는 웹에서 열지 않는다(현장 확인은 앱이 한다)
+  expect(await within(list).findByRole('button', { name: /낙상 의심 · 박OO/ })).toBeDisabled()
+
+  ctx.ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-park' })
+  const item = await within(list).findByRole(
+    'button',
+    { name: /박OO · 305호 1번 침상/ },
+    { timeout: 3000 },
+  )
   fireEvent.click(item)
 
   const panel = await screen.findByRole('region', { name: '간호기록 초안' })
-  const fallCheck = await within(panel).findByRole('radiogroup', { name: '낙상 확인 결과' })
-  // 구술에서 뽑은 값이 기본으로 골라져 있다
-  expect(within(fallCheck).getByRole('radio', { name: '스스로 앉음' })).toBeChecked()
+  const source = await within(panel).findByRole('complementary', { name: '서버가 정한 값' })
+  expect(source).toHaveTextContent('낙상 후속 기록')
+  expect(source).toHaveTextContent('간호사 B')
+  expect(within(panel).queryByRole('radiogroup')).not.toBeInTheDocument()
 
   fireEvent.change(field(panel, /R \(Response\)/), { target: { value: '안정됨.' } })
-  fireEvent.click(within(fallCheck).getByRole('radio', { name: '오경보' }))
-  expect(within(panel).getByRole('list', { name: '확정 전 확인할 것' })).toHaveTextContent(
-    '오경보 사유를 적으세요',
-  )
-  fireEvent.change(field(panel, /오경보 사유/), { target: { value: '보호자가 바닥에 누움' } })
   fireEvent.click(within(panel).getByRole('button', { name: '저장하고 확정' }))
 
-  expect(await within(panel).findByText('확정 · 복사 전')).toBeInTheDocument()
-  expect(within(panel).getByText('오경보')).toBeInTheDocument()
-  // 경보 처리 기록을 확정하면 경보가 닫힌다
   expect(await screen.findByText('열린 경보 없음')).toBeInTheDocument()
+  expect(await within(panel).findByText('EMR 저장됨', {}, SEND_TIMEOUT)).toBeInTheDocument()
 })

@@ -14,10 +14,13 @@ export const ESCALATION_SECONDS: Record<AlertPriority, [number, number]> = {
 }
 
 export function escalationOf(
-  event: Pick<SafetyEvent, 'kind' | 'occurredAt' | 'arrivedBy'>,
+  event: Pick<SafetyEvent, 'kind' | 'occurredAt' | 'arrivedBy'> & {
+    status?: SafetyEvent['status']
+  },
   nowMs: number,
 ): Escalation {
-  if (event.arrivedBy) return 0
+  // 도착했거나 현장 확인까지 끝났으면 더 기다리는 것이 아니다
+  if (event.arrivedBy || (event.status && event.status !== 'open')) return 0
   const s = ageSeconds(event.occurredAt, nowMs)
   const [first, second] = ESCALATION_SECONDS[EVENT_PRIORITY[event.kind]]
   return s >= second ? 2 : s >= first ? 1 : 0

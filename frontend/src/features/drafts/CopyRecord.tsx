@@ -1,4 +1,4 @@
-// 확정한 기록을 EMR 입력창에 붙여 넣도록 복사한다. 클립보드에 넣은 뒤에만 copied 를 알린다.
+// EMR 자동 전송이 실패한(SEND_FAILED) 기록을 입력창에 붙여 넣도록 복사한다. 클립보드에 넣은 뒤에만 copied 를 알린다.
 // http 주소나 권한 거부로 자동 복사가 안 되면 글을 선택해 두고 직접 복사하게 한다(계획서 9절).
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
@@ -6,7 +6,7 @@ import { api } from '../../api/endpoints.ts'
 import type { Draft } from '../../api/types.ts'
 import { usePlatform, type CopyResult } from '../../platform/index.ts'
 import styles from './CopyRecord.module.css'
-import { toEmrText } from './format.ts'
+import { refreshPending } from '../pending/usePending.ts'
 import { draftKey } from './useDraft.ts'
 
 const MANUAL_REASON: Record<Exclude<CopyResult, 'copied'>, string> = {
@@ -19,18 +19,23 @@ export function CopyRecord({ draft }: { draft: Draft }) {
   const queryClient = useQueryClient()
   const [manual, setManual] = useState<Exclude<CopyResult, 'copied'> | null>(null)
   const [justCopied, setJustCopied] = useState(false)
-  const text = toEmrText(draft)
+  // 서버는 SEND_FAILED·COPIED 초안에 붙여 넣을 글(copyText)을 만들어 준다
+  const text = draft.copyText ?? ''
 
   const markCopied = useMutation({
-    mutationFn: () => api.markCopied(draft.id),
-    onSuccess: (saved) => queryClient.setQueryData(draftKey(saved.id), saved),
+    mutationFn: () => api.markCopied(draft.draftId),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: draftKey(draft.draftId) }),
+        refreshPending(queryClient),
+      ]),
   })
 
   const done = () => {
     setManual(null)
     setJustCopied(true)
     // 다시 복사할 때는 서버에 또 알리지 않는다
-    if (draft.status === 'confirmed') markCopied.mutate()
+    if (draft.status === 'SEND_FAILED') markCopied.mutate()
   }
 
   const copy = async () => {
@@ -49,7 +54,7 @@ export function CopyRecord({ draft }: { draft: Draft }) {
           disabled={markCopied.isPending}
           onClick={() => void copy()}
         >
-          {draft.status === 'copied' ? '다시 복사' : '복사'}
+          {draft.status === 'COPIED' ? '다시 복사' : '복사'}
         </button>
         {justCopied && !markCopied.isPending && !markCopied.isError && (
           <span role="status" className={styles.ok}>

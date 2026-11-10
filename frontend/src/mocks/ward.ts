@@ -6,51 +6,61 @@ import type {
   DevEventRequest,
   DevMonitoringRequest,
   DevPatientRequest,
+  DevPatternRequest,
   DevProximityRequest,
   Draft,
   DraftConfirm,
-  DraftUpdate,
+  DraftConfirmResult,
+  DraftCopyResult,
+  DraftFieldsUpdate,
+  DraftUpdateResult,
   LoginRequest,
   LoginResponse,
   MonitoringChange,
   MonitoringReason,
   Patient,
+  PatternFinding,
   PendingItem,
   PendingList,
   Position,
-  PositionState,
   SafetyEvent,
-  UwbRangePayload,
   WardLayout,
   WardSnapshot,
 } from '../api/types.ts'
 import { TOKEN_EXPIRED_CLOSE_CODE } from '../api/auth.ts'
-import { pointInPolygon } from '../lib/geometry.ts'
+import { seoulDate } from '../lib/time.ts'
 import type { MessagePayloads, MessageType } from '../realtime/envelope.ts'
 import { mockLayout } from './layout.ts'
 import type { Frame } from './replay.ts'
+import { patternSummary } from './patternSummary.ts'
+import { copyTextOf, mockDraft, publicDraft, setFieldValues, type MockDraft } from './drafts.ts'
 import { createSeed, type MockData } from './seed.ts'
 
-export type Conflict = { conflict: Draft }
-
-/** 실험실 모드의 환자(박OO, 실험 태그를 단 환자. 서버 EMR P-0002 와 같은 사람·병실·침상) */
-export const LAB_PATIENT_ID = 'p-park'
-
-/** 실제 서버의 safety.event payload 중 실험실 모드가 쓰는 것(backend SafetyEventPayload) */
-export interface ServerEvent {
-  id: string
-  kind: string
-  status?: string
-  result?: SafetyEvent['result']
-  emrPatientId?: string | null
-  closedAt?: string | null
+/** 서버 ProblemDetail 로 돌려줄 오류. code 는 서버 ErrorCode 이름 */
+export type MockError = {
+  error: { status: number; code: string; detail: string; details?: Record<string, unknown> }
 }
 
-/** "전달 안 됨"·수신 수는 서버가 정한다(계획서 6절). 목은 이 시간 뒤 2대 수신으로 바꾼다 */
-const DELIVERY_DELAY_MS = 1500
+const draftError = (status: number, code: string, detail: string): MockError => ({
+  error: { status, code, detail },
+})
+const DRAFT_NOT_FOUND = draftError(404, 'CHARTING_DRAFT_NOT_FOUND', '초안을 찾을 수 없습니다.')
+const versionConflict = (expectedVersion: number, currentVersion: number): MockError => ({
+  error: {
+    status: 409,
+    code: 'CHARTING_DRAFT_VERSION_CONFLICT',
+    detail: '초안이 다른 요청에서 수정되었습니다. 최신 초안을 다시 조회하세요.',
+    details: { expectedVersion, currentVersion },
+  },
+})
+
+export const isMockError = (value: unknown): value is MockError =>
+  typeof value === 'object' && value !== null && 'error' in value
+
 /** 구술 → 초안 생성(LLM)에 걸리는 시간 흉내 */
 const DRAFT_DELAY_MS = 800
-const UNSURE_TEXT = '(확인 필요)'
+/** 확정 → 전송 시작, 전송 시작 → 결과 각각에 걸리는 시간 흉내 */
+const SEND_DELAY_MS = 400
 /** 토큰 수명. 서버와 같은 13시간(근무조 12시간 + 교대 여유) */
 const TOKEN_TTL_MS = 13 * 60 * 60 * 1000
 /** 리셋은 서버 재시작처럼 끊는다(1012 Service Restart) */
@@ -60,19 +70,19 @@ export class MockWard {
   private data: MockData
   private seq = 0
   private nextId = 1
+  /** findingId → 받은 날(서울). 시드 판정은 없으므로 회복이 아니면 상관없다 */
+  private patternReceivedOn = new Map<string, string>()
   /** 연결 → 서버 쪽에서 끊을 때 부를 함수 */
   private readonly listeners = new Map<(message: string) => void, (code: number) => void>()
   /** 발급한 토큰 → 만료 시각(ms)·간호사 */
   private readonly tokens = new Map<string, { expiresAt: number; nurse: AuthNurse }>()
   private readonly now: () => number
   private replayTimers: ReturnType<typeof setTimeout>[] = []
-  private layout: WardLayout = mockLayout
-  /** 실험실 모드에서 실제 위치를 받는 태그. 이 태그 말고는 지도에 위치를 두지 않는다 */
-  private liveTagId: string | null = null
-  /** 서버에서 그 태그에 연결된 환자(position.updated 의 emrPatientId). 이 환자의 경보만 옮겨 온다 */
-  private serverPatientId: string | null = null
-  /** 서버 경보 ID → 목 경보 ID */
-  private readonly mirrored = new Map<string, string>()
+  private readonly layout: WardLayout = mockLayout
+  /** 확정한 초안의 EMR 자동 전송 결과. 시험에서 실패(SEND_FAILED)·불명(SEND_UNKNOWN)을 낼 때 바꾼다 */
+  emrSend: 'ok' | 'fail' | 'unknown' = 'ok'
+  /** 시험용. EMR 장애로 환자 명단이 오래됐다고 스냅샷에 싣는다 */
+  emrStale = false
 
   constructor(now: () => number = Date.now) {
     this.now = now
@@ -89,7 +99,7 @@ export class MockWard {
    */
   reset() {
     this.data = createSeed(this.now())
-    this.keepLiveOnly()
+    this.patternReceivedOn.clear()
     this.seq = 0
     this.closeAll(SERVICE_RESTART_CLOSE_CODE)
   }
@@ -131,6 +141,7 @@ export class MockWard {
 
   snapshot(): WardSnapshot {
     const d = this.data
+    const today = seoulDate(this.iso())
     const lastVisits = new Map<string, (typeof d.visits)[number]>()
     for (const v of d.visits) {
       const current = lastVisits.get(v.emrPatientId)
@@ -148,6 +159,14 @@ export class MockWard {
       lastVisits: [...lastVisits.values()],
       devices: d.devices,
       monitoring: d.monitoring,
+      // 서버 PatternStates 처럼 환자 ID·항목 순, 회복은 오늘 받은 것만
+      patterns: d.patterns
+        .filter((f) => f.level !== 'recovered' || this.patternReceivedOn.get(f.findingId) === today)
+        .sort(
+          (a, b) => a.emrPatientId.localeCompare(b.emrPatientId) || a.item.localeCompare(b.item),
+        ),
+      emrStale: this.emrStale,
+      emrFetchedAt: this.iso(),
     })
   }
 
@@ -158,8 +177,9 @@ export class MockWard {
   pending(): PendingList {
     const d = this.data
     const items: PendingItem[] = []
+    // 서버 PendingService 순서: 확인 전 경보 → 환자 미정 → 검토 대기 → 복사 필요
     for (const e of d.events) {
-      if (e.closedAt) continue
+      if (e.status !== 'open') continue
       items.push({
         kind: 'unconfirmed_event',
         id: `pending-${e.id}`,
@@ -176,30 +196,33 @@ export class MockWard {
         id: `pending-${dict.id}`,
         dictationId: dict.id,
         text: dict.text,
-        nurseName: dict.nurseName,
+        nurseName: dict.staffId,
         candidates: dict.candidates,
         createdAt: dict.createdAt,
       })
     }
-    for (const draft of d.drafts) {
-      if (draft.status === 'draft' && draft.source.kind === 'visit') {
-        items.push({
-          kind: 'draft_review',
-          id: `pending-${draft.id}`,
-          draftId: draft.id,
-          emrPatientId: draft.emrPatientId,
-          createdAt: this.visitStart(draft.source.id),
-        })
-      }
-      if (draft.status === 'confirmed') {
-        items.push({
-          kind: 'uncopied_record',
-          id: `pending-${draft.id}`,
-          draftId: draft.id,
-          emrPatientId: draft.emrPatientId,
-          confirmedAt: draft.confirmedAt!,
-        })
-      }
+    const matched = d.drafts.filter((r) => r.patientMatch.status === 'MATCHED')
+    for (const draft of matched) {
+      if (draft.status !== 'DRAFT') continue
+      items.push({
+        kind: 'draft_review',
+        id: `draft:${draft.draftId}`,
+        draftId: draft.draftId,
+        emrPatientId: draft.patientMatch.patientId!,
+        staffId: draft.staffId,
+        createdAt: draft.createdAt,
+      })
+    }
+    for (const draft of matched) {
+      if (draft.status !== 'SEND_FAILED') continue
+      items.push({
+        kind: 'uncopied_record',
+        id: `uncopied:${draft.draftId}`,
+        draftId: draft.draftId,
+        emrPatientId: draft.patientMatch.patientId!,
+        staffId: draft.staffId,
+        confirmedAt: draft.confirmedAt!,
+      })
     }
     return structuredClone({ items })
   }
@@ -242,64 +265,150 @@ export class MockWard {
     return structuredClone(this.tokens.get(token!)!.nurse)
   }
 
+  /** 요청한 간호사 사번. 토큰이 없으면(permit-all) 시드 첫 간호사 */
+  staffIdOf(token: string | null): string {
+    return this.me(token)?.staffId ?? this.data.nurses[0].id
+  }
+
   draft(id: string): Draft | undefined {
     const draft = this.findDraft(id)
-    return draft && structuredClone(draft)
+    return draft && publicDraft(draft)
   }
 
   // ---- 변경 ----
 
-  updateDraft(id: string, update: DraftUpdate): Draft | Conflict | undefined {
+  /** 간호사 작성본 임시 저장(PATCH /api/drafts/{id}/fields). 백엔드 DraftService.updateFields 와 같은 검사 */
+  updateDraftFields(id: string, update: DraftFieldsUpdate): DraftUpdateResult | MockError {
     const draft = this.findDraft(id)
-    if (!draft) return undefined
-    if (draft.version !== update.version || draft.status !== 'draft') {
-      return { conflict: structuredClone(draft) }
+    if (!draft) return DRAFT_NOT_FOUND
+    if (draft.status !== 'DRAFT')
+      return draftError(409, 'CHARTING_DRAFT_NOT_EDITABLE', '확정 전 초안만 고칠 수 있습니다.')
+    if (draft.version !== update.version) return versionConflict(update.version, draft.version)
+    const unknown = update.fields.find((f) => !draft.fields.some((d) => d.fieldKey === f.fieldKey))
+    if (unknown)
+      return draftError(400, 'CHARTING_DRAFT_FIELD_UNKNOWN', '차팅 양식에 없는 필드입니다.')
+    setFieldValues(draft, update.fields)
+    draft.version += 1
+    return {
+      draftId: draft.draftId,
+      version: draft.version,
+      status: draft.status,
+      updatedAt: this.iso(),
     }
-    Object.assign(draft, {
-      focus: update.focus,
-      data: update.data,
-      action: update.action,
-      response: update.response,
-      version: draft.version + 1,
-    })
-    return structuredClone(draft)
   }
 
-  confirmDraft(id: string, body: DraftConfirm): Draft | Conflict | undefined {
+  /**
+   * 확정(POST /api/drafts/{id}/confirm). 확정자는 토큰의 간호사다. 낙상 후속 기록은 현장 확인된(confirmed) 같은 환자 경보가
+   * 있어야 하고, 확정하면 그 경보를 닫는다. 확정 뒤 잠시 있다 EMR 자동 전송 결과(emrSend)로 바뀐다
+   */
+  confirmDraft(id: string, body: DraftConfirm, staffId: string): DraftConfirmResult | MockError {
     const draft = this.findDraft(id)
-    if (!draft) return undefined
-    if (draft.version !== body.version || draft.status !== 'draft') {
-      return { conflict: structuredClone(draft) }
+    if (!draft) return DRAFT_NOT_FOUND
+    if (draft.status !== 'DRAFT')
+      return draftError(409, 'CHARTING_DRAFT_NOT_CONFIRMABLE', '이미 확정한 초안입니다.')
+    if (draft.version !== body.version) return versionConflict(body.version, draft.version)
+    if (draft.patientMatch.status !== 'MATCHED') {
+      return draftError(
+        409,
+        'CHARTING_DRAFT_PATIENT_REQUIRED',
+        '환자를 먼저 정해야 확정할 수 있습니다.',
+      )
     }
-    const nurse = this.data.nurses.find((n) => n.id === body.confirmedBy)
-    Object.assign(draft, {
-      status: 'confirmed',
-      version: draft.version + 1,
-      confirmedBy: nurse?.name ?? body.confirmedBy,
-      confirmedAt: this.iso(),
-      fallCheckResult: body.fallCheckResult ?? draft.fallCheckResult,
-    })
+    const missing = draft.fields.find((f) => f.required && !f.value?.trim())
+    if (missing)
+      return draftError(
+        400,
+        'CHARTING_DRAFT_REQUIRED_FIELD_MISSING',
+        `${missing.label}을(를) 채워야 확정할 수 있습니다.`,
+      )
 
-    // 경보 처리 기록을 확정하면 경보가 닫힌다(차팅 계획서 경보 상태 흐름).
-    if (draft.source.kind === 'event') {
-      const event = this.data.events.find((e) => e.id === draft.source.id)
-      if (event && !event.closedAt) {
-        event.status = 'closed'
-        event.closedAt = this.iso()
-        this.emit('safety.event.updated', structuredClone(event))
-      }
+    const patientId = draft.patientMatch.patientId
+    const alerts =
+      draft.templateType === 'FALL_FOLLOWUP'
+        ? this.data.events.filter((e) => e.emrPatientId === patientId && e.status === 'confirmed')
+        : []
+    if (draft.templateType === 'FALL_FOLLOWUP' && alerts.length === 0) {
+      return draftError(
+        409,
+        'CHARTING_ALERT_NOT_CONFIRMED',
+        '현장 확인을 마친 경보가 없습니다. 앱에서 먼저 현장 확인을 하세요.',
+      )
+    }
+
+    draft.status = 'CONFIRMED'
+    draft.version += 1
+    draft.confirmedBy = staffId
+    draft.confirmedAt = this.iso()
+    for (const event of alerts) {
+      event.status = 'closed'
+      event.closedAt = this.iso()
+      this.emit('safety.event.updated', structuredClone(event))
     }
     this.emit('pending.changed', {})
-    return structuredClone(draft)
+
+    // EMR 자동 전송. 서버처럼 CONFIRMED → SENDING → SENT(또는 실패)
+    this.later(() => {
+      if (draft.status !== 'CONFIRMED') return
+      draft.status = 'SENDING'
+      this.later(() => this.finishSend(draft), SEND_DELAY_MS)
+    }, SEND_DELAY_MS)
+    return {
+      draftId: draft.draftId,
+      status: draft.status,
+      confirmedAt: draft.confirmedAt,
+      confirmedBy: staffId,
+    }
   }
 
-  markCopied(id: string): Draft | undefined {
+  /** SEND_FAILED 초안을 직접 붙여 넣었다(POST /api/drafts/{id}/copied). 다시 불러도 같다 */
+  markCopied(id: string, staffId: string): DraftCopyResult | MockError {
     const draft = this.findDraft(id)
-    if (!draft || draft.status === 'draft') return undefined
-    draft.status = 'copied'
-    draft.copiedAt = this.iso()
+    if (!draft) return DRAFT_NOT_FOUND
+    if (draft.status === 'SENT')
+      return draftError(409, 'CHARTING_DRAFT_ALREADY_SENT', '이미 EMR 에 저장된 기록입니다.')
+    if (draft.status !== 'SEND_FAILED' && draft.status !== 'COPIED') {
+      return draftError(
+        409,
+        'CHARTING_DRAFT_NOT_COPYABLE',
+        '전송 실패한 기록만 복사로 처리할 수 있습니다.',
+      )
+    }
+    if (draft.status === 'SEND_FAILED') {
+      draft.status = 'COPIED'
+      draft.copiedAt = this.iso()
+      draft.copiedBy = staffId
+      draft.copyText = copyTextOf(draft.status, draft.fields)
+      this.emit('pending.changed', {})
+    }
+    return {
+      draftId: draft.draftId,
+      status: draft.status,
+      copiedAt: draft.copiedAt!,
+      copiedBy: draft.copiedBy!,
+    }
+  }
+
+  /** 저장 여부를 모르는 초안을 다시 보낸다(POST /api/drafts/{id}/resend, 202) */
+  resendDraft(id: string): MockError | null {
+    const draft = this.findDraft(id)
+    if (!draft) return DRAFT_NOT_FOUND
+    if (draft.status === 'SENT')
+      return draftError(409, 'CHARTING_DRAFT_ALREADY_SENT', '이미 EMR 에 저장된 기록입니다.')
+    if (draft.status === 'SENDING')
+      return draftError(409, 'CHARTING_DRAFT_SENDING', 'EMR 로 보내는 중입니다.')
+    if (draft.status !== 'SEND_UNKNOWN')
+      return draftError(409, 'CHARTING_DRAFT_NOT_RESENDABLE', '다시 보낼 수 없는 상태입니다.')
+    draft.status = 'SENDING'
+    this.later(() => this.finishSend(draft), SEND_DELAY_MS)
+    return null
+  }
+
+  private finishSend(draft: MockDraft) {
+    if (draft.status !== 'SENDING') return
+    draft.status =
+      this.emrSend === 'ok' ? 'SENT' : this.emrSend === 'fail' ? 'SEND_FAILED' : 'SEND_UNKNOWN'
+    draft.copyText = copyTextOf(draft.status, draft.fields)
     this.emit('pending.changed', {})
-    return structuredClone(draft)
   }
 
   /**
@@ -317,35 +426,33 @@ export class MockWard {
     this.emit('pending.changed', {})
 
     this.later(() => {
-      const visit = [...this.data.visits].reverse().find((v) => v.emrPatientId === emrPatientId)
-      const draft: Draft = {
-        id: this.id('dr'),
-        version: 1,
-        status: 'draft',
-        source: { kind: 'visit', id: visit?.id ?? this.id('v') },
-        emrPatientId,
-        focus: '(확인 필요)',
-        data: `${patient.roomLabel} ${patient.bedLabel}.`,
-        action: dictation.text,
-        response: '(확인 필요)',
-        dictation: dictation.text,
-        generatedBy: 'fallback',
-        fallCheckResult: null,
-        confirmedBy: null,
-        confirmedAt: null,
-        copiedAt: null,
-      }
+      const draft = mockDraft({
+        draftId: this.id('dr'),
+        staffId: dictation.staffId,
+        patientId: emrPatientId,
+        templateType: 'ROUNDING',
+        createdAt: this.iso(),
+        utterances: [['NURSE', dictation.text]],
+        ai: {
+          focus: null,
+          data: `${patient.roomLabel} ${patient.bedLabel}.`,
+          action: dictation.text,
+          response: null,
+        },
+      })
       this.data.drafts.push(draft)
-      this.emit('charting.draft.ready', { draftId: draft.id, emrPatientId })
+      this.emit('charting.draft.ready', { draftId: draft.draftId, emrPatientId })
+      this.emit('pending.changed', {})
     }, DRAFT_DELAY_MS)
     return true
   }
 
-  /** 개발용 경보 생성. 잠시 뒤 폰 2대 수신으로 바뀐다 */
+  /**
+   * 개발용 경보 생성. 서버 SafetyEventPayload 처럼 구역은 null, 근거는 패턴 변화(판정 summary)만 싣는다
+   */
   createEvent(request: DevEventRequest): SafetyEvent | undefined {
     const patient = this.data.patients.find((p) => p.emrPatientId === request.emrPatientId)
     if (!patient) return undefined
-    const position = this.data.positions.find((p) => p.emrPatientId === patient.emrPatientId)
     const event: SafetyEvent = {
       id: this.id('ev'),
       kind: request.kind,
@@ -353,27 +460,18 @@ export class MockWard {
       result: null,
       emrPatientId: patient.emrPatientId,
       occurredAt: this.iso(),
-      zoneId: position?.zoneId ?? patient.zoneId,
+      zoneId: null,
       roomLabel: patient.roomLabel,
-      bedLabel: patient.bedLabel,
-      evidence: EVIDENCE[request.kind],
-      receivedCount: 0,
-      deliveryFailed: false,
+      bedNo: bedNoOf(patient.bedLabel),
+      evidence: request.kind === 'pattern_change' ? PATTERN_EVIDENCE : null,
       arrivedBy: null,
       arrivedAt: null,
       closedAt: null,
       draftId: null,
+      confirmedOnSite: null,
     }
     this.data.events.push(event)
     this.emit('safety.event.created', structuredClone(event))
-
-    // 서버가 정한 시간 안에 받은 폰 수를 알린다. 0대면 "전달 안 됨"
-    this.later(() => {
-      if (event.closedAt) return
-      if (request.deliver === false) event.deliveryFailed = true
-      else event.receivedCount = 2
-      this.emit('safety.event.updated', structuredClone(event))
-    }, DELIVERY_DELAY_MS)
     return structuredClone(event)
   }
 
@@ -396,11 +494,12 @@ export class MockWard {
 
     for (const event of this.data.events) {
       if (event.emrPatientId !== patient.emrPatientId || event.closedAt || event.arrivedAt) continue
-      event.arrivedBy = nurse.name
+      // 서버처럼 이름 대신 사번을 싣는다
+      event.arrivedBy = nurse.id
       event.arrivedAt = visit.startedAt
       this.emit('safety.event.updated', structuredClone(event))
       this.later(
-        () => this.draftForEvent(event, patient.roomLabel, patient.bedLabel),
+        () => this.fieldCheck(event, nurse.id, patient.roomLabel, patient.bedLabel),
         DRAFT_DELAY_MS,
       )
     }
@@ -411,6 +510,40 @@ export class MockWard {
   setMonitoring({ emrPatientId, reason }: DevMonitoringRequest): boolean {
     if (!this.data.patients.some((p) => p.emrPatientId === emrPatientId)) return false
     this.updateMonitoring(emrPatientId, reason)
+    return true
+  }
+
+  /**
+   * 개발용 판정 넣기(백엔드 DevPatternController 와 같은 규칙). 같은 환자·항목은 덮어쓰고 pattern.detected 를 보낸다.
+   * 경보는 만들지 않는다. 없는 환자면 false
+   */
+  addPattern(request: DevPatternRequest): boolean {
+    if (!this.data.patients.some((p) => p.emrPatientId === request.emrPatientId)) return false
+    const today = seoulDate(this.iso())
+    const baseline = request.baseline ?? null
+    const finding: PatternFinding = {
+      emrPatientId: request.emrPatientId,
+      findingId: request.findingId || this.id('pf'),
+      item: request.item,
+      level: request.level,
+      baseline,
+      current: request.current,
+      unit: request.unit,
+      startedOn: request.startedOn,
+      days: request.days,
+      quality: request.quality ?? 'ok',
+      judgedFor: request.judgedFor ?? today,
+      summary: request.summary || patternSummary({ ...request, baseline }),
+      replay: true,
+    }
+    this.data.patterns = [
+      ...this.data.patterns.filter(
+        (f) => f.emrPatientId !== finding.emrPatientId || f.item !== finding.item,
+      ),
+      finding,
+    ]
+    this.patternReceivedOn.set(finding.findingId, today)
+    this.emit('pattern.detected', structuredClone(finding))
     return true
   }
 
@@ -448,33 +581,49 @@ export class MockWard {
     this.emit('monitoring.changed', structuredClone(next))
   }
 
-  /** 도착한 간호사가 구술을 마쳤다고 치고 경보 처리 기록 초안을 만든다(차팅 시나리오 4~5단계) */
-  private draftForEvent(event: SafetyEvent, roomLabel: string, bedLabel: string) {
-    if (event.closedAt || event.draftId) return
+  /**
+   * 도착한 간호사가 앱에서 현장 확인을 하고 구술했다고 친다(차팅 시나리오 4~5단계). 낙상 경보는 낙상 맞음(FALL)으로
+   * 확인돼 confirmed 가 되고 낙상 후속 기록 초안이 생긴다. 그 초안을 확정하면 경보가 닫힌다(서버 DraftConfirmService).
+   * 이탈 접근은 목에서는 도착하면 닫고 라운딩 기록 초안을 만든다(서버의 이탈 접근 후속 흐름은 아직 보지 않음)
+   */
+  private fieldCheck(event: SafetyEvent, staffId: string, roomLabel: string, bedLabel: string) {
+    const patientId = event.emrPatientId
+    if (event.status !== 'open' || !patientId) return
     const isFall = event.kind === 'fall' || event.kind === 'fall_suspected'
-    const draft: Draft = {
-      id: this.id('dr'),
-      version: 1,
-      status: 'draft',
-      source: { kind: 'event', id: event.id },
-      emrPatientId: event.emrPatientId,
-      focus: isFall ? '낙상 위험' : '이탈 위험',
-      data: `${roomLabel} ${bedLabel}. ${event.evidence}로 경보 발생.`,
-      action: isFall ? '침상 옆 바닥에 앉아 있는 환자 확인, 침상으로 이동 도움.' : UNSURE_TEXT,
-      response: UNSURE_TEXT,
-      dictation: isFall
-        ? '침대 옆에 앉아 계셨음, 외상 없음, 침상으로 옮겨 드림'
-        : '출입문 앞에서 만나 병실로 모셔 옴',
-      generatedBy: 'llm',
-      fallCheckResult: isFall ? 'sat_down' : null,
-      confirmedBy: null,
-      confirmedAt: null,
-      copiedAt: null,
+    event.confirmedOnSite = true
+    if (isFall) {
+      event.status = 'confirmed'
+      event.result = 'FALL'
+    } else {
+      event.status = 'closed'
+      event.closedAt = this.iso()
     }
-    this.data.drafts.push(draft)
-    event.draftId = draft.id
     this.emit('safety.event.updated', structuredClone(event))
-    this.emit('charting.draft.ready', { draftId: draft.id, emrPatientId: event.emrPatientId })
+
+    const draft = mockDraft({
+      draftId: this.id('dr'),
+      staffId,
+      patientId,
+      templateType: isFall ? 'FALL_FOLLOWUP' : 'ROUNDING',
+      createdAt: this.iso(),
+      utterances: [
+        [
+          'NURSE',
+          isFall
+            ? '침대 옆에 앉아 계셨음, 외상 없음, 침상으로 옮겨 드림'
+            : '출입문 앞에서 만나 병실로 모셔 옴',
+        ],
+      ],
+      ai: {
+        focus: isFall ? '낙상 위험' : '이탈 위험',
+        data: `${roomLabel} ${bedLabel}. ${isFall ? '낙상 의심' : '이탈 접근'} 경보 발생.`,
+        action: isFall ? '침상 옆 바닥에 앉아 있는 환자 확인, 침상으로 이동 도움.' : null,
+        response: null,
+      },
+    })
+    this.data.drafts.push(draft)
+    this.emit('charting.draft.ready', { draftId: draft.draftId, emrPatientId: patientId })
+    this.emit('pending.changed', {})
   }
 
   /**
@@ -506,107 +655,6 @@ export class MockWard {
     this.replayTimers = []
   }
 
-  // ---- 실험실 모드 (기본, ?lab=0 이면 재생) ----
-
-  /** 실험실 모드인지 */
-  get labActive(): boolean {
-    return this.liveTagId !== null
-  }
-
-  /**
-   * 실험실 도면으로 바꾸고 환자를 실험 태그를 단 박OO 한 명으로 줄인다(305호 1번 침상). 다른 환자의 시드 위치·방문·초안·구술·
-   * 장치는 지운다. 재생과 같이 쓰지 않는다. 리셋해도 유지한다
-   */
-  useLab(layout: WardLayout, tagId: string) {
-    this.stopReplay()
-    this.layout = layout
-    this.liveTagId = tagId
-    this.keepLiveOnly()
-  }
-
-  private keepLiveOnly() {
-    const tagId = this.liveTagId
-    if (!tagId) return
-    const d = this.data
-    const patient: Patient = {
-      emrPatientId: LAB_PATIENT_ID,
-      name: '박OO',
-      zoneId: 'room-101',
-      roomLabel: '305호',
-      bedLabel: '1번 침상',
-      fallHighRisk: true,
-      tagId,
-    }
-    d.patients = [patient]
-    d.positions = [
-      {
-        targetId: tagId,
-        targetKind: 'patient_tag',
-        emrPatientId: patient.emrPatientId,
-        x: null,
-        y: null,
-        zoneId: patient.zoneId,
-        state: 'unknown',
-        measuredAt: this.iso(),
-        replay: false,
-      },
-    ]
-    d.events = []
-    d.visits = []
-    d.drafts = []
-    d.dictations = []
-    d.monitoring = [
-      { emrPatientId: patient.emrPatientId, status: 'monitoring', reason: null, since: this.iso() },
-    ]
-    const anchors = (this.layout.signalAnchors ?? []).map((a) => a.id)
-    d.devices = [
-      ...anchors.map((id) => ({
-        deviceId: `anchor-${id}`,
-        kind: 'anchor' as const,
-        label: `앵커 ${id}`,
-        online: true,
-        battery: null,
-        lastSeenAt: this.iso(),
-      })),
-      ...d.devices.filter((x) => x.kind === 'nurse_phone'),
-      {
-        deviceId: tagId,
-        kind: 'patient_tag',
-        label: '박OO 태그',
-        online: true,
-        battery: 80,
-        lastSeenAt: this.iso(),
-      },
-    ]
-  }
-
-  /** 실제 측정 위치(지도 좌표). 구역은 좌표가 든 구역, 없거나 위치 미상이면 마지막 구역 */
-  pushLivePosition(
-    tagId: string,
-    m: { x: number | null; y: number | null; state: PositionState; measuredAt: string },
-    serverPatientId?: string | null,
-  ) {
-    if (serverPatientId !== undefined && serverPatientId !== null) {
-      this.serverPatientId = serverPatientId
-    }
-    const patient = this.data.patients.find((p) => p.tagId === tagId)
-    const last = this.data.positions.find((p) => p.targetId === tagId)
-    const at = m.x !== null && m.y !== null ? { x: m.x, y: m.y } : null
-    const zone = at ? this.layout.zones.find((z) => pointInPolygon(at, z.polygon)) : undefined
-    const unknown = m.state === 'unknown' || !at
-    this.setPosition({
-      targetId: tagId,
-      targetKind: 'patient_tag',
-      emrPatientId: patient?.emrPatientId ?? null,
-      x: unknown ? null : m.x,
-      y: unknown ? null : m.y,
-      zoneId: zone?.id ?? last?.zoneId ?? patient?.zoneId ?? null,
-      state: unknown ? 'unknown' : m.state,
-      measuredAt: m.measuredAt,
-      replay: false,
-    })
-  }
-
   private applyFrame(frame: Frame, tagId: string, emrPatientId: string | null, startedAt: number) {
     this.setPosition({
       targetId: tagId,
@@ -635,48 +683,6 @@ export class MockWard {
     }
   }
 
-  /** 실험실 모드: ng-relay 가 넘겨준 서버의 uwb.range 를 그대로 보낸다(앵커 신호 상태) */
-  pushUwbRange(payload: UwbRangePayload) {
-    this.emit('uwb.range', payload)
-  }
-
-  /**
-   * 실험실 모드: 실제 서버의 낙상 경보를 목의 실험 태그 환자 경보로 옮긴다(지도 마커가 경보 모양이 된다).
-   * 서버에서 그 태그에 연결된 환자의 경보, 또는 환자 미확인(null) 경보만 옮긴다. 아직 연결 환자를 모르면 낙상 경보를 모두 옮긴다.
-   * 서버에서 닫히면(closedAt) 목 경보도 닫는다
-   */
-  mirrorServerEvent(tagId: string, event: ServerEvent) {
-    if (event.kind !== 'fall' && event.kind !== 'fall_suspected') return
-    if (event.emrPatientId && this.serverPatientId && event.emrPatientId !== this.serverPatientId) {
-      return
-    }
-    const patient = this.data.patients.find((p) => p.tagId === tagId)
-    if (!patient) return
-    const mockId = this.mirrored.get(event.id)
-    const current = mockId ? this.data.events.find((e) => e.id === mockId) : undefined
-    if (!current) {
-      if (event.closedAt) return
-      const created = this.createEvent({ kind: event.kind, emrPatientId: patient.emrPatientId })
-      if (!created) return
-      this.mirrored.set(event.id, created.id)
-      // 목 예시 근거(mmWave)가 아니라 실제 판정 근거. 서버 경보는 태그 가속도(낙상 AI)로 난다
-      const mock = this.data.events.find((e) => e.id === created.id)
-      if (mock) {
-        mock.evidence = '태그 가속도 낙상 판정(서버)'
-        this.emit('safety.event.updated', structuredClone(mock))
-      }
-      return
-    }
-    if (current.closedAt) return
-    if (event.status === 'confirmed' || event.status === 'closed') current.status = event.status
-    if (event.result !== undefined) current.result = event.result
-    if (event.closedAt) {
-      current.status = 'closed'
-      current.closedAt = this.iso()
-    }
-    this.emit('safety.event.updated', structuredClone(current))
-  }
-
   /** 테스트·시연 패널이 임의 봉투를 보낼 때 */
   emit<T extends MessageType>(type: T, payload: MessagePayloads[T]) {
     this.seq += 1
@@ -692,12 +698,8 @@ export class MockWard {
     }, ms)
   }
 
-  private findDraft(id: string) {
-    return this.data.drafts.find((d) => d.id === id)
-  }
-
-  private visitStart(visitId: string) {
-    return this.data.visits.find((v) => v.id === visitId)?.startedAt ?? this.iso()
+  private findDraft(id: string): MockDraft | undefined {
+    return this.data.drafts.find((d) => d.draftId === id)
   }
 
   private iso() {
@@ -709,9 +711,11 @@ export class MockWard {
   }
 }
 
-const EVIDENCE: Record<SafetyEvent['kind'], string> = {
-  fall: 'mmWave 바닥 체류 감지',
-  fall_suspected: 'mmWave 자세 급변 + 바닥 체류',
-  exit_approach: '출입문 3m 안 접근',
-  pattern_change: '야간 이동 3회 → 9회 (3일째)',
+/** "2번 침상" → 2. 서버 경보는 침상 번호만 싣는다 */
+function bedNoOf(bedLabel: string): number | null {
+  const n = Number.parseInt(bedLabel, 10)
+  return Number.isNaN(n) ? null : n
 }
+
+/** 패턴 변화 경보의 근거. 서버는 판정 summary 를 그대로 싣는다 */
+const PATTERN_EVIDENCE = '보행 속도 0.92 → 0.71 m/s, 3일째'

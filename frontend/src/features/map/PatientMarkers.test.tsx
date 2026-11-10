@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import type { Patient } from '../../api/types.ts'
-import { labLayout } from '../../mocks/labLayout.ts'
+import { labLayout } from '../../test/labLayout.ts'
 import { mockLayout } from '../../mocks/layout.ts'
 import { positionFixture } from '../../test/fixtures.ts'
 import { WardMap } from './WardMap.tsx'

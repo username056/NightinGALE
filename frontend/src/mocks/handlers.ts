@@ -1,31 +1,51 @@
-// 계획서 6절 REST 초안의 MSW 핸들러. 브라우저(setupWorker)와 테스트(setupServer)가 같이 쓴다.
+// 백엔드 REST 와 같은 경로·응답의 MSW 핸들러. 브라우저(setupWorker)와 테스트(setupServer)가 같이 쓴다.
+// /api/dev/* 만 목 전용이다(실제 서버의 개발용 입구는 /api/internal/dev/* 이고 서비스 키 전용).
 import { http, HttpResponse } from 'msw'
 import type {
   DevDeviceRequest,
   DevEventRequest,
   DevMonitoringRequest,
+  DevPatternRequest,
   DevPatientRequest,
   DevProximityRequest,
   DraftConfirm,
-  DraftUpdate,
+  DraftFieldsUpdate,
   LoginRequest,
 } from '../api/types.ts'
-import type { MockWard } from './ward.ts'
+import { isMockError, type MockError, type MockWard } from './ward.ts'
+
+const TITLE: Record<number, string> = {
+  400: 'Bad Request',
+  401: 'Unauthorized',
+  404: 'Not Found',
+  409: 'Conflict',
+}
 
 /** 서버와 같은 ProblemDetail. code 는 서버 ErrorCode 이름 */
-function problem(status: number, title: string, detail?: string, code?: string) {
+function problem(
+  status: number,
+  title: string,
+  detail?: string,
+  code?: string,
+  details?: Record<string, unknown>,
+) {
   return HttpResponse.json(
-    { type: 'about:blank', title, status, detail, code },
+    { type: 'about:blank', title, status, detail, code, ...(details ? { details } : {}) },
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   )
 }
+
+const fromError = ({ error }: MockError) =>
+  problem(error.status, TITLE[error.status] ?? 'Error', error.detail, error.code, error.details)
+
+/** 결과가 목 오류면 ProblemDetail, 아니면 200 JSON */
+const reply = (result: object) =>
+  isMockError(result) ? fromError(result) : HttpResponse.json(result)
 
 const bearer = (request: Request) =>
   request.headers.get('Authorization')?.replace(/^Bearer /, '') ?? null
 
 const notFound = () => problem(404, 'Not Found', '대상을 찾을 수 없습니다')
-const conflict = () =>
-  problem(409, 'Conflict', '다른 곳에서 먼저 고쳤습니다. 최신본을 다시 불러옵니다')
 
 export function createHandlers(ward: MockWard) {
   return [
@@ -74,24 +94,33 @@ export function createHandlers(ward: MockWard) {
 
     http.get('*/api/drafts/:id', ({ params }) => {
       const draft = ward.draft(String(params.id))
-      return draft ? HttpResponse.json(draft) : notFound()
+      return draft
+        ? HttpResponse.json(draft)
+        : problem(404, 'Not Found', '초안을 찾을 수 없습니다.', 'CHARTING_DRAFT_NOT_FOUND')
     }),
 
-    http.put('*/api/drafts/:id', async ({ params, request }) => {
-      const result = ward.updateDraft(String(params.id), (await request.json()) as DraftUpdate)
-      if (!result) return notFound()
-      return 'conflict' in result ? conflict() : HttpResponse.json(result)
-    }),
+    http.patch('*/api/drafts/:id/fields', async ({ params, request }) =>
+      reply(ward.updateDraftFields(String(params.id), (await request.json()) as DraftFieldsUpdate)),
+    ),
 
-    http.post('*/api/drafts/:id/confirm', async ({ params, request }) => {
-      const result = ward.confirmDraft(String(params.id), (await request.json()) as DraftConfirm)
-      if (!result) return notFound()
-      return 'conflict' in result ? conflict() : HttpResponse.json(result)
-    }),
+    // 확정자·복사한 사람은 토큰의 간호사(서버와 같음). 토큰 없이 부르면 시드 첫 간호사로 본다
+    http.post('*/api/drafts/:id/confirm', async ({ params, request }) =>
+      reply(
+        ward.confirmDraft(
+          String(params.id),
+          (await request.json()) as DraftConfirm,
+          ward.staffIdOf(bearer(request)),
+        ),
+      ),
+    ),
 
-    http.post('*/api/drafts/:id/copied', ({ params }) => {
-      const result = ward.markCopied(String(params.id))
-      return result ? HttpResponse.json(result) : notFound()
+    http.post('*/api/drafts/:id/copied', ({ params, request }) =>
+      reply(ward.markCopied(String(params.id), ward.staffIdOf(bearer(request)))),
+    ),
+
+    http.post('*/api/drafts/:id/resend', ({ params }) => {
+      const error = ward.resendDraft(String(params.id))
+      return error ? fromError(error) : HttpResponse.json({ draftId: params.id }, { status: 202 })
     }),
 
     http.post('*/api/dictations/:id/resolve', async ({ params, request }) => {
@@ -113,6 +142,12 @@ export function createHandlers(ward: MockWard) {
 
     http.post('*/api/dev/monitoring', async ({ request }) => {
       const ok = ward.setMonitoring((await request.json()) as DevMonitoringRequest)
+      return ok ? new HttpResponse(null, { status: 204 }) : notFound()
+    }),
+
+    // 실제 서버는 POST /api/internal/dev/patterns(서비스 키). 목은 브라우저에서 부르도록 /api/dev 에 둔다
+    http.post('*/api/dev/patterns', async ({ request }) => {
+      const ok = ward.addPattern((await request.json()) as DevPatternRequest)
       return ok ? new HttpResponse(null, { status: 204 }) : notFound()
     }),
 
