@@ -35,6 +35,14 @@ def cross(p: Point, q: Point, a: Point, b: Point) -> bool:
             or (abs(d3) < eps and on(p, q, a)) or (abs(d4) < eps and on(p, q, b)))
 
 
+def _seg_dist(pt: Point, a: Point, b: Point) -> float:
+    """점과 선분 ab 사이 거리"""
+    ex, ey = b[0] - a[0], b[1] - a[1]
+    L = ex * ex + ey * ey
+    u = 0.0 if L == 0 else max(0.0, min(1.0, ((pt[0] - a[0]) * ex + (pt[1] - a[1]) * ey) / L))
+    return math.dist(pt, (a[0] + ex * u, a[1] + ey * u))
+
+
 def inside(pt: Point, poly: list[Point]) -> bool:
     ins = False
     for i in range(len(poly)):
@@ -55,6 +63,10 @@ class Layout:
     ty: float = 0.0
     rot_deg: float = 0.0
     room: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)  # 앵커 좌표계
+    openings: list[tuple[Point, Point]] = field(default_factory=list)  # 문(벽의 트인 구간), 지도 좌표
+    # 벽을 지나는 점이 문에서 이만큼 안이면 문으로 지난 것으로 본다. 11/10: 305호 문 옆 앵커 A 가까이에서 위치가 문틀 바깥쪽
+    # 벽 앞(14.35, 7.96)에 잡힌 뒤 복도로 가는 위치가 모두 벽에 걸려, 넘어진 뒤 복도로 나가도 마커가 방에 남았다
+    door_tol_m: float = 0.5
 
     def to_map(self, x: float, y: float) -> Point:
         c, s = math.cos(math.radians(self.rot_deg)), math.sin(math.radians(self.rot_deg))
@@ -80,6 +92,9 @@ class Layout:
             ex, ey = b[0] - a[0], b[1] - a[1]
             den = dx * ey - dy * ex
             t = 0.0 if abs(den) < 1e-12 else ((a[0] - p[0]) * ey - (a[1] - p[1]) * ex) / den
+            hit = (p[0] + dx * t, p[1] + dy * t)
+            if any(_seg_dist(hit, oa, ob) <= self.door_tol_m for oa, ob in self.openings):
+                continue  # 문틀 바로 옆: 문으로 지난 것으로 본다
             best = t if best is None else min(best, t)
         return best
 
@@ -97,6 +112,7 @@ def load(path: str | Path, room: tuple[float, float, float, float] | None = None
         anchors={k: (float(v[0]), float(v[1])) for k, v in raw["anchorsMeasured"].items()},
         aliases={a: s["id"] for s in raw.get("signalAnchors", []) for a in s.get("aliases", [])},
         walls=[(tuple(w["a"]), tuple(w["b"])) for w in raw.get("plan", {}).get("walls", [])],
+        openings=[(tuple(o["a"]), tuple(o["b"])) for o in raw.get("plan", {}).get("openings", [])],
         zones=[(z["id"], [tuple(c) for c in z["polygon"]]) for z in raw["zones"]],
         tx=float(t["tx"]), ty=float(t["ty"]), rot_deg=float(t["rotDeg"]),
     )
