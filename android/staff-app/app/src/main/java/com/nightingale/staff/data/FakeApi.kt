@@ -1,6 +1,8 @@
 package com.nightingale.staff.data
 
 import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -19,8 +21,16 @@ import kotlin.random.Random
  *
  * 시연 공간: SSAFY 2층 일부(assets/map_ward.json)를 병동으로 가정. 좌표는 m, 원점은 지도 왼쪽 위.
  *   221호(대강의실-1) 침상 2개, 222호(LAB실) 침상 1개, 223호(강사실) 침상 1개
+ *
+ * 낙상 후속 기록(FALL_FOLLOWUP)은 실서버와 같은 상태 전이를 따른다(S15P31C101-722).
+ *   접수(CaptureWriteService) → 초안 생성(DraftGenerationWriter) → 초안 확정 시 경보 FALL/CLOSED(DraftConfirmWriter),
+ *   현장 확인 NOT_FALL 이면 그 경보의 미확정 후속 기록 정리(FollowupDismissListener). 방문 종료는 초안을 만들지 않는다.
  */
-class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
+class FakeApi(
+    private val scope: CoroutineScope,
+    /** 접수 뒤 초안이 만들어지기까지 걸리는 시간(실서버는 AI 정리). 0 이하면 접수 안에서 바로 만든다(테스트용) */
+    private val draftDelayMs: Long = 2000,
+) : NightingaleApi {
     private val wardId = "ward-3"
     private var seq = 0L
     private val flow = MutableSharedFlow<Envelope>(extraBufferCapacity = 64)
@@ -57,9 +67,15 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
         "nurse1" to doubleArrayOf(-4.6, -1.4),
     )
     private val events = mutableListOf<SafetyEvent>()
-    private val alertConfirmations = mutableMapOf<String, AlertConfirmResponse>()
+    /** 경보 확인자·확인 시각(staffId to ISO 시각). 앱 SafetyEvent 에는 없는 값이라 따로 둔다 */
+    private val alertConfirmers = mutableMapOf<String, Pair<String, String>>()
     private val visits = mutableListOf<Visit>()
     private val drafts = mutableMapOf<String, Draft>()
+    /** 서버 capture 행. 초안은 source = ("capture", 접수 ID) 로 이 접수를 가리킨다 */
+    private val captures = mutableMapOf<String, FakeCapture>()
+    /** 음성 자산 상태(READY / DELETED). 같은 clientUploadId 는 같은 자산 */
+    private val audioAssets = mutableMapOf<String, String>()
+    private val audioByClientUploadId = mutableMapOf<String, String>()
     private var ticker: Job? = null
 
     private fun now(): String = Instant.now().toString()
@@ -98,8 +114,8 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
         x >= xs.min() && x <= xs.max() && y >= ys.min() && y <= ys.max()
     }?.id
 
-    /** 시연: 낙상 의심 경보 발생 */
-    fun triggerEvent(emrPatientId: String, kind: String = "fall_suspected") {
+    /** 시연: 낙상 의심 경보 발생. kind 를 바꾸면 이탈 접근(exit_approach)·패턴 변화(pattern_change) 경보도 낸다 */
+    fun triggerEvent(emrPatientId: String, kind: String = "fall_suspected"): SafetyEvent {
         val p = patients.first { it.emrPatientId == emrPatientId }
         val e = SafetyEvent(
             id = "evt-" + UUID.randomUUID().toString().take(8), kind = kind, emrPatientId = p.emrPatientId,
@@ -109,6 +125,20 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
         )
         events += e
         emit("safety.event.created", e)
+        return e
+    }
+
+    /** 시연: 환자 미확인 경보(태그만 앎). 서버는 이 경보의 후속 기록을 태그로만 맞춘다 */
+    fun triggerTagEvent(tagId: String, kind: String = "fall_suspected"): SafetyEvent {
+        val e = SafetyEvent(
+            id = "evt-" + UUID.randomUUID().toString().take(8), kind = kind, emrPatientId = "",
+            occurredAt = now(), zoneId = null, roomLabel = null, bedLabel = null,
+            evidence = "가속도 급변 후 저움직임 (환자 미확인)", receivedCount = 1, deliveryFailed = false,
+            arrivedBy = null, arrivedAt = null, closedAt = null, draftId = null, tagId = tagId,
+        )
+        events += e
+        emit("safety.event.created", e)
+        return e
     }
 
     // ---- NightingaleApi ----
@@ -135,7 +165,9 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
 
     override suspend fun pending(wardId: String): PendingList = PendingList(
         drafts.values.filter { it.status == "draft" }.map {
-            PendingItem(kind = "draft_review", id = "pend-${it.id}", draftId = it.id, emrPatientId = it.emrPatientId, createdAt = now())
+            // 환자를 못 맞춘 초안은 환자 지정 대기(binding_needed)
+            val kind = if (it.emrPatientId.isBlank()) "binding_needed" else "draft_review"
+            PendingItem(kind = kind, id = "pend-${it.id}", draftId = it.id, emrPatientId = it.emrPatientId.ifBlank { null }, createdAt = now())
         },
     )
 
@@ -150,19 +182,50 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
         return n
     }
 
+    /**
+     * 초안 확정(실서버는 대시보드가 한다: DraftConfirmService·DraftConfirmWriter). 낙상 후속 기록이면 연결 경보를 FALL/CLOSED 로 닫는다.
+     * 검사를 모두 마친 뒤 바꾼다(서버는 한 트랜잭션이라 경보 종료가 막히면 초안 확정도 되돌린다). 확정자는 초안에만 남는다
+     */
     override suspend fun confirmDraft(draftId: String, body: DraftConfirm): Draft {
         val d = draft(draftId)
+        if (d.status != "draft") throw ApiException(409, "확정된 초안은 수정 불가 (CHARTING_DRAFT_NOT_EDITABLE)")
         if (d.version != body.version) throw ApiException(409, "다른 곳에서 먼저 수정됨")
-        val n = d.copy(version = d.version + 1, status = "confirmed", confirmedBy = body.confirmedBy, confirmedAt = now(),
-            fallCheckResult = body.fallCheckResult ?: d.fallCheckResult)
+        if (d.emrPatientId.isBlank()) throw ApiException(409, "환자 미지정 초안 (CHARTING_PATIENT_NOT_ASSIGNED)")
+        if (d.focus.isBlank()) throw ApiException(409, "Focus 필수 (CHARTING_FOCUS_REQUIRED)")
+        val c = captures[d.source.id]
+        val alertIndex = c?.alertId?.let { checkFollowupAlert(it, d.emrPatientId) }
+        val t = now()
+        val n = d.copy(version = d.version + 1, status = "confirmed", confirmedBy = body.confirmedBy, confirmedAt = t)
         drafts[draftId] = n
-        // 경보 기록이면 경보를 닫는다(차팅 계획서: 확정하면 경보 종료)
-        if (d.source.kind == "event") {
-            val i = events.indexOfFirst { it.id == d.source.id }
-            if (i >= 0) { events[i] = events[i].copy(status = "closed", closedAt = now(), draftId = d.id); emit("safety.event.updated", events[i]) }
-        }
+        if (c != null && alertIndex != null) closeForFollowup(alertIndex, c, n.id, t)
         emit("pending.changed", emptyMap<String, String>())
         return n
+    }
+
+    /** 후속 초안 확정 전 경보 검사(DraftConfirmService.validateAlert + closeForFollowup 판정). 닫을 수 있으면 경보 위치 */
+    private fun checkFollowupAlert(alertId: String, draftPatientId: String): Int {
+        val i = events.indexOfFirst { it.id == alertId }
+        if (i < 0) throw ApiException(404, "경보 없음 (ALERT_NOT_FOUND)")
+        val e = events[i]
+        if (!isFallKind(e.kind)) throw ApiException(409, "낙상 경보가 아님 (CHARTING_ALERT_NOT_FALL_TYPE)")
+        if (e.emrPatientId.isNotBlank() && e.emrPatientId != draftPatientId) throw ApiException(409, "경보 환자와 초안 환자가 다름 (CHARTING_ALERT_PATIENT_MISMATCH)")
+        if (e.result == NOT_FALL) throw ApiException(409, "낙상 아님으로 닫힌 경보 (CHARTING_ALERT_NOT_FALL)")
+        val closable = (e.status == "open" && e.result == null) || (e.status == "confirmed" && e.result == FALL)
+        val alreadyClosed = e.status == "closed" && e.result == FALL
+        if (!closable && !alreadyClosed) throw ApiException(409, "닫을 수 없는 경보 (CHARTING_ALERT_NOT_CONFIRMED)")
+        return i
+    }
+
+    /**
+     * 경보를 FALL/CLOSED 로 닫는다(AlertRepository.closeForFollowup). 확인자·확인 시각이 비어 있으면 구술 간호사·구술 시각,
+     * 구술이 발생보다 앞서면 발생 시각. 현장에서 먼저 FALL 로 확인했으면 그 기록을 그대로 둔다. 이미 닫혔으면 그대로
+     */
+    private fun closeForFollowup(i: Int, c: FakeCapture, draftId: String, t: String) {
+        val e = events[i]
+        if (e.status == "closed") return
+        if (alertConfirmers[e.id] == null) alertConfirmers[e.id] = c.staffId to laterOf(c.capturedAt, e.occurredAt)
+        events[i] = e.copy(status = "closed", result = FALL, closedAt = t, draftId = draftId)
+        emit("safety.event.updated", events[i])
     }
 
     override suspend fun startVisit(body: VisitStartRequest): Visit {
@@ -186,58 +249,203 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
         val v = visits[i].copy(endedAt = body.endedAt)
         visits[i] = v
         emit("visit.changed", v)
-        // 방문이 끝나면 3초 뒤 초안이 만들어진 것처럼 알린다(실제는 구술 → LLM)
-        scope.launch {
-            delay(3000)
-            val openEvent = events.firstOrNull { it.emrPatientId == v.emrPatientId && it.closedAt == null }
-            val d = Draft(
-                id = "draft-" + UUID.randomUUID().toString().take(8), version = 1, status = "draft",
-                source = if (openEvent != null) DraftSource("event", openEvent.id) else DraftSource("visit", v.id),
-                emrPatientId = v.emrPatientId,
-                focus = if (openEvent != null) "낙상 의심" else "라운딩",
-                data = "환자 침상 옆 바닥에 앉아 있음. 통증 호소 없음. 의식 명료.",
-                action = "침상으로 부축, 활력징후 측정, 낙상 예방 교육",
-                response = "안정, 추가 이상 없음",
-                dictation = "(구술 원문) 환자분 바닥에 앉아 계셔서 부축해서 올려드렸고 아픈 데 없다고 하셨어요",
-                generatedBy = "fallback", fallCheckResult = if (openEvent != null) "sat_down" else null,
-                confirmedBy = null, confirmedAt = null, copiedAt = null,
-            )
-            drafts[d.id] = d
-            emit("charting.draft.ready", mapOf("draftId" to d.id, "emrPatientId" to d.emrPatientId))
-            emit("pending.changed", emptyMap<String, String>())
-        }
+        // 서버와 같다: 방문 종료는 방문만 닫는다. 초안은 구술 접수(submitCapture)로만 만들어진다
         return v
     }
 
-    // 음성은 어디에도 보내지 않는다. READY 로 답해 앱이 파일 올리기를 건너뛴다
-    override suspend fun createAudioUpload(body: AudioUploadCreateRequest) =
-        AudioUploadCreateResponse(UUID.randomUUID().toString(), "READY")
+    // 음성은 어디에도 보내지 않는다. READY 로 답해 앱이 파일 올리기를 건너뛴다. 같은 clientUploadId 는 같은 자산(AudioAssetService)
+    override suspend fun createAudioUpload(body: AudioUploadCreateRequest): AudioUploadCreateResponse {
+        audioByClientUploadId[body.clientUploadId]?.let { id ->
+            if (audioAssets[id] == DELETED) throw ApiException(409, "삭제된 음성 (CHARTING_AUDIO_DELETED)")
+            return AudioUploadCreateResponse(id, READY)
+        }
+        val id = UUID.randomUUID().toString()
+        audioAssets[id] = READY
+        audioByClientUploadId[body.clientUploadId] = id
+        return AudioUploadCreateResponse(id, READY)
+    }
     override suspend fun uploadAudio(url: String, headers: Map<String, String>, file: File) {}
     override suspend fun completeAudioUpload(audioAssetId: String, body: AudioUploadCompleteRequest) =
         AudioAssetResponse(audioAssetId, "READY", body.durationMs)
-    override suspend fun submitCapture(body: String) = CaptureCreateResponse(UUID.randomUUID().toString())
+
+    /**
+     * POST /api/captures. 서버(CaptureService·CaptureWriteService)와 같은 순서로 판정한다
+     * - 같은 clientCaptureId 재전송은 처음 접수 ID(내용이 달라도)
+     * - FALL_FOLLOWUP 은 alertId 필수, ROUNDING 은 alertId 없음(400)
+     * - 지운 음성·다른 접수에 쓴 음성은 409
+     * - 경보: 없으면 404, 낙상 계열이 아니면 409, NOT_FALL 이면 409, 환자 미확인 경보는 후보 태그에 경보 태그가 있어야 한다(409)
+     * - 경보당 후속 기록은 하나. 이미 붙었으면 이번 구술은 ROUNDING(alertId 없음)으로 저장한다
+     */
+    override suspend fun submitCapture(body: String): CaptureCreateResponse {
+        val o = JsonParser.parseString(body).asJsonObject
+        val clientCaptureId = o.str("clientCaptureId") ?: throw ApiException(400, "clientCaptureId 없음")
+        captures.values.firstOrNull { it.clientCaptureId == clientCaptureId }?.let { return CaptureCreateResponse(it.id) }
+        val template = o.str("templateType")
+        val alertId = o.str("alertId")
+        if (template != ROUNDING && template != FALL_FOLLOWUP) throw ApiException(400, "templateType 은 ROUNDING 또는 FALL_FOLLOWUP")
+        if ((template == FALL_FOLLOWUP) != (alertId != null)) {
+            throw ApiException(400, "FALL_FOLLOWUP은 alertId가 필요하고, ROUNDING은 alertId를 보내지 않습니다.")
+        }
+        val tags = o.get("candidateTagIds")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?.mapNotNull { it.takeUnless { j -> j.isJsonNull }?.asString }.orEmpty()
+        val audioAssetId = o.get("audio")?.takeIf { it.isJsonObject }?.asJsonObject?.str("audioAssetId")
+        if (audioAssetId != null) {
+            // 가짜 서버는 앱을 다시 켜면 비어서 처음 보는 음성 ID 는 받아 준다(실서버는 404)
+            if (audioAssets[audioAssetId] == DELETED) throw ApiException(409, "삭제된 음성 (CHARTING_AUDIO_DELETED)")
+            if (captures.values.any { it.audioAssetId == audioAssetId }) throw ApiException(409, "이미 접수에 쓴 음성 (CHARTING_AUDIO_ALREADY_USED)")
+        }
+        val followup = alertId != null && attachFollowup(alertId, tags)
+        val c = FakeCapture(
+            id = UUID.randomUUID().toString(), staffId = STAFF_ID, clientCaptureId = clientCaptureId, audioAssetId = audioAssetId,
+            templateType = if (followup) FALL_FOLLOWUP else ROUNDING, alertId = if (followup) alertId else null,
+            capturedAt = o.str("capturedAt") ?: now(), candidateTagIds = tags, dictation = dictationOf(o),
+        )
+        captures[c.id] = c
+        if (draftDelayMs <= 0) generateDraft(c.id) else scope.launch { delay(draftDelayMs); generateDraft(c.id) }
+        return CaptureCreateResponse(c.id)
+    }
+
+    /** 낙상 후속 기록 대상 경보 검사(CaptureWriteService.attachFollowup). 이 접수를 후속 기록으로 붙일지 */
+    private fun attachFollowup(alertId: String, candidateTagIds: List<String>): Boolean {
+        val e = events.firstOrNull { it.id == alertId } ?: throw ApiException(404, "경보 없음 (ALERT_NOT_FOUND)")
+        if (!isFallKind(e.kind)) throw ApiException(409, "낙상 경보가 아님 (CHARTING_ALERT_NOT_FALL_TYPE)")
+        if (e.result == NOT_FALL) throw ApiException(409, "낙상 아님으로 확인된 경보 (CHARTING_ALERT_NOT_FALL)")
+        if (e.emrPatientId.isBlank() && (e.tagId == null || e.tagId !in candidateTagIds)) {
+            throw ApiException(409, "경보 태그가 후보 태그에 없음 (CHARTING_ALERT_TAG_MISMATCH)")
+        }
+        return captures.values.none { it.alertId == alertId && it.templateType == FALL_FOLLOWUP }
+    }
+
+    /**
+     * 접수 → 초안(실서버는 AI 정리 후 DraftGenerationWriter). 환자는 후보 태그로 맞춘다(TAG_PROXIMITY), 못 맞추면 환자 지정 대기.
+     * 그 사이 경보가 낙상 아님으로 닫혔으면 초안 대신 접수를 지운다
+     */
+    private fun generateDraft(captureId: String) {
+        val c = captures[captureId] ?: return   // 낙상 아님 정리로 이미 지워짐
+        if (drafts.values.any { it.source.id == captureId }) return
+        if (c.alertId != null && events.firstOrNull { it.id == c.alertId }?.result == NOT_FALL) { removeCapture(c); return }
+        val patient = c.candidateTagIds.firstNotNullOfOrNull { patientOfTag(it) }
+        val followup = c.templateType == FALL_FOLLOWUP
+        val d = Draft(
+            id = "draft-" + UUID.randomUUID().toString().take(8), version = 1, status = "draft",
+            source = DraftSource("capture", c.id), emrPatientId = patient?.emrPatientId ?: "",
+            focus = if (followup) "낙상" else "라운딩",
+            data = if (followup) "환자 침상 옆 바닥에 앉아 있음. 통증 호소 없음. 의식 명료." else "활력징후 측정. 특이 호소 없음.",
+            action = if (followup) "침상으로 부축, 활력징후 측정, 낙상 예방 교육" else "환경 정리, 낙상 예방 교육",
+            response = "안정, 추가 이상 없음",
+            dictation = c.dictation, generatedBy = "fallback",
+            confirmedBy = null, confirmedAt = null, copiedAt = null,
+            generationState = if (patient != null) "READY" else "WAITING_PATIENT", capturedAt = c.capturedAt,
+            templateType = c.templateType, alertId = c.alertId,
+        )
+        drafts[d.id] = d
+        emit(if (patient != null) "charting.draft.ready" else "charting.binding.needed", mapOf("draftId" to d.id, "emrPatientId" to d.emrPatientId))
+        emit("pending.changed", emptyMap<String, String>())
+    }
+
+    /** 접수와 음성을 지운다(음성은 DELETED 로 남아 다시 접수할 수 없다) */
+    private fun removeCapture(c: FakeCapture) {
+        captures.remove(c.id)
+        c.audioAssetId?.let { audioAssets[it] = DELETED }
+    }
+
+    /**
+     * 낙상 아님으로 닫힌 경보의 후속 기록 정리(FollowupDismissListener → DraftDiscardService.discardFollowupsOf).
+     * 미확정 초안과 그 접수, 아직 초안이 없는 접수를 지운다. 확정된 초안은 남긴다
+     */
+    private fun discardFollowupsOf(alertId: String): Int {
+        var removed = 0
+        for (c in captures.values.filter { it.alertId == alertId && it.templateType == FALL_FOLLOWUP }) {
+            val d = drafts.values.firstOrNull { it.source.id == c.id }
+            if (d != null && d.status != "draft") continue
+            d?.let { drafts.remove(it.id) }
+            removeCapture(c)
+            removed++
+        }
+        if (removed > 0) emit("pending.changed", emptyMap<String, String>())
+        return removed
+    }
+
     override suspend fun alerts(): List<SafetyEvent> = events.toList()
-    override suspend fun captureDraft(captureId: String): String? = null   // 가짜 서버는 방문 종료 3초 뒤 charting.draft.ready로 알린다
+
+    /** GET /api/captures/{id}/draft. 지워졌거나 없는 접수면 404, 초안 전이면 null */
+    override suspend fun captureDraft(captureId: String): String? {
+        if (captureId !in captures) throw ApiException(404, "접수 없음 (CHARTING_CAPTURE_NOT_FOUND)")
+        return drafts.values.firstOrNull { it.source.id == captureId }?.id
+    }
+
+    /**
+     * 경보 현장 확인(AlertServiceImpl.confirm). OPEN 만 바꾼다: FALL → CONFIRMED, NOT_FALL → CLOSED 와 함께 그 경보의 미확정 후속 기록 정리.
+     * OPEN 이 아니면 같은 결과일 때(CONFIRMED·CLOSED 무관) 현재 기록 그대로, 다른 결과·결과 없이 닫힌 경보면 409
+     */
     override suspend fun confirmAlert(alertId: String, result: String): AlertConfirmResponse {
+        if (result != FALL && result != NOT_FALL) throw ApiException(400, "result 는 FALL 또는 NOT_FALL")
         val i = events.indexOfFirst { it.id == alertId }
         if (i < 0) throw ApiException(404, "경보 없음")
-        // 서버와 같다: 같은 결과면 상태(confirmed·closed)와 상관없이 처음 기록 + 현재 상태, 다른 결과면 409
-        alertConfirmations[alertId]?.let { first ->
-            if (first.result != result) throw ApiException(409, "이미 다른 결과로 확인된 경보")
-            return first.copy(status = events[i].status.uppercase(), closedAt = events[i].closedAt)
+        val e = events[i]
+        if (e.status == "open") {
+            val t = now()
+            val closes = result == NOT_FALL
+            alertConfirmers[alertId] = STAFF_ID to t
+            events[i] = e.copy(status = if (closes) "closed" else "confirmed", result = result, closedAt = if (closes) t else null)
+            if (closes) discardFollowupsOf(alertId)
+            emit("safety.event.updated", events[i])
+            return confirmationOf(events[i])
         }
-        if (events[i].closedAt != null || events[i].result != null) throw ApiException(409, "이미 처리된 경보")
-        val t = now()
-        val closed = result == "NOT_FALL"
-        val status = if (closed) "closed" else "confirmed"
-        events[i] = events[i].copy(status = status, result = result, closedAt = if (closed) t else null)
-        emit("safety.event.updated", events[i])
-        return AlertConfirmResponse(alertId, status.uppercase(), result, t, "N-001", closedAt = if (closed) t else null)
-            .also { alertConfirmations[alertId] = it }
+        if (e.result == result) return confirmationOf(e)
+        throw ApiException(409, "이미 처리된 경보 (ALERT_NOT_OPEN)")
+    }
+
+    private fun confirmationOf(e: SafetyEvent): AlertConfirmResponse {
+        val by = alertConfirmers[e.id]
+        return AlertConfirmResponse(e.id, e.status.uppercase(), e.result, by?.second, by?.first, closedAt = e.closedAt)
     }
 
     override suspend fun todayVisits(emrPatientId: String): List<Visit> = visits.filter { it.emrPatientId == emrPatientId }
     override suspend fun todayDrafts(emrPatientId: String): List<Draft> = drafts.values.filter { it.emrPatientId == emrPatientId }
 
     override fun messages(wardId: String): Flow<Envelope> = flow.asSharedFlow()
+
+    private fun isFallKind(kind: String) = kind == "fall" || kind == "fall_suspected"
+
+    private fun JsonObject.str(key: String): String? = get(key)?.takeUnless { it.isJsonNull }?.asString
+
+    /** 발화를 "화자: 문장" 줄로 이어 붙인다(RemoteApi 의 DraftReviewDto.toDraft 와 같은 모양) */
+    private fun dictationOf(o: JsonObject): String =
+        o.get("utterances")?.takeIf { it.isJsonArray }?.asJsonArray?.toList().orEmpty()
+            .mapNotNull { it.takeIf { j -> j.isJsonObject }?.asJsonObject }
+            .joinToString("\n") { u ->
+                val who = when (u.str("speaker")) { "NURSE" -> "간호사"; "PATIENT" -> "환자"; "OTHER" -> "기타"; else -> "미상" }
+                "$who: ${u.str("text").orEmpty()}"
+            }
+
+    /** 둘 중 늦은 시각. 읽을 수 없으면 앞의 값 */
+    private fun laterOf(a: String, b: String): String {
+        val x = runCatching { Instant.parse(a) }.getOrNull() ?: return a
+        val y = runCatching { Instant.parse(b) }.getOrNull() ?: return a
+        return if (x.isBefore(y)) b else a
+    }
+
+    private data class FakeCapture(
+        val id: String,
+        val staffId: String,
+        val clientCaptureId: String,
+        val audioAssetId: String?,
+        val templateType: String,        // ROUNDING / FALL_FOLLOWUP
+        val alertId: String?,            // FALL_FOLLOWUP 일 때만
+        val capturedAt: String,
+        val candidateTagIds: List<String>,
+        val dictation: String,
+    )
+
+    private companion object {
+        const val ROUNDING = "ROUNDING"
+        const val FALL_FOLLOWUP = "FALL_FOLLOWUP"
+        const val FALL = "FALL"
+        const val NOT_FALL = "NOT_FALL"
+        const val READY = "READY"
+        const val DELETED = "DELETED"
+        /** 가짜 로그인 간호사(login 응답 staffId). 구술·현장 확인 간호사로 쓴다 */
+        const val STAFF_ID = "N-001"
+    }
 }

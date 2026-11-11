@@ -132,7 +132,7 @@ data class WardSnapshot(
 )
 
 // ---- 초안 ----
-data class DraftSource(val kind: String, val id: String)   // kind: event / visit
+data class DraftSource(val kind: String, val id: String)   // kind: capture(구술 접수 ID). 실서버·가짜 서버 모두 접수에서 초안이 나온다
 data class Draft(
     val id: String,
     val version: Int,                // 동시 수정 감지용. PUT에 그대로 돌려보낸다
@@ -145,19 +145,19 @@ data class Draft(
     val response: String,
     val dictation: String,
     val generatedBy: String,         // llm / fallback
-    val fallCheckResult: String?,    // actual_fall / sat_down / false_alarm
     val confirmedBy: String?,
     val confirmedAt: String?,
     val copiedAt: String?,
     val generationState: String? = null,   // 서버 AI 정리 상태: READY / WAITING_PATIENT / GENERATING / FAILED (실서버만)
     val capturedAt: String? = null,        // 구술(녹음) 시각. 목록 응답에만 있어 상세로만 받으면 비어 있다(WardStore.putDraft 가 합친다)
+    val templateType: String? = null,      // ROUNDING / FALL_FOLLOWUP (서버 DraftReviewResponse.templateType)
+    val alertId: String? = null,           // FALL_FOLLOWUP 이면 대상 낙상 경보 ID (서버 DraftReviewResponse.alertId)
 )
 data class DraftUpdate(val version: Int, val focus: String, val data: String, val action: String, val response: String)
+/** 초안 확정. 확정자는 로그인 간호사(서버는 토큰). 낙상 확인 결과 입력은 없다(낙상 여부는 경보 현장 확인·후속 초안 확정으로 정해진다) */
 data class DraftConfirm(
     val version: Int,
     val confirmedBy: String,
-    val fallCheckResult: String? = null,
-    val falseAlarmReason: String? = null,
 )
 
 // ---- 미처리 ----
@@ -230,6 +230,7 @@ data class DraftReviewDto(
     val confirmedAt: String?, val confirmedBy: String?, val copiedAt: String?,
     val patientMatch: PatientMatchDto?, val utterances: List<UtteranceDto> = emptyList(), val fields: List<DraftFieldValue> = emptyList(),
     val generationState: String? = null, val aiFields: List<DraftFieldValue> = emptyList(), val generationRevision: Int = 0,
+    val alertId: String? = null,
 )
 data class PatientMatchDto(val status: String?, val method: String?, val patientId: String?, val reason: String?, val candidates: List<PatientCandidateDto> = emptyList())
 data class PatientCandidateDto(val tagId: String?, val patientId: String?, val displayName: String?, val roomName: String?, val bedNo: Int?)
@@ -280,8 +281,9 @@ fun DraftReviewDto.toDraft(): Draft {
         id = draftId, version = version, status = status.lowercase(), source = DraftSource("capture", captureId),
         emrPatientId = patientMatch?.patientId ?: "",
         focus = f["focus"] ?: "", data = f["data"] ?: "", action = f["action"] ?: "", response = f["response"] ?: "",
-        dictation = dictation, generatedBy = "llm", fallCheckResult = null,
+        dictation = dictation, generatedBy = "llm",
         confirmedBy = confirmedBy, confirmedAt = confirmedAt, copiedAt = copiedAt, generationState = generationState,
+        templateType = templateType, alertId = alertId,
     )
 }
 
@@ -291,7 +293,8 @@ fun DraftSummaryDto.toDraft(emrPatientId: String): Draft {
         id = draftId, version = version, status = status.lowercase(), source = DraftSource("capture", captureId),
         emrPatientId = emrPatientId,
         focus = f["focus"] ?: "", data = f["data"] ?: "", action = f["action"] ?: "", response = f["response"] ?: "",
-        dictation = "", generatedBy = "llm", fallCheckResult = null,
+        dictation = "", generatedBy = "llm",
         confirmedBy = null, confirmedAt = confirmedAt, copiedAt = null, generationState = generationState, capturedAt = capturedAt,
+        templateType = templateType,
     )
 }

@@ -69,9 +69,6 @@ fun eventKindLabel(kind: String?): String = when (kind) {
 fun draftStatusLabel(status: String?): String = when (status) {
     "draft" -> "검토 대기"; "confirmed" -> "확정됨"; "copied" -> "EMR 반영"; else -> status ?: "-"
 }
-fun fallResultLabel(r: String?): String = when (r) {
-    "actual_fall" -> "실제 낙상"; "sat_down" -> "주저앉음·미끄러짐"; "false_alarm" -> "오경보"; else -> "-"
-}
 
 val PagePadding = 20.dp
 val CardShape = RoundedCornerShape(18.dp)

@@ -14,8 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,7 +45,6 @@ import com.nightingale.staff.ui.theme.GreenLight
 import com.nightingale.staff.ui.theme.Orange
 import com.nightingale.staff.ui.theme.OrangeLight
 import com.nightingale.staff.ui.theme.Red
-import com.nightingale.staff.ui.theme.White
 import kotlinx.coroutines.launch
 
 /** 초안 목록(검토 대기 먼저) → 수정·확정 */
@@ -93,7 +90,6 @@ private fun DraftEdit(c: AppContainer, d: Draft, onBack: () -> Unit) {
     var data by remember(d.id, d.version) { mutableStateOf(d.data) }
     var action by remember(d.id, d.version) { mutableStateOf(d.action) }
     var response by remember(d.id, d.version) { mutableStateOf(d.response) }
-    var fallResult by remember(d.id, d.version) { mutableStateOf(d.fallCheckResult) }
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
@@ -114,7 +110,7 @@ private fun DraftEdit(c: AppContainer, d: Draft, onBack: () -> Unit) {
         Column(Modifier.padding(horizontal = PagePadding)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (editable) Pill("검토 대기", OrangeLight, Orange) else Pill(draftStatusLabel(d.status), GreenLight, Green)
-                Pill(if (d.source.kind == "event") "경보 기록" else "방문 기록", Gray100, Gray700)
+                Pill(if (d.templateType == "FALL_FOLLOWUP") "낙상 후속 기록" else "라운딩 기록", Gray100, Gray700)
                 Pill(if (d.generatedBy == "llm") "AI 작성" else "대체 문장", BlueLight, Blue)
             }
             Spacer(Modifier.height(10.dp))
@@ -130,31 +126,18 @@ private fun DraftEdit(c: AppContainer, d: Draft, onBack: () -> Unit) {
             AppTextField(action, { action = it }, "Action · 수행", enabled = editable, minLines = 3)
             AppTextField(response, { response = it }, "Response · 반응", enabled = editable, minLines = 2)
         }
-        if (d.source.kind == "event") {
-            SectionTitle("낙상 확인 결과")
-            Row(Modifier.padding(horizontal = PagePadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("actual_fall", "sat_down", "false_alarm").forEach { r ->
-                    FilterChip(
-                        selected = fallResult == r, onClick = { if (editable) fallResult = r }, enabled = editable,
-                        label = { Text(fallResultLabel(r)) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Blue, selectedLabelColor = White, containerColor = Gray100, labelColor = Gray700),
-                        border = null,
-                    )
-                }
-            }
-        }
         Spacer(Modifier.height(18.dp))
         if (editable) {
             Row(Modifier.padding(horizontal = PagePadding), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton("저장", Modifier.weight(1f), enabled = !busy) {
                     run({ c.store.api.updateDraft(d.id, DraftUpdate(d.version, focus, data, action, response)) }, "저장했어요")
                 }
-                PrimaryButton("확정", Modifier.weight(1.4f), enabled = !busy && (d.source.kind != "event" || fallResult != null)) {
+                PrimaryButton("확정", Modifier.weight(1.4f), enabled = !busy) {
                     run({
                         val cur = if (focus != d.focus || data != d.data || action != d.action || response != d.response)
                             c.store.api.updateDraft(d.id, DraftUpdate(d.version, focus, data, action, response)) else d
-                        c.store.api.confirmDraft(cur.id, DraftConfirm(cur.version, c.settings.staffId, fallResult))
-                    }, "확정했어요. 관련 경보는 닫혔습니다")
+                        c.store.api.confirmDraft(cur.id, DraftConfirm(cur.version, c.settings.staffId))
+                    }, if (d.templateType == "FALL_FOLLOWUP") "확정했어요. 연결된 낙상 경보는 낙상으로 닫혔습니다" else "확정했어요")
                 }
             }
         } else {
