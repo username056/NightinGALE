@@ -126,6 +126,31 @@ class FakeApiFallFollowupTest {
         assertEquals(409, errorCode { api.submitCapture(capture(alertId = e.id)) })
     }
 
+    /** S15P31C101-725: 위험 구역 접근은 CHECKED 만 받고 바로 닫는다 */
+    @Test
+    fun exitApproachIsClosedByChecked() {
+        val e = api.triggerEvent("P-0001", kind = "exit_approach")
+        val r = runBlocking { api.confirmAlert(e.id, "CHECKED") }
+
+        assertEquals("CLOSED", r.status)
+        assertEquals("CHECKED", r.result)
+        assertNotNull(r.closedAt)
+        assertEquals("closed", alert(e.id).status)
+    }
+
+    /** S15P31C101-725: 경보 종류에 맞지 않는 결과는 409 (ALERT_RESULT_NOT_ALLOWED) */
+    @Test
+    fun resultNotMatchingAlertKindIsRejected() {
+        val exit = api.triggerEvent("P-0001", kind = "exit_approach")
+        val fall = api.triggerEvent("P-0002")
+
+        assertEquals(409, errorCode { api.confirmAlert(exit.id, "NOT_FALL") })
+        assertEquals(409, errorCode { api.confirmAlert(exit.id, "FALL") })
+        assertEquals(409, errorCode { api.confirmAlert(fall.id, "CHECKED") })
+        assertEquals("open", alert(exit.id).status)
+        assertEquals("open", alert(fall.id).status)
+    }
+
     @Test
     fun unknownPatientAlertNeedsItsTagAmongCandidates() {
         val e = api.triggerTagEvent("33:35")

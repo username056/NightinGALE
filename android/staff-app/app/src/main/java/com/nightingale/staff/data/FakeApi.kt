@@ -375,17 +375,21 @@ class FakeApi(
     }
 
     /**
-     * 경보 현장 확인(AlertServiceImpl.confirm). OPEN 만 바꾼다: FALL → CONFIRMED, NOT_FALL → CLOSED 와 함께 그 경보의 미확정 후속 기록 정리.
+     * 경보 현장 확인(AlertServiceImpl.confirm). 먼저 경보 종류가 받는 결과인지 본다(AlertType.accepts):
+     * 낙상 계열은 FALL·NOT_FALL, 그 밖(위험 구역 접근·예전 패턴 변화)은 CHECKED 만. 아니면 409.
+     * OPEN 만 바꾼다: FALL → CONFIRMED, NOT_FALL·CHECKED → CLOSED 와 함께 그 경보의 미확정 후속 기록 정리.
      * OPEN 이 아니면 같은 결과일 때(CONFIRMED·CLOSED 무관) 현재 기록 그대로, 다른 결과·결과 없이 닫힌 경보면 409
      */
     override suspend fun confirmAlert(alertId: String, result: String): AlertConfirmResponse {
-        if (result != FALL && result != NOT_FALL) throw ApiException(400, "result 는 FALL 또는 NOT_FALL")
+        if (result != FALL && result != NOT_FALL && result != CHECKED) throw ApiException(400, "result 는 FALL·NOT_FALL·CHECKED 중 하나")
         val i = events.indexOfFirst { it.id == alertId }
         if (i < 0) throw ApiException(404, "경보 없음")
         val e = events[i]
+        val accepted = if (isFallKind(e.kind)) result == FALL || result == NOT_FALL else result == CHECKED
+        if (!accepted) throw ApiException(409, "이 경보 종류에는 쓸 수 없는 확인 결과 (ALERT_RESULT_NOT_ALLOWED)")
         if (e.status == "open") {
             val t = now()
-            val closes = result == NOT_FALL
+            val closes = result != FALL
             alertConfirmers[alertId] = STAFF_ID to t
             events[i] = e.copy(status = if (closes) "closed" else "confirmed", result = result, closedAt = if (closes) t else null)
             if (closes) discardFollowupsOf(alertId)
@@ -443,6 +447,7 @@ class FakeApi(
         const val FALL_FOLLOWUP = "FALL_FOLLOWUP"
         const val FALL = "FALL"
         const val NOT_FALL = "NOT_FALL"
+        const val CHECKED = "CHECKED"
         const val READY = "READY"
         const val DELETED = "DELETED"
         /** 가짜 로그인 간호사(login 응답 staffId). 구술·현장 확인 간호사로 쓴다 */

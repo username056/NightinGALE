@@ -59,7 +59,7 @@ data class SafetyEvent(
     val id: String,
     val kind: String,                // fall / fall_suspected / exit_approach / pattern_change
     val status: String = "open",     // open / confirmed / closed
-    val result: String? = null,      // FALL / NOT_FALL (ALM-04와 같은 대문자). 현장 확인 전이면 null
+    val result: String? = null,      // FALL / NOT_FALL / CHECKED (ALM-04와 같은 대문자. CHECKED는 위험 구역 접근). 현장 확인 전이면 null
     val emrPatientId: String,
     val occurredAt: String,
     val zoneId: String?,
@@ -255,9 +255,9 @@ data class AlertSummaryDto(
         arrivedBy = arrivedBy, arrivedAt = arrivedAt, closedAt = closedAt, draftId = null, tagId = tagId,
     )
 }
-/** POST /api/alerts/{id}/confirm. result: FALL / NOT_FALL */
+/** POST /api/alerts/{id}/confirm. result: 낙상 계열은 FALL / NOT_FALL, 위험 구역 접근은 CHECKED (다르면 409) */
 data class AlertConfirmRequest(val result: String)
-/** status: FALL 은 CONFIRMED, NOT_FALL 은 CLOSED. closedAt: NOT_FALL 이면 확인 시각, FALL 은 후처리 초안 확정 전까지 null */
+/** status: FALL 은 CONFIRMED, NOT_FALL·CHECKED 는 CLOSED. closedAt: NOT_FALL·CHECKED 이면 확인 시각, FALL 은 후처리 초안 확정 전까지 null */
 data class AlertConfirmResponse(
     val alertId: String, val status: String, val result: String?, val confirmedAt: String?, val confirmedBy: String?,
     val closedAt: String? = null,

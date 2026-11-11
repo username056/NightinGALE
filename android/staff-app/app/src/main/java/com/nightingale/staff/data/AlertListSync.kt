@@ -19,7 +19,7 @@ object AlertListSync {
 
     data class Result(val lists: AlertLists, val fresh: Boolean)
 
-    /** 서버 기준 아직 현장 확인 전인 경보. 확인(FALL·NOT_FALL)·종료된 것은 경보 내역으로 간다 */
+    /** 서버 기준 아직 현장 확인 전인 경보. 확인(FALL·NOT_FALL·CHECKED)·종료된 것은 경보 내역으로 간다 */
     fun isOpen(e: SafetyEvent): Boolean = e.status == "open" && e.closedAt == null && e.result == null
 
     /** 종료가 확정된 경보. 서버 목록에 없어도 내역에 남겨도 되는 것 */

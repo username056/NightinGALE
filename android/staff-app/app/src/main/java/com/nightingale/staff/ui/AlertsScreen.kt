@@ -105,18 +105,18 @@ private fun AlertDetail(c: AppContainer, e: SafetyEvent, onBack: () -> Unit) {
     val st by c.store.state.collectAsState()
     val p = st.patient(e.emrPatientId)
     val draft = e.draftId?.let { st.drafts[it] }
-    // 위험 구역 접근(exit_approach)은 낙상 판정이 없다. 버튼은 "확인" 하나, 서버에는 NOT_FALL(열림 → 종료, 후처리 초안 없음)로 보낸다
+    // 위험 구역 접근(exit_approach)은 낙상 판정이 없다. 버튼은 "확인" 하나, 서버에는 CHECKED(열림 → 종료, 후처리 초안 없음)로 보낸다
     val approach = e.kind == "exit_approach"
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var confirmMsg by remember { mutableStateOf<String?>(null) }
-    // ALM-04 현장 확인. FALL은 CONFIRMED, NOT_FALL은 같은 요청에서 CLOSED까지 처리한다
+    // ALM-04 현장 확인. FALL은 CONFIRMED, NOT_FALL·CHECKED는 같은 요청에서 CLOSED까지 처리한다
     fun confirm(result: String) {
         busy = true
         scope.launch {
             confirmMsg = try {
                 val r = c.store.api.confirmAlert(e.id, result)
-                // 위험 구역 접근 "확인"도 NOT_FALL 로 보내지만 낙상 판정이 아니다. 녹음은 낙상 경보의 "낙상 아님"에서만 지운다
+                // 녹음은 낙상 경보의 "낙상 아님"(NOT_FALL)에서만 지운다. 위험 구역 접근 "확인"(CHECKED)은 녹음과 상관없다
                 if (result == "NOT_FALL" && e.kind.lowercase().startsWith("fall")) {
                     // 녹음기는 앱에 하나뿐이다. 이 경보 환자(태그) 곁의 녹음일 때만 지운다
                     c.cancelRecordingFor(e, "낙상 아님")
@@ -158,7 +158,7 @@ private fun AlertDetail(c: AppContainer, e: SafetyEvent, onBack: () -> Unit) {
         if (e.result == null && e.closedAt == null) {
             if (approach) {
                 Row(Modifier.padding(horizontal = PagePadding), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PrimaryButton("확인", Modifier.weight(1f), enabled = !busy) { confirm("NOT_FALL") }
+                    PrimaryButton("확인", Modifier.weight(1f), enabled = !busy) { confirm("CHECKED") }
                 }
             } else {
                 // 낙상 맞음 버튼 없음: 녹음이 끝나면 구술이 이 경보의 후속 기록으로 붙고, 대시보드 확정 때 FALL 로 닫힌다
