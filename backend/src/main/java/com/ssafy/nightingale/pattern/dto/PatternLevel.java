@@ -8,7 +8,7 @@ public enum PatternLevel {
   @JsonProperty("watch")
   WATCH,
 
-  /** 변화. 카드 문구와 함께 BEHAVIOR 경보가 따로 생긴다(경보는 판정 모듈 쪽) */
+  /** 변화. 경보는 없고 카드에 문구만 보인다(2026-11-10 결정: 경보는 위험 구역 접근만) */
   @JsonProperty("change")
   CHANGE,
 

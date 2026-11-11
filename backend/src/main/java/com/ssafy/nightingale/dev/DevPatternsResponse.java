@@ -1,6 +1,5 @@
 package com.ssafy.nightingale.dev;
 
-import com.ssafy.nightingale.pattern.dto.PatternAlertOutcome;
 import com.ssafy.nightingale.pattern.dto.PatternItem;
 import com.ssafy.nightingale.pattern.dto.PatternOutcome;
 import java.util.List;
@@ -16,10 +15,8 @@ public record DevPatternsResponse(int received, int published, List<Item> result
 
   /**
    * @param outcome 판정을 메모리에 두고 보냈는지
-   * @param alert BEHAVIOR 경보를 만들었는지. change 가 아니면 NONE, 같은 판정 ID 로 다시 넣었으면 DUPLICATE
    */
-  public record Item(
-      String emrPatientId, PatternItem item, PatternOutcome outcome, PatternAlertOutcome alert) {}
+  public record Item(String emrPatientId, PatternItem item, PatternOutcome outcome) {}
 
   static DevPatternsResponse of(List<Item> items) {
     int published =
