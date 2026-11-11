@@ -65,7 +65,7 @@ fun MapScreen(c: AppContainer) {
     }
     val connected = st.connection.contains("연결됨")
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(st.wardName.ifBlank { map.name }, subtitle = "환자 ${st.patients.size}명 · 경보 ${st.openEvents.size}건") {
+        ScreenHeader("지도", subtitle = "환자 ${st.patients.size}명 · 경보 ${st.openEvents.size}건") {
             Pill(st.connection, if (connected) GreenLight else RedLight, if (connected) Green else Red)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = PagePadding), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nightingale.staff.ui.theme.BlueLight
 import com.nightingale.staff.ui.theme.PageBackground
+import com.nightingale.staff.ui.theme.Pretendard
 import com.nightingale.staff.ui.theme.Gray100
 import com.nightingale.staff.ui.theme.Gray200
 import com.nightingale.staff.ui.theme.Gray500
@@ -312,7 +313,7 @@ fun FloorMapView(
         fun toScreen(o: Offset) = toScreen(o.x, o.y)
         fun toScreen(r: Rect) = Rect(toScreen(r.left, r.top), toScreen(r.right, r.bottom))
 
-        val labelStyle = TextStyle(fontSize = 12.sp, color = LabelColor, textAlign = TextAlign.Center, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+        val labelStyle = TextStyle(fontFamily = Pretendard, fontSize = 12.sp, color = LabelColor, textAlign = TextAlign.Center, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
         val outer = toScreen(map.outer)
 
         if (map.zones.isNotEmpty()) {
@@ -371,7 +372,7 @@ fun FloorMapView(
         }
 
         // ---- 앵커(고정) ----
-        val smallStyle = TextStyle(fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        val smallStyle = TextStyle(fontFamily = Pretendard, fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         for (a in map.anchors) {
             val p = toScreen(a.x, a.y)
             val half = 7.dp.toPx()
@@ -381,7 +382,7 @@ fun FloorMapView(
         }
 
         // ---- 마커(폰·태그 위치) ----
-        val markerStyle = TextStyle(fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+        val markerStyle = TextStyle(fontFamily = Pretendard, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
         for (m in markers) {
             val p = toScreen(m.x, m.y)
             m.link?.let { drawLine(m.color.copy(alpha = 0.6f), p, toScreen(it.x, it.y), 2.dp.toPx()) }
