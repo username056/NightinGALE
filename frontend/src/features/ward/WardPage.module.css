@@ -1,125 +1,286 @@
-/* 1280×720 에서 스크롤 없이 보이게 한다. 오른쪽 열은 고정 폭, 지도가 남은 폭을 채운다(계획서 2절 5번). */
+/* 1280×720 무대(app/Stage.tsx) 하나에 지도를 바닥으로 깔고 카드를 띄운다(디자인 v2).
+   쿼터뷰 도면은 마름모라 화면 네 모서리가 빈다. 카드는 그 빈 모서리에 놓아 도면을 덜 가린다.
+   - 오른쪽 위: 미처리 · 왼쪽 아래: 환자 · 오른쪽 아래: 범례 · 왼쪽 위: 시연·장치 신호
+   - 초안·확인 필요 패널은 오른쪽에서 밀려 들어오고, 지도는 왼쪽으로 비켜난다 */
 .page {
-  display: grid;
-  grid-template-rows: var(--topbar-height) var(--banner-height) minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr) var(--side-width);
-  grid-template-areas:
-    'top top'
-    'banner banner'
-    'map side';
-  height: 100%;
-}
-
-.top {
-  grid-area: top;
-}
-
-.banner {
-  grid-area: banner;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.map {
-  grid-area: map;
   position: relative;
-  min-height: 0;
-  padding: 12px;
-}
-
-.side {
-  grid-area: side;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
-  min-height: 0;
-  background: var(--color-surface);
-  border-left: 1px solid var(--color-border);
-}
-
-/*
- * 앵커 신호가 있는 화면(실험실 모드): 오른쪽 열을 바탕색으로 두고 환자·미처리·장치 상태를
- * 둥근 카드로 띄운다. 앵커 신호는 내용만큼, 환자·미처리가 남은 높이를 나눈다
- */
-.side[data-signals] {
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: 8px;
-  padding: 8px;
-  background: var(--color-bg);
-}
-
-.side[data-signals] .panel {
+  width: 100%;
+  height: 100%;
   overflow: hidden;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  background: var(--map-backdrop);
+}
+
+/* 지도 위에 뜬 유리 카드 */
+.card,
+.top {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
 }
 
-.side[data-signals] .panel + .panel {
-  border-top: 1px solid var(--color-border);
-}
-
-/* 장치 상태(앵커 신호): 환자·미처리와 다른 데이터라 제목을 작게 둔 별도 카드 */
-.system {
-  min-height: 0;
-}
-
-.systemCard {
-  overflow: hidden;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-panel);
-}
-
-.systemTitle {
-  margin: 0;
-  padding: 6px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-muted);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.panel {
+.card {
+  position: absolute;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 
-.panel + .panel {
-  border-top: 1px solid var(--color-border);
+.top {
+  position: absolute;
+  top: var(--stage-gap);
+  right: var(--stage-gap);
+  left: var(--stage-gap);
+  /* 센서 펼침이 경보·미처리 카드와 패널(4) 위에 오도록 */
+  z-index: 6;
+  height: var(--topbar-height);
+  overflow: visible;
+}
+
+.map {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.map[data-shift='binding'] {
+  transform: translateX(-170px);
+}
+
+.map[data-shift='draft'] {
+  transform: translateX(-330px) scale(0.94);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map {
+    transition: none;
+  }
+}
+
+/* 경보: 왼쪽 위 카드(환자 카드 위). 내용만큼 높아진다 */
+.banner {
+  position: absolute;
+  top: calc(var(--stage-gap) * 2 + var(--topbar-height));
+  left: var(--stage-gap);
+  z-index: 3;
+  width: 340px;
+}
+
+/* 대응할 경보가 열려 있으면 경보 말고 다른 카드를 어둡게 누른다. 가리키거나 누르면 다시 밝아진다 */
+.banner[data-alerting] ~ .card,
+.banner[data-alerting] ~ .side .card {
+  opacity: 0.42;
+  transition: opacity 0.4s ease;
+}
+
+.banner[data-alerting] ~ .card:is(:hover, :focus-within),
+.banner[data-alerting] ~ .side .card:is(:hover, :focus-within) {
+  opacity: 1;
+}
+
+/* 돌아올 때(기본 상태로 갈 때): 패널이 빠진 뒤(0.2초) 감속하며 제자리에 내려앉는다.
+   카드·패널 애니메이션에는 filter 를 쓰지 않는다. filter·조상의 opacity 는 안쪽 backdrop-filter(유리 블러)를
+   꺼서, 애니메이션이 끝나는 순간 블러가 툭 켜져 보였다. 투명도는 유리 블러를 가진 요소 자신에만 건다 */
+.card {
+  transition:
+    opacity 0.45s ease-out 0.2s,
+    transform 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.2s;
+}
+
+/* 아래 카드는 조금 늦게 돌아와 위에서 아래로 차례로 들어오는 느낌을 준다 */
+.card.legend {
+  transition-delay: 0.28s;
+}
+
+/* 초안·확인 필요 패널이 열리면 오른쪽 카드(미처리·범례)는 오른쪽으로 흐려지며 빠지고,
+   그 뒤에 패널이 들어온다(.overlay 의 animation-delay). 패널을 닫으면 다시 들어온다 */
+.map[data-shift] ~ .card.legend,
+.map[data-shift] ~ .side .card.pending {
+  opacity: 0;
+  transform: translateX(60px) scale(0.96);
+  pointer-events: none;
+  /* 빠질 때: 지체 없이 가속하며 나간다 */
+  transition:
+    opacity 0.3s ease-in,
+    transform 0.3s cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* 카드가 놓인 aside 는 자리를 차지하지 않는다. 안의 카드가 무대 기준으로 놓인다 */
+.side {
+  display: contents;
+}
+
+.pending {
+  top: calc(var(--stage-gap) * 2 + var(--topbar-height));
+  right: var(--stage-gap);
+  width: 340px;
+  height: 250px;
+}
+
+.patients {
+  bottom: var(--stage-gap);
+  left: var(--stage-gap);
+  width: 340px;
+  height: 330px;
+}
+
+.legend {
+  right: var(--stage-gap);
+  bottom: var(--stage-gap);
+  width: 330px;
+  padding: 8px 12px;
 }
 
 .panelTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
-  padding: 8px 12px;
+  padding: 12px 16px 8px;
   font-size: var(--panel-title-size);
   font-weight: var(--panel-title-weight);
   color: var(--panel-title-color);
   background: var(--panel-title-bg);
-  border-bottom: 1px solid var(--color-border);
 }
 
 .panelBody {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
 }
 
-/* 초안 패널·확인 필요 선택. 오른쪽 열 자리에 겹쳐 그린다 */
+/* 초안 패널·확인 필요 선택. 오른쪽에서 밀려 들어온다 */
 .overlay {
-  grid-row: 3;
-  grid-column: 2;
-  z-index: 1;
+  position: absolute;
+  top: calc(var(--stage-gap) * 2 + var(--topbar-height));
+  right: var(--stage-gap);
+  bottom: var(--stage-gap);
+  z-index: 4;
+  width: 380px;
   min-height: 0;
+  /* 오른쪽 카드가 빠지는 동안(0.35초) 기다렸다가 들어온다. 틀은 움직이기만, 투명도는 안쪽 유리 패널이 맡는다 */
+  animation: move-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) 0.22s backwards;
+}
+
+/* 유리 패널은 블러 세기·바탕이 0 에서 서리 끼듯 차오르고(frost-in), 안의 글자는 살짝 늦게 나타난다 */
+.overlay > * {
+  animation: frost-in 0.45s ease-out 0.22s backwards;
+}
+
+.overlay > * > * {
+  animation: fade-in 0.35s ease-out 0.3s backwards;
 }
 
 .wide {
-  grid-column: 1 / -1;
-  justify-self: end;
   width: var(--draft-width);
 }
 
+/* 닫힐 때: 들어온 방향으로 흐려지며 빠진다. 시간은 WardPage.tsx 의 PANEL_LEAVE_MS 와 같다 */
+.overlay[data-leaving] {
+  pointer-events: none;
+  animation: move-out 0.26s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.overlay[data-leaving] > * {
+  animation: frost-out 0.26s ease-in forwards;
+}
+
+.overlay[data-leaving] > * > * {
+  animation: fade-out 0.18s ease-in forwards;
+}
+
+@keyframes move-in {
+  from {
+    transform: translateX(60px);
+  }
+}
+
+@keyframes move-out {
+  to {
+    transform: translateX(60px);
+  }
+}
+
+@keyframes frost-in {
+  from {
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    backdrop-filter: blur(0) saturate(1);
+  }
+}
+
+@keyframes frost-out {
+  to {
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    backdrop-filter: blur(0) saturate(1);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .overlay > *,
+  .overlay > * > * {
+    animation: none;
+  }
+
+  .card {
+    transition: none;
+  }
+}
+
 .loading {
-  grid-column: 1 / -1;
-  margin: 24px;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: 0;
   color: var(--color-muted);
+  transform: translate(-50%, -50%);
+}
+
+/* 지도 보기 전환(입체·평면). 범례 카드 맨 위 */
+.viewToggle {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 2px;
+  background: var(--input-bg);
+  border-radius: var(--radius-button);
+}
+
+.viewToggle button {
+  flex: 1;
+  padding: 4px 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+  background: none;
+  border: none;
+  border-radius: calc(var(--radius-button) - 2px);
+  cursor: pointer;
+}
+
+.viewToggle button[aria-pressed='true'] {
+  color: var(--color-accent);
+  background: var(--color-surface);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 12%);
 }

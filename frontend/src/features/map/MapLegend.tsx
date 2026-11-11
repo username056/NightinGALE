@@ -1,4 +1,5 @@
-// 위치 상태 범례. 지도 왼쪽 아래에 겹쳐 둔다
+// 위치 상태 범례(오른쪽 아래 카드). 실제 서버가 보내는 상태·경보만 둔다.
+// 패턴 변화 경보(2026-11-10부터 서버가 만들지 않음)와 재생 배지(목·개발용 재생 도구만 붙임)는 뺐다
 import type { SafetyEventKind } from '../../api/types.ts'
 import { AlertShape } from '../alerts/AlertShape.tsx'
 import markerStyles from './PatientMarkers.module.css'
@@ -14,7 +15,6 @@ const ITEMS = [
 const ALERTS: { kind: SafetyEventKind; label: string }[] = [
   { kind: 'fall', label: '낙상' },
   { kind: 'exit_approach', label: '이탈 접근' },
-  { kind: 'pattern_change', label: '패턴 변화' },
 ]
 
 export function MapLegend() {
@@ -42,9 +42,6 @@ export function MapLegend() {
       ))}
       <li>
         <span className={styles.lost}>이름 · 위치 미상</span>
-      </li>
-      <li>
-        <span className={styles.replay}>재생</span> 시뮬레이터 데이터
       </li>
     </ul>
   )

@@ -62,15 +62,3 @@ test('환자에 연결되지 않은 여분 태그는 센서 목록·집계에서
     'patient-tag-09',
   )
 })
-
-test('시연 패널에서 센서를 끊고 다시 연결할 수 있다', async () => {
-  const summary = await openWard('/wards/1?demo=1')
-  const form = screen.getByRole('form', { name: '센서 연결' })
-  fireEvent.change(within(form).getByLabelText('센서'), { target: { value: 'anchor-C' } })
-
-  fireEvent.click(within(form).getByRole('button', { name: '끊기' }))
-  await expect.poll(() => summary.textContent).toBe('센서 9/10 · 끊김 1')
-
-  fireEvent.click(await within(form).findByRole('button', { name: '연결' }))
-  await expect.poll(() => summary.textContent).toBe('센서 10/10')
-})

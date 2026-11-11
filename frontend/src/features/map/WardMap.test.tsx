@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { expect, test, vi } from 'vitest'
 import { mockLayout } from '../../mocks/layout.ts'
+import { positionFixture } from '../../test/fixtures.ts'
 import { projectionOf, svgPoint } from './projection.ts'
 import { WardMap } from './WardMap.tsx'
 
@@ -26,4 +27,25 @@ test('구역·벽·침상·출입문·앵커를 그린다', () => {
   expect(within(within(map).getByLabelText('침상')).getAllByText(/번 침상/)).toHaveLength(3)
   expect(within(map).getByLabelText('출입문').querySelector('circle')).toHaveAttribute('r', '3')
   expect(within(within(map).getByLabelText('장치')).getByText('B')).toBeInTheDocument()
+})
+
+test('빈 곳을 누르면 onBackground, 환자 마커를 누르면 onSelect 만 부른다', () => {
+  const onSelect = vi.fn()
+  const onBackground = vi.fn()
+  render(
+    <WardMap
+      layout={mockLayout}
+      patients={[]}
+      positions={[positionFixture()]}
+      now={0}
+      onSelect={onSelect}
+      onBackground={onBackground}
+    />,
+  )
+  fireEvent.click(within(screen.getByRole('img', { name: '병동 지도' })).getByLabelText('구역'))
+  expect(onBackground).toHaveBeenCalledTimes(1)
+
+  fireEvent.click(screen.getByRole('button', { name: /측정/ }))
+  expect(onSelect).toHaveBeenCalledWith('p-kim')
+  expect(onBackground).toHaveBeenCalledTimes(1)
 })

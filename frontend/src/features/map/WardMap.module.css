@@ -1,11 +1,7 @@
-/* viewBox 단위가 m 라서 선 굵기·글자 크기도 m 단위다(0.3 ≈ 30cm) */
+/* viewBox 단위가 m 라서 선 굵기·글자 크기도 m 단위다(0.3 ≈ 30cm). 바닥은 view.matrix 로 눌려 글자가 납작해지므로 조금 크게 */
 .map {
   position: relative;
   height: 100%;
-  background: var(--color-surface);
-  border: 1px solid var(--map-frame-border);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-card);
   overflow: hidden;
 }
 
@@ -15,6 +11,46 @@
   height: 100%;
   /* viewBox 가 m 단위라 px 자간이 m 로 커진다 */
   letter-spacing: normal;
+}
+
+/* 바닥 판 윗면. 구역 사이 틈을 메운다 */
+.floor {
+  fill: var(--map-corridor);
+}
+
+/* 바닥 판 옆면(앞쪽 두 모서리) */
+.slab polygon[data-facing='left'] {
+  fill: var(--wall-face-left);
+}
+
+.slab polygon[data-facing='right'] {
+  fill: var(--wall-face-right);
+}
+
+/* 세운 벽. 면 두 가지 밝기 + 윗면 선 */
+.raised polygon {
+  stroke: var(--wall-edge);
+  stroke-width: 0.012;
+  stroke-linejoin: round;
+}
+
+.raised polygon[data-facing='left'] {
+  fill: var(--wall-face-left);
+}
+
+.raised polygon[data-facing='right'] {
+  fill: var(--wall-face-right);
+}
+
+.raised line {
+  stroke: var(--wall-top);
+  stroke-width: 0.09;
+  stroke-linecap: round;
+}
+
+/* 뒤쪽 바깥 벽은 살짝 비친다(유리처럼) */
+.raised g[data-tall] polygon {
+  fill-opacity: 0.88;
 }
 
 .zone {
@@ -75,7 +111,7 @@
 }
 
 .small {
-  font-size: 0.26px;
+  font-size: 0.34px;
   fill: var(--color-muted);
   text-anchor: middle;
 }
@@ -85,19 +121,18 @@
 }
 
 .zoneLabel {
-  font-size: 0.36px;
+  font-size: 0.44px;
   font-weight: 600;
+  letter-spacing: 0.02em;
   fill: var(--color-muted);
+  /* 바닥에 칠한 글씨처럼 옅게. 환자 이름판이 먼저 보이게 한다 */
+  opacity: 0.55;
   dominant-baseline: middle;
   pointer-events: none;
 }
 
 .zoneLabel[data-kind='exit'] {
-  font-size: 0.26px;
-}
-
-:global([data-density='far']) .zoneLabel {
-  font-size: 0.46px;
+  font-size: 0.36px;
 }
 
 /* ---- 평면도 표현(layout.plan) ---- */
@@ -141,7 +176,33 @@
 }
 
 .zoneArea {
-  font-size: 0.24px;
+  font-size: 0.32px;
   fill: var(--color-muted);
   pointer-events: none;
+}
+
+/* 카메라: 고른 환자로 옮겨 확대한다. 단위는 viewBox(m) */
+.camera {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .camera {
+    transition: none;
+  }
+}
+
+/* 휠 확대·축소. 휠 한 번마다 짧게 이어서 움직인다 */
+.zoom {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  transition: transform 0.25s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zoom {
+    transition: none;
+  }
 }

@@ -1,118 +1,132 @@
 /* 색·크기는 여기서만 정한다. 경보 단계·위치 상태 색을 한 곳에 둔다(계획서 4절).
-   디자인은 IBM Carbon·Linear·Spectrum 2 가안을 비교해 고른 통합안이다(S15P31C101-441·443).
-   - 뼈대는 Carbon: 촘촘한 배치, 1px 선과 바탕 단계로 나누기, IBM Plex Sans KR, 시각은 IBM Plex Mono
-   - 행동 버튼은 600 굵기에 모서리 4px(Carbon 의 약한 버튼 보완). 입력칸은 Carbon 처럼 회색 바탕 + 아래 선
-   - 상단 바는 Carbon 처럼 낮·야간 모두 검정으로 고정한다. 콘솔처럼 화면 틀이 바뀌지 않는다
-   - 연결 상태는 Spectrum StatusLight(점 + 글자). 넓은 색 면은 경보에만 쓴다
-   - 그림자는 겹치는 것(초안 패널·센서 목록·시연)에만. 바닥 화면은 평평하게
-   - 색은 Radix Colors 12단계(slate·indigo·red·amber·cyan·green·orange)의 light 값
-   - 경보 색은 IEC 60601-1-8 우선순위: 높음(낙상) 빨강, 중간(이탈 접근) 노랑, 낮음(패턴 변화) 청록.
-     노랑·청록 배너는 어두운 글자를 쓴다. 노랑을 경보 말고 다른 주의에 쓰지 않도록 일반 주의는 주황
-   - 야간([data-mode='night'], platform/display.ts)은 같은 Radix 색의 dark 값. 경보 색은 낮과 같은 계열
-   글꼴은 index.html 에서 Google Fonts 로 불러온다. */
+   디자인(S15P31C101-디자인 v2): 쿼터뷰 병동 지도를 화면 바닥에 깔고, 그 위에 반투명 카드를 띄운다.
+   - 낮은 "서리 유리": 밝은 회청색 바닥 위 흰 유리 카드. 야간은 "관제실": 짙은 남색 바닥 위 어두운 유리 카드
+   - 강조색은 인디고-바이올렛 한 가지. 넓은 색 면은 경보에만 쓴다
+   - 경보 색은 IEC 60601-1-8 우선순위를 그대로 따른다: 높음(낙상) 장미빨강, 중간(이탈 접근) 호박, 낮음(패턴 변화) 청록.
+     호박·청록 배너는 어두운 글자를 쓴다. 일반 주의는 주황
+   - 글꼴은 Pretendard, 시각·숫자는 JetBrains Mono(index.html 에서 불러온다)
+   - 야간([data-mode='night'], platform/display.ts)은 같은 이름의 변수만 바꾼다 */
 :root {
-  --color-bg: #f0f0f3; /* slate3 */
+  --color-bg: #e6ebf3;
   --color-surface: #ffffff;
-  --color-border: #d9d9e0; /* slate6 */
-  --color-text: #1c2024; /* slate12 */
-  --color-muted: #60646c; /* slate11 */
-  --color-accent: #3e63dd; /* indigo9 */
+  --color-border: #dde3ed;
+  --color-text: #0f172a;
+  --color-muted: #5a6882;
+  --color-accent: #5b5fef;
   --color-on-accent: #ffffff;
   --color-on-warning: #ffffff;
-  --color-ok: #218358; /* green11 */
-  --color-warning: #cc4e00; /* orange11 */
-  --color-critical: #ce2c31; /* red11 */
+  --color-ok: #0e9f6e;
+  --color-warning: #ea6a12;
+  --color-critical: #e11d48;
 
   /* 목록 행 hover·선택 */
-  --color-hover: #f9f9fb; /* slate2 */
-  --color-selected: #edf2fe; /* indigo3 */
-  --color-selected-bar: #3e63dd;
+  --color-hover: rgb(91 95 239 / 6%);
+  --color-selected: rgb(91 95 239 / 12%);
+  --color-selected-bar: #5b5fef;
 
   /* 배지·안내 바탕. 글자는 같은 계열의 --color-* 를 쓴다 */
-  --tint-accent: #e1e9ff; /* indigo4 */
-  --tint-critical: #ffdbdc; /* red4 */
-  --tint-warning: #ffefd6; /* orange3 */
-  --tint-ok: #d6f1df; /* green4 */
-  /* (확인 필요)·소리 꺼짐처럼 눈에 띄워야 하는 칸 */
-  --color-highlight: #fff7c2; /* amber3 */
+  --tint-accent: rgb(91 95 239 / 12%);
+  --tint-critical: rgb(225 29 72 / 12%);
+  --tint-warning: rgb(234 106 18 / 13%);
+  --tint-ok: rgb(14 159 110 / 13%);
+  /* 소리 꺼짐처럼 눈에 띄워야 하는 칸 */
+  --color-highlight: #fff2c6;
 
-  /* 위치 상태(UWB 계획서 6.2). 지도에서 FE-08 이 쓴다 */
-  --position-valid: #3e63dd;
-  --position-degraded: #3e63dd;
-  --position-stale: #80838d; /* slate10 */
-  --position-unknown: #8b8d98; /* slate9 */
+  /* 위치 상태(UWB 계획서 6.2) */
+  --position-valid: #5b5fef;
+  --position-degraded: #5b5fef;
+  --position-stale: #8792a8;
+  --position-unknown: #97a1b5;
 
   /* 경보 종류. IEC 60601-1-8 우선순위 색 */
-  --alert-fall: #ce2c31; /* 높음: red11 */
-  --alert-exit: #ffc53d; /* 중간: amber9 */
-  --alert-pattern: #00a2c7; /* 낮음: cyan9 */
+  --alert-fall: #f0325a;
+  --alert-exit: #f6b23c;
+  --alert-pattern: #19b8d6;
   --alert-text: #ffffff;
-  --alert-exit-text: #4f3422; /* amber12 */
-  --alert-pattern-text: #0d3c48; /* cyan12 */
-  /* 흰 판 위 글자로 쓸 때. 노랑·청록은 진하게 */
-  --alert-fall-ink: var(--alert-fall);
-  --alert-exit-ink: #ab6400; /* amber11 */
-  --alert-pattern-ink: #107d98; /* cyan11 */
+  --alert-exit-text: #4a2a05;
+  --alert-pattern-text: #053543;
+  /* 흰 판 위 글자로 쓸 때. 호박·청록은 진하게 */
+  --alert-fall-ink: #d4173f;
+  --alert-exit-ink: #a86200;
+  --alert-pattern-ink: #0a7b93;
 
-  /* 도면 */
-  --map-room: #f8faff; /* indigo2 */
-  --map-corridor: #ffffff;
-  --map-exit: #fff7ed; /* orange2 */
-  --map-toilet: #f0f0f3;
-  --map-zone-stroke: #cdced6; /* slate7 */
-  --map-wall: #60646c;
-  --map-plan-wall: #2b2e33; /* 평면도 벽(진하게) */
-  --map-device: #6e56cf; /* violet9 */
+  /* 도면 바닥. 무대 바탕은 가운데가 밝은 원형 그러데이션 */
+  --map-backdrop: radial-gradient(120% 90% at 50% 45%, #f4f7fb 0%, #e3e9f2 60%, #d6deea 100%);
+  --map-room: #ffffff;
+  --map-corridor: #eef2f8;
+  --map-exit: #fff3e4;
+  --map-toilet: #eaf0f7;
+  --map-zone-stroke: #d3dbe7;
+  --map-wall: #8a99b3;
+  --map-plan-wall: #4b5a76;
+  --map-device: #8b5cf6;
+  /* 세운 벽(쿼터뷰). 윗면, 왼쪽을 보는 면, 오른쪽을 보는 면 */
+  --wall-top: #f8fafd;
+  --wall-face-left: #cdd6e4;
+  --wall-face-right: #b5c2d6;
+  --wall-edge: #93a2bb;
   /* 마커 테두리·이름 글자 뒤 바탕 */
   --map-halo: #ffffff;
-  --surface-translucent: rgb(255 255 255 / 92%);
+  --surface-translucent: rgb(255 255 255 / 86%);
 
-  /* 상단 바. 야간에도 그대로(slate dark) */
-  --topbar-bg: #111113; /* slate1 dark */
-  --topbar-text: #edeef0;
-  --topbar-muted: #b0b4ba;
-  --topbar-border: #363a3f;
-  --topbar-link: #9eb1ff; /* indigo11 dark */
-  --topbar-warning: #ff801f; /* orange11 dark */
+  /* 지도 위에 띄운 카드(유리) */
+  --glass-bg: rgb(255 255 255 / 76%);
+  --glass-border: rgb(255 255 255 / 85%);
+  --glass-line: rgb(15 23 42 / 7%);
+  --glass-blur: 14px;
+  --shadow-glass:
+    0 1px 0 rgb(255 255 255 / 70%) inset, 0 10px 30px rgb(30 41 80 / 12%),
+    0 2px 6px rgb(30 41 80 / 6%);
+
+  /* 상단 바. 지도 위에 뜬 유리 막대 */
+  --topbar-bg: var(--glass-bg);
+  --topbar-text: #0f172a;
+  --topbar-muted: #5a6882;
+  --topbar-border: var(--glass-line);
+  --topbar-link: #5b5fef;
+  --topbar-warning: #ea6a12;
 
   /* 연결 상태 표시. tint 100% 면 꽉 찬 알약, 0% 면 --status-base 바탕에 점만 색 */
-  --status-tint: 0%;
+  --status-tint: 14%;
   --status-base: transparent;
-  --status-text: #edeef0;
+  --status-text: var(--topbar-text);
   --status-dot: inline-block;
 
   /* 글꼴 */
-  --font-sans: 'IBM Plex Sans KR', 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
-  --font-numeric: 'IBM Plex Mono', monospace;
-  --tracking: normal;
+  --font-sans:
+    'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic',
+    sans-serif;
+  --font-numeric: 'JetBrains Mono', ui-monospace, monospace;
+  --tracking: -0.01em;
   --weight-strong: 600;
-  --weight-heading: 600;
-  --ward-title-size: 16px;
+  --weight-heading: 700;
+  --ward-title-size: 17px;
   --panel-title-size: 13px;
-  --panel-title-weight: 600;
-  --panel-title-color: #60646c;
-  --panel-title-bg: #f9f9fb;
+  --panel-title-weight: 700;
+  --panel-title-color: #5a6882;
+  --panel-title-bg: transparent;
 
   /* 모양 */
-  --radius-control: 2px;
-  --radius-button: 4px;
-  --radius-tag: 4px;
-  --radius-panel: 4px;
+  --radius-control: 8px;
+  --radius-button: 10px;
+  --radius-tag: 6px;
+  --radius-panel: 16px;
   --radius-pill: 999px;
   --button-weight: 600;
-  --input-bg: #f0f0f3;
-  --input-border: transparent;
-  --input-border-bottom: #8b8d98;
-  --map-frame-border: #d9d9e0;
+  --input-bg: rgb(15 23 42 / 4%);
+  --input-border: rgb(15 23 42 / 10%);
+  --input-border-bottom: rgb(15 23 42 / 10%);
+  --map-frame-border: transparent;
   --shadow-card: none;
-  --shadow-popover: 0 0 2px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 4%), 0 4px 12px rgb(0 0 0 / 8%);
+  --shadow-popover: 0 12px 32px rgb(30 41 80 / 16%), 0 2px 8px rgb(30 41 80 / 8%);
   --shadow-floating: var(--shadow-popover);
-  --shadow-panel: -2px 0 12px rgb(0 0 0 / 10%);
+  --shadow-panel: var(--shadow-glass);
 
-  --topbar-height: 48px;
-  --banner-height: 44px;
-  --side-width: 400px;
-  /* 초안 패널은 지도 위까지 덮는다. 1280 폭에서도 지도가 절반쯤 보이게 */
+  /* 1280×720 무대 안의 배치 */
+  --stage-gap: 14px;
+  --topbar-height: 52px;
+  --banner-height: 48px;
+  --side-width: 360px;
   --draft-width: 760px;
 
   font-family: var(--font-sans);
@@ -121,62 +135,75 @@
   background: var(--color-bg);
 }
 
-/* 야간: 어두운 병동에서 눈부시지 않게. 표면 단계는 slate dark 1~3 */
+/* 야간: 관제실. 짙은 남색 바닥에 빛나는 마커 */
 :root[data-mode='night'] {
   color-scheme: dark;
 
-  --color-bg: #111113; /* slate1 */
-  --color-surface: #18191b; /* slate2 */
-  --color-border: #363a3f; /* slate6 */
-  --color-text: #edeef0; /* slate12 */
-  --color-muted: #b0b4ba; /* slate11 */
-  --color-accent: #3e63dd; /* indigo9 */
-  --color-on-warning: #111113;
-  --color-ok: #3dd68c; /* green11 */
-  --color-warning: #ff801f; /* orange11 */
-  --color-critical: #ff9592; /* red11 */
+  --color-bg: #060a14;
+  --color-surface: #0f1729;
+  --color-border: rgb(148 163 184 / 16%);
+  --color-text: #e7edf8;
+  --color-muted: #8b9ab6;
+  --color-accent: #8b8ff8;
+  --color-on-warning: #0b0f1a;
+  --color-ok: #34d399;
+  --color-warning: #fb923c;
+  --color-critical: #fb7185;
 
-  --color-hover: #212225; /* slate3 */
-  --color-selected: #182449; /* indigo3 */
-  --color-selected-bar: #5472e4; /* indigo10 */
+  --color-hover: rgb(139 143 248 / 8%);
+  --color-selected: rgb(139 143 248 / 16%);
+  --color-selected-bar: #8b8ff8;
 
-  --tint-accent: #1d2e62; /* indigo4 */
-  --tint-critical: #500f1c; /* red4 */
-  --tint-warning: #331e0b; /* orange3 */
-  --tint-ok: #113b29; /* green4 */
-  --color-highlight: #302008; /* amber3 */
+  --tint-accent: rgb(139 143 248 / 16%);
+  --tint-critical: rgb(251 113 133 / 16%);
+  --tint-warning: rgb(251 146 60 / 16%);
+  --tint-ok: rgb(52 211 153 / 15%);
+  --color-highlight: #3a2c08;
 
-  --position-valid: #5472e4;
-  --position-degraded: #5472e4;
-  --position-stale: #777b84; /* slate10 */
-  --position-unknown: #696e77; /* slate9 */
+  --position-valid: #8b8ff8;
+  --position-degraded: #8b8ff8;
+  --position-stale: #6b7893;
+  --position-unknown: #5d6a84;
 
-  --alert-fall: #e5484d; /* red9 */
-  --alert-exit: #ffc53d; /* amber9 */
-  --alert-pattern: #00a2c7; /* cyan9 */
-  --alert-fall-ink: #ff9592; /* red11 */
-  --alert-exit-ink: #ffca16; /* amber11 */
-  --alert-pattern-ink: #4ccce6; /* cyan11 */
+  --alert-fall: #f43f5e;
+  --alert-exit: #fbbf24;
+  --alert-pattern: #22d3ee;
+  --alert-fall-ink: #fb7185;
+  --alert-exit-ink: #fcd34d;
+  --alert-pattern-ink: #67e8f9;
 
-  --map-room: #141726; /* indigo2 */
-  --map-corridor: #18191b;
-  --map-exit: #1e160f; /* orange2 */
-  --map-toilet: #212225;
-  --map-zone-stroke: #43484e; /* slate7 */
-  --map-wall: #777b84;
-  --map-plan-wall: #b0b4ba;
-  --map-device: #8e7ce6;
-  --map-halo: #18191b;
-  --surface-translucent: rgb(24 25 27 / 90%);
+  --map-backdrop: radial-gradient(120% 90% at 50% 45%, #121c33 0%, #0a1222 55%, #050913 100%);
+  --map-room: #16213a;
+  --map-corridor: #0f1930;
+  --map-exit: #251a12;
+  --map-toilet: #132038;
+  --map-zone-stroke: #26375a;
+  --map-wall: #4a5f8a;
+  --map-plan-wall: #9fb0d4;
+  --map-device: #a78bfa;
+  --wall-top: #33476f;
+  --wall-face-left: #1a2744;
+  --wall-face-right: #131d35;
+  --wall-edge: #4c6493;
+  --map-halo: #0b1222;
+  --surface-translucent: rgb(15 23 41 / 86%);
 
-  --panel-title-color: #b0b4ba;
-  --panel-title-bg: #212225;
+  --glass-bg: rgb(13 20 37 / 72%);
+  --glass-border: rgb(148 163 184 / 14%);
+  --glass-line: rgb(148 163 184 / 12%);
+  --shadow-glass: 0 1px 0 rgb(255 255 255 / 5%) inset, 0 14px 40px rgb(0 0 0 / 45%);
 
-  --input-bg: #212225;
-  --input-border-bottom: #696e77;
-  --map-frame-border: #363a3f;
-  --shadow-popover: 0 0 0 1px #363a3f, 0 8px 24px rgb(0 0 0 / 50%);
-  --shadow-panel: -4px 0 16px rgb(0 0 0 / 45%);
+  --topbar-text: #e7edf8;
+  --topbar-muted: #8b9ab6;
+  --topbar-link: #a5a8fb;
+  --topbar-warning: #fb923c;
+
+  --panel-title-color: #8b9ab6;
+
+  --input-bg: rgb(148 163 184 / 8%);
+  --input-border: rgb(148 163 184 / 16%);
+  --input-border-bottom: rgb(148 163 184 / 16%);
+  --shadow-popover: 0 0 0 1px rgb(148 163 184 / 14%), 0 16px 40px rgb(0 0 0 / 55%);
 }
 
 *,
@@ -193,8 +220,7 @@ body,
 
 body {
   margin: 0;
-  min-width: 1280px;
-  min-height: 720px;
+  overflow: hidden;
   background: var(--color-bg);
 }
 
@@ -205,12 +231,6 @@ h3 {
 }
 
 :focus-visible {
-  outline: 2px solid #3e63dd;
+  outline: 2px solid var(--color-accent);
   outline-offset: 1px;
-}
-
-/* 멀리 보기(platform/display.ts). 상단 바·경보 배너를 키우고, 각 모듈이 이름·경보·경과 시간을 키운다 */
-:root[data-density='far'] {
-  --topbar-height: 56px;
-  --banner-height: 64px;
 }

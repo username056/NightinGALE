@@ -3,16 +3,28 @@
   align-items: center;
   gap: 16px;
   height: 100%;
-  padding: 0 16px;
+  padding: 0 18px;
   font-size: 14px;
   color: var(--topbar-text);
-  background: var(--topbar-bg);
-  border-bottom: 1px solid var(--topbar-border);
 }
 
 .ward {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 0;
   font-size: var(--ward-title-size);
+  letter-spacing: -0.02em;
+}
+
+/* 병동 이름 앞 로고 점: 강조색 그러데이션 */
+.ward::before {
+  content: '';
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, var(--color-accent), var(--alert-pattern));
+  box-shadow: 0 4px 12px var(--tint-accent);
 }
 
 /* 상태 색(--c)을 꽉 찬 바탕으로 쓰거나(기본), 점으로만 쓴다(--status-tint: 0%) */
@@ -21,8 +33,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px;
-  font-size: 13px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
   border-radius: var(--radius-pill);
   color: var(--status-text);
   background: color-mix(in srgb, var(--c) var(--status-tint), var(--status-base));
@@ -48,7 +61,9 @@
 .clock {
   font-family: var(--font-numeric);
   font-variant-numeric: tabular-nums;
-  font-size: 16px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .spacer {
@@ -102,10 +117,62 @@
   font-weight: var(--weight-strong);
 }
 
-:global([data-density='far']) .clock {
-  font-size: 24px;
+/* 화면 모드: 주간 · 자동 · 야간 세 칸 토글. 고른 칸으로 바탕(::before)이 미끄러진다 */
+.modes {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+  background: var(--input-bg);
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-pill);
 }
 
-:global([data-density='far']) .ward {
-  font-size: 22px;
+.modes::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 3);
+  background: var(--color-surface);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 1px 4px rgb(15 23 42 / 15%);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.modes[data-mode='auto']::before {
+  transform: translateX(100%);
+}
+
+.modes[data-mode='night']::before {
+  transform: translateX(200%);
+}
+
+.modes button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 58px;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--topbar-muted);
+  background: none;
+  border: none;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.modes button[aria-checked='true'] {
+  color: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modes::before {
+    transition: none;
+  }
 }

@@ -520,7 +520,7 @@ export interface DevEventRequest {
 }
 
 // 아래 Dev* 는 목 전용 시연 API(/api/dev/*) 본문이다. 백엔드 개발용 입구는 /api/internal/dev/* 이고 서비스 키가
-// 있어야 해서 브라우저에서 부를 수 없다. 그래서 시연 패널은 목 모드에서만 연다.
+// 있어야 해서 브라우저에서 부를 수 없다.
 
 /** 판정 넣기. 필드는 백엔드 POST /api/internal/dev/patterns 와 같다. 빠진 값은 서버가 채운다 */
 export interface DevPatternRequest {
