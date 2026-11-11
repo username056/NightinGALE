@@ -75,7 +75,7 @@ class PatientUpdateApiTest {
   @Test
   void sameValuesKeepUpdatedAt() throws Exception {
     mockMvc
-        .perform(patch("P-0003", "{\"roomName\":\"307호\",\"bedNo\":1}"))
+        .perform(patch("P-0003", "{\"roomName\":\"303호\",\"bedNo\":1}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.updatedAt").value(SEED_UPDATED_AT));
   }
