@@ -14,7 +14,7 @@
 
 | 폴더 | 보드 | 역할 |
 |---|---|---|
-| `anchor_a` | 앵커 A, Portenta C33 + UWB Shield | 낙상 게이트웨이(태그 가속도를 BLE 로 받아 `POST /api/internal/sensor-batches`) + UWB 앵커 A. A 거리는 FD-01 의 `uwb` 필드로 가고, 태그 BLE 가 끊겨 가속도가 1초 넘게 없으면 A 거리만 `POST /api/internal/uwb-ranges`(앵커 이름 `c33-02`)로 보낸다 |
+| `anchor_a` | 앵커 A, Portenta C33 + UWB Shield | 낙상 게이트웨이(태그 가속도를 BLE 로 받아 `POST /api/internal/sensor-batches`) + UWB 앵커 A. A 거리는 FD-01 의 `uwb` 필드로 가고, 태그 BLE 가 끊겨 가속도가 1초 넘게 없으면 A 거리만 `POST /api/internal/uwb-ranges`(앵커 이름 `c33-02`)로 보낸다. mmWave C4001 을 달아 사람 있음/없음이 바뀌면 `POST /api/internal/mmwave` 로 보낸다(아래 mmWave) |
 | `anchor_b` | 앵커 B, Portenta C33 + UWB Shield | UWB 앵커 B + BLE 주변기기 `NG-ANCHOR-B` 로 앵커 C 거리를 받아 함께 `POST /api/internal/uwb-ranges` |
 | `anchor_c` | 앵커 C, Stella | UWB 앵커 C. 잰 거리를 BLE 로 앵커 B 에 쓴다(10바이트 기록: seq·ms·거리, 실패 0xFFFF) |
 | `tag` | 환자 태그, Stella | SC7A20 가속도 50Hz 를 BLE(`NG-TAG`)로 보내고, 앵커 3개를 1:N 세션으로 잰다. 간호사 폰 UWB 세션에는 응답한다 |
@@ -56,6 +56,7 @@
 |---|---|---|
 | A | `POST /api/internal/sensor-batches` (GATEWAY 키) | 가속도 저장·낙상 판정. `uwb` 필드는 `UwbDebugRelay` |
 | B·C | `POST /api/internal/uwb-ranges` (GATEWAY 키, 시험용) | `UwbDebugRelay` |
+| A (mmWave) | `POST /api/internal/mmwave` (GATEWAY 키) | `MmwaveGate`. 저장하지 않고 낙상 확인에만 쓴다 |
 
 `UwbDebugRelay` 는 `NIGHTINGALE_FALL_UWB_DEBUG=true` 일 때만 로그(`uwb anchor=… cm=[…]`)와 병동 WebSocket `uwb.range` 로 내보낸다. 거리는 저장하지 않는다. 정식 앵커 입력은 S15P31C101-497 에서 정한다.
 
@@ -63,6 +64,25 @@
 # 서버에서 거리 보기
 docker logs -f --since 1m $(docker ps -qf name=backend) 2>&1 | grep --line-buffered "uwb anchor="
 ```
+
+## mmWave 낙상 확인 (2026-11-11, 앵커 A)
+
+C4001(DFRobot SEN0609, 24GHz FMCW)을 앵커 A 에 달고, 가속도 낙상 판정 뒤 mmWave 가 사람 있음 → 없음으로 바뀌어야(넘어져 움직임이 멈춤) 경보를 만든다.
+
+| C4001 | C33 |
+|---|---|
+| VIN | 5V |
+| GND | GND |
+| TX | D13 (Serial1 RX) |
+| RX | D14 (Serial1 TX) |
+| OUT | 연결 안 함 |
+
+- 9600bps. 센서 설정은 센서에 저장해 둔 값을 쓴다(펌웨어는 보내지 않는다): 거리·속도 모드 `setRunApp 1`, `setThrFactor 85`, `setRange 0.6 4`. `$DFDMD,1,...` 이면 대상 있음, `$DFDMD,0,...` 이면 없음
+- 있음 → 없음은 0 이 1초(`MMW_ABSENT_MS`) 이어질 때, 시각은 0 이 시작된 때. 처음 상태(모름 → 있음/없음)는 바뀜으로 치지 않는다
+- 바뀌면 바로, 아니면 3초마다 `{"gatewayId","sensorId":"a-c4001","present","changes":[{"ageMs","present"}]}` 를 보낸다. 서버가 수신 시각에서 `ageMs` 를 빼 시각을 잡는다
+- 시리얼: `M,rx_ms,0|1`(바뀐 순간), `# mmw state=… lines=… changes=… post_ok=…`(5초마다)
+- 서버: `nightingale.fall.mmwave.gate`(compose `NIGHTINGALE_FALL_MMWAVE_GATE`, 기본 true). 첫 경보 창 끝 앞 5초 ~ 뒤 10초 안의 있음 → 없음만 인정, 없으면 경보 없음(센서 꺼짐·방 밖 낙상 포함). 경보 payload `radar` 에 근거가 남는다
+- 센서 단독 시험(설정 바꾸기·값 보기)은 `USE_MMWAVE 0` 대신 별도 시험 스케치로 한다(이 펌웨어는 센서에 명령을 보내지 않는다)
 
 ## 확인 결과 (2026-11-06)
 

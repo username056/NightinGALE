@@ -41,7 +41,18 @@ final class FallTestData {
         Duration.ofSeconds(5),
         Duration.ofMinutes(5),
         false,
-        new NightingaleProperties.Mqtt(false, null, null, null, null, null));
+        new NightingaleProperties.Mqtt(false, null, null, null, null, null),
+        mmwave(false));
+  }
+
+  /** mmWave 확인(앞 5초·뒤 10초 인정, 5초 더 기다림, 2분 보관) */
+  static NightingaleProperties.Mmwave mmwave(boolean gate) {
+    return new NightingaleProperties.Mmwave(
+        gate,
+        Duration.ofSeconds(5),
+        Duration.ofSeconds(10),
+        Duration.ofSeconds(5),
+        Duration.ofMinutes(2));
   }
 
   /** 순번 {@code fromSeq} 부터 {@code count} 개, 태그 시각은 순번 × 20ms */

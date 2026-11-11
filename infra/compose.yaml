@@ -44,6 +44,9 @@ services:
       FALL_AI_BASE_URL: http://fall-ai:8000
       # 시험용: C33 이 FD-01 에 함께 보낸 UWB 거리를 백엔드 로그·병동 WebSocket(uwb.range)으로 내보낸다. 기본 끔
       NIGHTINGALE_FALL_UWB_DEBUG: ${NIGHTINGALE_FALL_UWB_DEBUG:-false}
+      # mmWave(C4001, 앵커 A) 낙상 확인. 켜져 있으면 가속도 낙상 판정 뒤 mmWave 가 사람 있음 → 없음으로 바뀌어야 경보를 만든다.
+      #   바뀜이 없으면(센서 꺼짐·방 밖 낙상 포함) 경보가 없다. 끄려면 서버 .env 에 false
+      NIGHTINGALE_FALL_MMWAVE_GATE: ${NIGHTINGALE_FALL_MMWAVE_GATE:-true}
       # 위치 수신(POS-02). 파이썬 위치 서버가 mosquitto 에 발행한 위치를 계정 backend(읽기만)로 구독한다.
       #   브로커가 없거나 끊겨도 백엔드 기동은 막지 않고 스스로 다시 붙는다
       POSITION_MQTT_ENABLED: "true"
@@ -166,9 +169,9 @@ services:
     restart: unless-stopped
     environment:
       TZ: Asia/Seoul
-      # 점수가 이 값 이상인 창이 2번 연속이면 경보. 0.9(11/09, 오경보를 줄이려고 0.5 에서 올림. 놓침이 늘 수 있다.
+      # 점수가 이 값 이상인 창이 2번 연속이면 경보. 0.8(11/11, mmWave 확인을 붙이면서 놓침을 줄이려고 0.9 에서 내림. 오경보는 mmWave 가 거른다.
       #   참가자 2명 기준 임시값, backend/fall-ai/README.md 8절). 서버 .env 의 FALL_AI_THRESHOLD 가 있으면 그 값이 먼저다
-      FALL_AI_THRESHOLD: ${FALL_AI_THRESHOLD:-0.9}
+      FALL_AI_THRESHOLD: ${FALL_AI_THRESHOLD:-0.8}
       FALL_AI_THREADS: ${FALL_AI_THREADS:-1} # 로컬 시험(11/03)과 같은 값
     volumes:
       - ${FALL_AI_MODEL_DIR:-/srv/nightingale/models/harnet_h3}:/models/current:ro

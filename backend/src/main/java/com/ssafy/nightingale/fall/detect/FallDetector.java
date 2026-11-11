@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -32,12 +33,21 @@ public class FallDetector implements DisposableBean {
   private final NightingaleProperties.Fall settings;
   private final FallScorer scorer;
   private final FallAlertWriter writer;
+  private final FallConfirm confirm;
   private final ConcurrentMap<String, Worker> workers = new ConcurrentHashMap<>();
 
-  public FallDetector(NightingaleProperties props, FallScorer scorer, FallAlertWriter writer) {
+  @Autowired
+  public FallDetector(
+      NightingaleProperties props, FallScorer scorer, FallAlertWriter writer, MmwaveGate mmwave) {
+    this(props, scorer, writer, mmwave.enabled() ? mmwave : FallConfirm.ALWAYS);
+  }
+
+  FallDetector(
+      NightingaleProperties props, FallScorer scorer, FallAlertWriter writer, FallConfirm confirm) {
     this.settings = props.fall();
     this.scorer = scorer;
     this.writer = writer;
+    this.confirm = confirm;
   }
 
   /** 새로 저장한 샘플을 판정 큐에 넣는다. AI 서버 주소가 없으면 아무것도 하지 않는다 */
@@ -46,6 +56,13 @@ public class FallDetector implements DisposableBean {
       return;
     }
     workers.computeIfAbsent(batch.tagId(), Worker::new).submit(batch);
+  }
+
+  /**
+   * mmWave 보고가 왔다. 확인을 기다리는 태그마다 다시 확인한다(태그 작업 큐에 넣어 판정과 순서를 지킨다). 넘어진 뒤 태그 연결이 끊겨 가속도가 안 와도 경보가 나게
+   */
+  public void recheck() {
+    workers.values().forEach(Worker::recheck);
   }
 
   @Override
@@ -76,7 +93,18 @@ public class FallDetector implements DisposableBean {
               new LinkedBlockingQueue<>(),
               Thread.ofPlatform().name("fall-" + tagId).daemon().factory());
       this.executor.allowCoreThreadTimeOut(true);
-      this.pipeline = new TagPipeline(tagId, settings, scorer, writer);
+      this.pipeline = new TagPipeline(tagId, settings, scorer, writer, confirm);
+    }
+
+    void recheck() {
+      executor.execute(
+          () -> {
+            try {
+              pipeline.recheck();
+            } catch (RuntimeException e) {
+              log.error("fall recheck failed tag={}", tagId, e);
+            }
+          });
     }
 
     void submit(TagSamples batch) {
