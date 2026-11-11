@@ -23,7 +23,14 @@ import {
   PRIORITY_LABEL,
 } from './labels.ts'
 
-export function AlertBanner({ ward, now }: { ward: WardState; now: number }) {
+interface Props {
+  ward: WardState
+  now: number
+  /** 환자 이름을 누르면 지도에서 그 환자로 카메라를 옮긴다(디자인 v2) */
+  onLocate?(emrPatientId: string): void
+}
+
+export function AlertBanner({ ward, now, onLocate }: Props) {
   const soundOn = useSoundUnlocked()
   const [showOthers, setShowOthers] = useState(false)
   const events = Object.values(ward.openEvents).filter(needsResponse).sort(byPriority)
@@ -40,7 +47,7 @@ export function AlertBanner({ ward, now }: { ward: WardState; now: number }) {
         data-escalation={escalationOf(top, now)}
         role="alert"
       >
-        <EventLine event={top} ward={ward} now={now} />
+        <EventLine event={top} ward={ward} now={now} onLocate={onLocate} />
         {!soundOn && (
           <span className={styles.soundOff} title="상단의 근무 시작을 누르면 경보음이 납니다">
             소리 꺼짐
@@ -61,7 +68,7 @@ export function AlertBanner({ ward, now }: { ward: WardState; now: number }) {
         <ul className={styles.others} aria-label="다른 열린 경보">
           {rest.map((e) => (
             <li key={e.id} className={styles.other} data-kind={e.kind}>
-              <EventLine event={e} ward={ward} now={now} />
+              <EventLine event={e} ward={ward} now={now} onLocate={onLocate} />
             </li>
           ))}
         </ul>
@@ -105,7 +112,17 @@ function AllClear({ ward }: { ward: WardState }) {
   )
 }
 
-function EventLine({ event, ward, now }: { event: SafetyEvent; ward: WardState; now: number }) {
+function EventLine({
+  event,
+  ward,
+  now,
+  onLocate,
+}: {
+  event: SafetyEvent
+  ward: WardState
+  now: number
+  onLocate?(emrPatientId: string): void
+}) {
   const patient = ward.patients.find((p) => p.emrPatientId === event.emrPatientId)
   const zone = ward.layout.zones.find((z) => z.id === event.zoneId)
   // 서버 경보는 병실·침상이 비어 오기도 한다. 그때는 환자 명단의 병실·침상, 그다음 구역 이름
@@ -126,10 +143,22 @@ function EventLine({ event, ward, now }: { event: SafetyEvent; ward: WardState; 
         <AlertIcon kind={event.kind} />
         {EVENT_KIND_LABEL[event.kind]}
       </strong>
-      <span className={styles.who}>
-        {patient?.name ?? event.emrPatientId ?? '환자 미확인'}
-        {place && ` · ${place}`}
-      </span>
+      {onLocate && event.emrPatientId ? (
+        <button
+          type="button"
+          className={`${styles.who} ${styles.locate}`}
+          title="지도에서 보기"
+          onClick={() => onLocate(event.emrPatientId!)}
+        >
+          {patient?.name ?? event.emrPatientId}
+          {place && ` · ${place}`}
+        </button>
+      ) : (
+        <span className={styles.who}>
+          {patient?.name ?? event.emrPatientId ?? '환자 미확인'}
+          {place && ` · ${place}`}
+        </span>
+      )}
       {event.evidence && <span className={styles.evidence}>{event.evidence}</span>}
       <time className={styles.time} dateTime={event.occurredAt}>
         {formatTime(event.occurredAt)} ({formatAgo(event.occurredAt, now)})

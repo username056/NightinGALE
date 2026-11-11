@@ -24,14 +24,55 @@
   stroke-dasharray: 0.12 0.08;
 }
 
+/* 이름판. 화면에 똑바로 서고, 상태·경보 색 테두리를 두른다 */
 .name {
-  font-size: 0.3px;
-  font-weight: 600;
+  font-size: 0.4px;
+  font-weight: 700;
   fill: var(--color-text);
   text-anchor: middle;
-  paint-order: stroke;
-  stroke: var(--map-halo);
-  stroke-width: 0.08;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.plate {
+  fill: var(--glass-bg);
+  stroke: var(--position-valid);
+  stroke-width: 0.035;
+  filter: drop-shadow(0 0.06px 0.12px rgb(15 23 42 / 25%));
+}
+
+.stem {
+  stroke: var(--position-valid);
+  stroke-width: 0.04;
+  opacity: 0.7;
+}
+
+.marker[data-state='stale'] .plate,
+.marker[data-state='stale'] .stem,
+.marker[data-state='degraded'] .plate,
+.marker[data-state='degraded'] .stem {
+  stroke: var(--position-stale);
+}
+
+.marker[data-alert] .plate {
+  fill: var(--alert-color);
+  stroke: var(--alert-color);
+}
+
+.marker[data-alert] .stem {
+  stroke: var(--alert-color);
+}
+
+.marker[data-alert] .name {
+  fill: var(--alert-text);
+}
+
+.marker[data-alert='exit_approach'] .name {
+  fill: var(--alert-exit-text);
+}
+
+.marker[data-alert='pattern_change'] .name {
+  fill: var(--alert-pattern-text);
 }
 
 .marker[data-state='stale'] .name,
@@ -40,19 +81,20 @@
 }
 
 .replay {
-  font-size: 0.22px;
-  font-weight: 600;
+  font-size: 0.26px;
+  font-weight: 700;
   fill: var(--color-accent);
+  dominant-baseline: central;
 }
 
 .age {
-  font-size: 0.24px;
+  font-size: 0.32px;
   fill: var(--position-stale);
   text-anchor: middle;
 }
 
 .lost {
-  font-size: 0.26px;
+  font-size: 0.36px;
   font-style: italic;
   fill: var(--position-unknown);
 }
@@ -77,8 +119,18 @@
   opacity: 1;
 }
 
-.marker[aria-pressed='true'] .name {
+/* 고른 환자: 이름판 테두리를 굵게. 경보가 없으면 강조색으로 채운다 */
+.marker[aria-pressed='true'] .plate {
+  stroke: var(--color-accent);
+  stroke-width: 0.08;
+}
+
+.marker[aria-pressed='true']:not([data-alert]) .plate {
   fill: var(--color-accent);
+}
+
+.marker[aria-pressed='true']:not([data-alert]) .name {
+  fill: var(--color-on-accent);
 }
 
 .lost[aria-pressed='true'] {
@@ -126,18 +178,61 @@
   fill: var(--alert-pattern-ink);
 }
 
-/* 멀리 보기: 마커·이름을 키운다. 마커 안 좌표가 (0,0) 중심이라 scale 이 제자리에서 커진다 */
-:global([data-density='far']) .marker .dot,
-:global([data-density='far']) .marker .ring {
-  transform: scale(1.4);
+/* 마커 아래 후광. 바닥에 붙어 납작한 타원으로 보인다 */
+.halo {
+  fill: var(--position-valid);
+  opacity: 0.16;
 }
 
-:global([data-density='far']) .name {
-  font-size: 0.44px;
-  transform: translateY(-0.14px);
+.marker[data-state='stale'] .halo,
+.marker[data-state='degraded'] .halo {
+  opacity: 0.06;
 }
 
-:global([data-density='far']) .age,
-:global([data-density='far']) .lost {
-  font-size: 0.36px;
+.marker[data-alert] .halo {
+  fill: var(--alert-color);
+  opacity: 0.28;
+}
+
+/* 경보 물결. 바닥을 따라 퍼지며 사라진다 */
+.pulse {
+  fill: none;
+  stroke: var(--alert-color);
+  stroke-width: 0.06;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ripple 1.6s ease-out infinite;
+}
+
+@keyframes ripple {
+  from {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
+/* 야간: 마커가 은은하게 빛난다 */
+:global([data-mode='night']) .dot {
+  filter: drop-shadow(0 0 0.12px var(--position-valid));
+}
+
+:global([data-mode='night']) .marker[data-alert] .dot {
+  filter: drop-shadow(0 0 0.18px var(--alert-color));
+}
+
+/* 겹친 이름판 층 올리기 */
+.lift {
+  transition: transform 0.3s ease-out;
 }

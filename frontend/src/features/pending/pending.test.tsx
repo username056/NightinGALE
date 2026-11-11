@@ -1,5 +1,11 @@
 // 미처리 목록 → 확인 필요 후보 선택 → 초안 도착까지(FE-05).
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import {
+  fireEvent,
+  screen,
+  waitFor,
+  waitForElementToBeRemoved,
+  within,
+} from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { setupMockApp } from '../../test/mockApp.tsx'
 
@@ -31,7 +37,8 @@ test('검토 대기 초안을 누르면 초안 패널이 열리고 닫기로 닫
   expect(within(panel).getByText(/천골 부위 발적 있음/, { selector: 'blockquote p' })).toBeVisible()
 
   fireEvent.click(within(panel).getByRole('button', { name: '닫기' }))
-  expect(screen.queryByRole('region', { name: '간호기록 초안' })).not.toBeInTheDocument()
+  // 빠지는 애니메이션(0.26초) 뒤에 사라진다
+  await waitForElementToBeRemoved(() => screen.queryByRole('region', { name: '간호기록 초안' }))
 })
 
 test('확인 필요에서 후보를 고르면 미처리에서 빠지고, 도착한 초안이 열린다', async () => {

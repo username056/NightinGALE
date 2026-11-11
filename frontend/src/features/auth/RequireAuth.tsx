@@ -7,7 +7,7 @@ export function RequireAuth() {
   const location = useLocation()
   const { wardId } = useParams()
 
-  // ?demo=1 같은 쿼리도 로그인 뒤 그대로 돌려준다
+  // ?view=… 같은 쿼리도 로그인 뒤 그대로 돌려준다
   if (!session) {
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   }

@@ -14,9 +14,11 @@ test('/ 는 로그인한 간호사의 병동으로, 다른 병동 주소도 내 
   await screen.findByText('실시간')
   expect(router.state.location.pathname).toBe('/wards/1')
 
-  await router.navigate('/wards/ward-9?demo=1')
-  await screen.findByText('시연')
-  expect(router.state.location.pathname + router.state.location.search).toBe('/wards/1?demo=1')
+  await router.navigate('/wards/ward-9?view=0,90')
+  await expect
+    .poll(() => router.state.location.pathname + router.state.location.search)
+    .toBe('/wards/1?view=0,90')
+  await screen.findByText('실시간')
 })
 
 test('로그인하면 REST 요청에 토큰을 싣는다(/me 는 토큰이 없으면 401)', async () => {

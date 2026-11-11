@@ -1,18 +1,12 @@
 .legend {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
   margin: 0;
-  padding: 4px 8px;
+  padding: 0;
   font-size: 12px;
   color: var(--color-muted);
   list-style: none;
-  background: var(--surface-translucent);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
 }
 
 .legend li {
@@ -29,9 +23,4 @@
 .lost {
   font-style: italic;
   color: var(--position-unknown);
-}
-
-.replay {
-  font-weight: 600;
-  color: var(--color-accent);
 }

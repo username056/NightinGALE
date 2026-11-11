@@ -4,11 +4,12 @@
 // 누르면 환자 카드와 함께 강조된다.
 import { useState, type KeyboardEvent } from 'react'
 import type { Patient, Position, SafetyEventKind, WardLayout } from '../../api/types.ts'
-import { segmentsCross, type Projection } from '../../lib/geometry.ts'
+import { isoPoint, segmentsCross, type IsoView, type Projection } from '../../lib/geometry.ts'
 import { formatAgo, formatTimeWithSeconds } from '../../lib/time.ts'
 import { AlertShape } from '../alerts/AlertShape.tsx'
 import { POSITION_STATE_LABEL } from './labels.ts'
 import styles from './PatientMarkers.module.css'
+import { stackPlates } from './plates.ts'
 import { svgPoint, zoneLabelPoint } from './projection.ts'
 
 /** 구역 이름 아래로 위치 미상 환자를 한 줄씩 쌓는 간격(m) */
@@ -44,6 +45,22 @@ interface Props {
   alerted: ReadonlyMap<string, SafetyEventKind>
   selectedId: string | null
   onSelect(emrPatientId: string): void
+  /**
+   * 지도 시점. 환자 이름은 가장 중요한 글자라 바닥에 눕히지 않고 view.upright 로 화면에 똑바로 세운다
+   * (그 안의 단위는 화면 단위). 화면에서 가까운 이름판끼리는 층을 나눠 겹치지 않게 한다. 없으면 바닥에 그대로 그린다
+   */
+  view?: IsoView
+}
+
+/** 이름판 글자 크기·높이(화면 단위). 폭은 글자 수로 어림한다 */
+const PLATE_FONT = 0.4
+const PLATE_H = 0.56
+const PLATE_Y = -0.95
+/** 겹칠 때 한 층 올리는 간격 */
+const PLATE_GAP = 0.1
+
+function plateWidth(text: string) {
+  return text.length * PLATE_FONT * 0.92 + 0.36
 }
 
 export function PatientMarkers({
@@ -55,7 +72,9 @@ export function PatientMarkers({
   alerted,
   selectedId,
   onSelect,
+  view,
 }: Props) {
+  const upright = view?.upright
   const nameOf = (p: Position) =>
     patients.find((x) => x.emrPatientId === p.emrPatientId)?.name ?? p.targetId
   const tags = positions.filter((p) => p.targetKind === 'patient_tag')
@@ -84,6 +103,18 @@ export function PatientMarkers({
   }
   const current = next ?? seen
   if (next) setSeen(next)
+
+  // 이름판 층. 시점이 있을 때만(화면 좌표로 겹침을 본다)
+  const levels = view
+    ? stackPlates(
+        located.map((p) => {
+          const at = isoPoint(svgPoint(projection, p.x!, p.y!), view)
+          return { id: p.targetId, x: at.x, y: at.y, w: plateWidth(nameOf(p)) }
+        }),
+        PLATE_H,
+        PLATE_GAP,
+      )
+    : new Map<string, number>()
 
   // 위치 미상은 마지막 구역별로 모은다. 구역도 모르면 도면 아래 여백에 둔다
   const byZone = new Map<string | null, Position[]>()
@@ -121,18 +152,20 @@ export function PatientMarkers({
           : { x: 0.2, y: height - 0.05, anchor: 'start' as const }
         return list.map((p, i) => {
           const name = nameOf(p)
+          // 구역 이름 자리에서 화면 아래로 한 줄씩 쌓는다. 환자 이름이라 화면에 세운다
           return (
-            <text
-              key={p.targetId}
-              className={styles.lost}
-              x={at.x}
-              y={at.y + LINE_M * (i + 1)}
-              textAnchor={at.anchor}
-              aria-label={`${name} 위치 미상`}
-              {...interactive(p)}
-            >
-              {name} · 위치 미상 ({formatAgo(p.measuredAt, now)})
-            </text>
+            <g key={p.targetId} transform={`translate(${at.x} ${at.y}) ${upright ?? ''}`}>
+              <text
+                className={styles.lost}
+                x={0}
+                y={LINE_M * (i + 1)}
+                textAnchor={at.anchor}
+                aria-label={`${name} 위치 미상`}
+                {...interactive(p)}
+              >
+                {name} · 위치 미상 ({formatAgo(p.measuredAt, now)})
+              </text>
+            </g>
           )
         })
       })}
@@ -141,6 +174,7 @@ export function PatientMarkers({
         const name = nameOf(p)
         const at = svgPoint(projection, p.x!, p.y!)
         const alertKind = p.emrPatientId ? alerted.get(p.emrPatientId) : undefined
+        const raise = (levels.get(p.targetId) ?? 0) * (PLATE_H + PLATE_GAP)
         return (
           <g
             key={`${p.targetId}:${current[p.targetId]?.gen ?? 0}`}
@@ -154,25 +188,49 @@ export function PatientMarkers({
             <title>
               {name} · {POSITION_STATE_LABEL[p.state]} · 측정 {formatTimeWithSeconds(p.measuredAt)}
             </title>
+            {/* 바닥 그림자 겸 후광. 경보면 바닥에 물결이 퍼진다 */}
+            <circle className={styles.halo} r={0.5} />
+            {alertKind && <circle className={styles.pulse} r={0.5} />}
             <circle className={styles.ring} r={0.42} />
             {alertKind ? (
               <AlertShape className={styles.dot} kind={alertKind} r={0.26} />
             ) : (
               <circle className={styles.dot} r={0.26} />
             )}
-            <text className={styles.name} y={-0.48}>
-              {name}
-              {p.replay && (
-                <tspan className={styles.replay} dx={0.1}>
-                  재생
-                </tspan>
+            {/* 이름판: 화면에 똑바로 선 기둥 + 둥근 판 */}
+            <g transform={upright}>
+              <line
+                className={styles.stem}
+                x1={0}
+                y1={-0.12}
+                x2={0}
+                y2={PLATE_Y + PLATE_H / 2 - raise}
+              />
+              {/* 겹치면 이름판만 위로 올린다. CSS 라 부드럽게 오르내린다 */}
+              <g className={styles.lift} style={{ transform: `translateY(${-raise}px)` }}>
+                <rect
+                  className={styles.plate}
+                  x={-plateWidth(name) / 2}
+                  y={PLATE_Y - PLATE_H / 2}
+                  width={plateWidth(name)}
+                  height={PLATE_H}
+                  rx={PLATE_H / 2}
+                />
+                <text className={styles.name} y={PLATE_Y}>
+                  {name}
+                </text>
+                {p.replay && (
+                  <text className={styles.replay} x={plateWidth(name) / 2 + 0.08} y={PLATE_Y}>
+                    재생
+                  </text>
+                )}
+              </g>
+              {p.state === 'stale' && (
+                <text className={styles.age} y={0.62}>
+                  {formatAgo(p.measuredAt, now)}
+                </text>
               )}
-            </text>
-            {p.state === 'stale' && (
-              <text className={styles.age} y={0.66}>
-                {formatAgo(p.measuredAt, now)}
-              </text>
-            )}
+            </g>
           </g>
         )
       })}

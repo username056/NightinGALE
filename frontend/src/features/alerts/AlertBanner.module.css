@@ -1,27 +1,70 @@
 /* 종류별 색은 index.css 의 --alert-* */
+/* 경보 카드(왼쪽 위). 여러 줄로 쌓는다:
+   1줄 표시등·종류·외 n건 / 2줄 환자·장소 / 3줄 근거 / 4줄 시각·도착 상태·소리 꺼짐 */
 .wrap {
   position: relative;
-  height: 100%;
 }
 
 .empty,
 .banner,
 .other {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-  padding: 0 16px;
-  font-size: 14px;
-  white-space: nowrap;
+  gap: 6px 10px;
+  font-size: 13px;
 }
 
 .empty,
 .banner {
-  height: 100%;
+  padding: 14px 16px;
+  overflow: hidden;
+  border-radius: var(--radius-panel);
 }
 
+.banner > *,
+.other > * {
+  order: 5;
+}
+
+.banner > .lamp,
+.other > .lamp {
+  order: 1;
+}
+
+.banner > .kind,
+.other > .kind {
+  order: 2;
+}
+
+.banner > .more {
+  order: 3;
+}
+
+.banner > .who,
+.other > .who {
+  order: 4;
+  flex-basis: 100%;
+  font-size: 17px;
+}
+
+.other > .who {
+  font-size: 14px;
+}
+
+.banner > .evidence,
+.other > .evidence {
+  flex-basis: 100%;
+  white-space: normal;
+}
+
+/* 경보 없음: 다른 카드와 같은 유리 */
 .empty {
   color: var(--color-muted);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
 }
 
 /* 이상 없음 표시. 전원 감시 중이면 초록 점, 빠진 환자가 있으면 회색 점 */
@@ -34,6 +77,7 @@
 
 .empty[data-clear] .clearDot {
   background: var(--color-ok);
+  box-shadow: 0 0 0 4px var(--tint-ok);
 }
 
 /* EMR 장애. 환자 명단을 믿을 수 없다는 뜻이라 감시 상태 대신 주황으로 */
@@ -48,22 +92,29 @@
 }
 
 .banner {
+  --glow: var(--alert-fall);
   color: var(--alert-text);
   background: var(--alert-fall);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--glow) 45%, transparent);
 }
 
 .banner[data-kind='exit_approach'] {
+  --glow: var(--alert-exit);
   color: var(--alert-exit-text);
   background: var(--alert-exit);
 }
 
 .banner[data-kind='pattern_change'] {
+  --glow: var(--alert-pattern);
   color: var(--alert-pattern-text);
   background: var(--alert-pattern);
 }
 
 .kind {
-  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 18px;
 }
 
 .who {
@@ -113,20 +164,23 @@
 
 .others {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 6px);
   right: 0;
   left: 0;
   z-index: 3;
   margin: 0;
   padding: 0;
+  overflow: hidden;
   list-style: none;
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-panel);
   box-shadow: var(--shadow-popover);
+  backdrop-filter: blur(var(--glass-blur));
 }
 
 .other {
-  height: 40px;
+  padding: 10px 14px;
   color: var(--color-text);
   border-left: 6px solid var(--alert-fall);
 }
@@ -208,11 +262,15 @@
 @keyframes escalate {
   0%,
   100% {
-    box-shadow: inset 0 0 0 0 transparent;
+    box-shadow:
+      inset 0 0 0 0 transparent,
+      0 10px 30px color-mix(in srgb, var(--glow) 45%, transparent);
   }
 
   50% {
-    box-shadow: inset 0 0 0 5px color-mix(in srgb, currentColor 75%, transparent);
+    box-shadow:
+      inset 0 0 0 5px color-mix(in srgb, currentColor 75%, transparent),
+      0 12px 44px color-mix(in srgb, var(--glow) 80%, transparent);
   }
 }
 
@@ -244,30 +302,26 @@
   }
 }
 
-/* 멀리 보기: 종류·환자·기다린 시간만 크게. 근거는 숨긴다 */
-:global([data-density='far']) .banner,
-:global([data-density='far']) .empty {
-  gap: 18px;
-  font-size: 17px;
+/* 환자 이름 버튼: 누르면 지도가 그 환자로 간다 */
+.locate {
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: none;
+  border: none;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
-:global([data-density='far']) .kind {
-  font-size: 26px;
-}
-
-:global([data-density='far']) .who {
-  font-size: 21px;
-}
-
-:global([data-density='far']) .banner .evidence {
-  display: none;
-}
-
-:global([data-density='far']) .lamp {
+/* 경보 없음 카드: 1줄 점·"열린 경보 없음", 그 아래 감시 상태 줄 */
+.empty > span:nth-child(2) {
   font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text);
 }
 
-:global([data-density='far']) .lamp::before {
-  width: 14px;
-  height: 14px;
+.empty > :nth-child(n + 3) {
+  flex-basis: 100%;
 }

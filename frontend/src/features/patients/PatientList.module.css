@@ -137,33 +137,3 @@
   color: var(--color-warning);
   font-weight: 600;
 }
-
-/* 멀리 보기: 이름·경보·위치만 크게. 마지막 방문 줄은 숨긴다 */
-:global([data-density='far']) .card {
-  gap: 5px;
-  padding: 12px 14px;
-}
-
-:global([data-density='far']) .head {
-  font-size: 17px;
-}
-
-:global([data-density='far']) .name {
-  font-size: 22px;
-}
-
-:global([data-density='far']) .alert {
-  font-size: 17px;
-}
-
-:global([data-density='far']) .pattern {
-  font-size: 15px;
-}
-
-:global([data-density='far']) .line {
-  font-size: 15px;
-}
-
-:global([data-density='far']) .line:last-child {
-  display: none;
-}

@@ -1,0 +1,16 @@
+/* 창 가운데에 무대를 두고 남는 곳은 바닥색으로 */
+.viewport {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+.stage {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  transform: scale(var(--stage-scale, 1));
+}
