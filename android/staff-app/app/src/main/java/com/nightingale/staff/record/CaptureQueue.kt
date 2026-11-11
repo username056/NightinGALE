@@ -6,7 +6,6 @@ import android.content.res.Configuration
 import android.media.MediaRecorder
 import android.util.Log
 import com.nightingale.speech.CaptureOutcome
-import com.nightingale.speech.CaptureResult
 import com.nightingale.speech.Mode
 import com.nightingale.speech.ModelMissingException
 import com.nightingale.speech.NurseVoiceStore
@@ -31,8 +30,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
@@ -63,9 +60,11 @@ data class VisitCapture(
  * 끝난 방문 녹음을 한 번에 한 건씩 폰에서 처리한다 (STT + 화자 분리 + 역할 배정, speech-core).
  * - 녹음이 연달아 끝나도(환자가 바뀜) 엔진을 동시에 쓰지 않게 큐로 받는다
  * - 처리가 끝나면 원본 음성을 올리고 발화를 /api/captures 로 접수한다. 원본은 접수 뒤 지운다
- * - 전송이 실패하면 원본과 결과를 메모리에 두고 대화 기록 탭에서 다시 보낸다. 재시도해도 같은 ID 를 써 중복 접수되지 않는다
+ * - 전송이 실패하면 원본과 결과를 남겨 두고 대화 기록 탭에서 다시 보낸다. 재시도해도 같은 ID 를 써 중복 접수되지 않는다
  * - 카드 목록은 noBackupFilesDir/captures.json 에 저장해 앱을 껐다 켜도 같은 카드가 남는다(대화 내용이 들어 있어 기기 백업 제외).
- *   처리·전송 중이던 건은 이어 할 수 없어 실패로 표시한다. 접수된 건은 다시 연결될 때 서버 기록을 다시 받아 붙인다(resumeServerSync)
+ *   처리 중이던 건은 이어 할 수 없어 실패로 표시한다. 접수된 건은 다시 연결될 때 서버 기록을 다시 받아 붙인다(resumeServerSync)
+ * - 처리는 끝났는데 접수 못 한 건은 원본을 noBackupFilesDir/pending-captures 로 옮기고 멱등 키·경보 연결과 함께
+ *   pending-sends.json 에 남긴다. 앱을 다시 켜고 서버에 연결되면 같은 clientUploadId·clientCaptureId 로 이어 보낸다(S15P31C101-721)
  * - 개발용 설정(Settings.keepRecordings)을 켜면 원본을 지우지 않고 files/recordings 에 남긴다
  * - 모델은 처음 처리할 때 올리고, 앱이 백그라운드로 가면 메모리를 비운다 (Fold5 PSS 약 700MB)
  */
@@ -102,20 +101,42 @@ class CaptureQueue(
     )
     private val queue = Channel<QueuedRecording>(Channel.UNLIMITED)
 
-    /** 접수하지 못한 녹음. 다시 보낼 때 같은 ID 를 쓴다 */
+    /** 접수하지 못한 녹음. 다시 보낼 때(앱을 다시 켠 뒤에도) 같은 ID 를 쓴다 */
     private class PendingSend(
         val recording: RecordingResult,
-        val result: CaptureResult,
-        val audioSec: Double,
+        /** CaptureResult.toJson() 그대로. 접수 본문의 바탕 */
+        val resultJson: String,
+        val audioDurationMs: Long,
         val summary: String,
         val tagCode: String?,
         @Volatile var alertId: String?,
         @Volatile var targetResolved: Boolean,
+        val clientUploadId: String = UUID.randomUUID().toString(),
+        val clientCaptureId: String = UUID.randomUUID().toString(),
     ) {
-        val clientUploadId = UUID.randomUUID().toString()
-        val clientCaptureId = UUID.randomUUID().toString()
+        fun toRecord(id: String) = PendingSendRecord(
+            id = id, visitId = recording.visitId, emrPatientId = recording.emrPatientId, audioPath = recording.file.path,
+            startedAt = recording.startedAt, endedAt = recording.endedAt, durationSec = recording.durationSec, reason = recording.reason,
+            resultJson = resultJson, audioDurationMs = audioDurationMs, summary = summary, tagCode = tagCode,
+            alertId = alertId, targetResolved = targetResolved, clientUploadId = clientUploadId, clientCaptureId = clientCaptureId,
+        )
+
+        companion object {
+            fun from(r: PendingSendRecord) = PendingSend(
+                RecordingResult(r.visitId, r.emrPatientId, File(r.audioPath), r.startedAt, r.endedAt, r.durationSec, r.reason),
+                r.resultJson, r.audioDurationMs, r.summary, r.tagCode, r.alertId, r.targetResolved, r.clientUploadId, r.clientCaptureId,
+            )
+        }
     }
     private val pending = ConcurrentHashMap<String, PendingSend>()
+    private val sending = InFlightGuard()
+
+    /** 미전송 녹음 원본 폴더. 녹음기 폴더(recordings)는 앱 시작 때 비워지므로 접수 전까지 여기로 옮겨 둔다 */
+    private val pendingAudioDir = File(context.noBackupFilesDir, "pending-captures")
+    private val pendingStore = PendingSendStore(File(context.noBackupFilesDir, "pending-sends.json"))
+    private val pendingLock = Mutex()
+    /** 앱을 다시 켜 복구한 미전송 녹음. 서버에 연결되면(resumeServerSync) 한 번 이어 보낸다 */
+    private val resumeOnConnect = ConcurrentHashMap.newKeySet<String>()
 
     /**
      * 이 폰에서 "낙상 아님"을 누른 경보 ID → 누른 시각(ms). 그 경보에 붙을 예정이던 녹음을 처리 전·후, 접수 직전에 버린다.
@@ -134,6 +155,7 @@ class CaptureQueue(
 
     init {
         _state.value = restore()
+        restorePending()
         context.registerComponentCallbacks(this)
         scope.launch { for (queued in queue) handle(queued) }
     }
@@ -154,7 +176,7 @@ class CaptureQueue(
         cancelledFollowups.entries.removeIf { now - it.value > CANCELLED_TTL_MS }
         cancelledFollowups[alertId] = now
         pending.entries.filter { it.value.alertId == alertId }.forEach { (id, send) ->
-            pending.remove(id)
+            dropPending(id)
             scope.launch { discardOriginal(send.recording) }
             remove(id)
         }
@@ -167,20 +189,74 @@ class CaptureQueue(
 
     private fun cancelled(alertId: String?): Boolean = alertId != null && cancelledFollowups.containsKey(alertId)
 
-    /** 저장해 둔 카드를 읽는다. 처리·전송 중이던 건은 원본 음성이 없어(녹음기가 지움) 이어 할 수 없다 */
+    /** 저장해 둔 카드를 읽는다. 상태 보정(이어 보낼 건·실패 처리)은 restorePending 에서 미전송 목록과 맞춰 한다 */
     private fun restore(): List<VisitCapture> = try {
         if (!storeFile.exists()) emptyList() else {
             val type = object : TypeToken<List<VisitCapture>>() {}.type
             val list: List<VisitCapture> = gson.fromJson(storeFile.readText(), type) ?: emptyList()
-            list.take(MAX_ITEMS).map { v ->
-                when (v.status) {
-                    CaptureStatus.WAITING, CaptureStatus.PROCESSING -> v.copy(status = CaptureStatus.FAILED, message = "처리 중에 앱이 꺼졌어요. 다시 녹음해 주세요")
-                    CaptureStatus.SENDING, CaptureStatus.SEND_FAILED -> v.copy(status = CaptureStatus.FAILED, message = "전송 전에 앱이 꺼졌어요. 다시 녹음해 주세요")
-                    else -> v
-                }
-            }
+            list.take(MAX_ITEMS)
         }
     } catch (e: Exception) { Log.w(TAG, "captures.json 읽기 실패", e); emptyList() }
+
+    /**
+     * 미전송 목록을 읽어 카드와 맞춘다. 이어 보낼 건은 저장한 멱등 키·경보 연결 그대로 pending 에 되살리고,
+     * 서버에 연결되면 resumeServerSync 가 보낸다. 쓸모없어진 원본과 목록에 없는 원본은 지운다
+     */
+    private fun restorePending() {
+        val plan = try {
+            CaptureRestore.plan(_state.value, pendingStore.load()) { File(it).isFile }
+        } catch (e: Exception) {
+            Log.w(TAG, "pending-sends.json 복구 실패", e)
+            CaptureRestore.plan(_state.value, emptyList()) { false }
+        }
+        _state.value = plan.cards
+        plan.resume.forEach { r ->
+            pending[r.id] = PendingSend.from(r)
+            resumeOnConnect += r.id
+        }
+        plan.discardAudio.forEach { File(it).delete() }
+        val keep = plan.resume.map { File(it.audioPath).name }.toSet()
+        pendingAudioDir.listFiles()?.filter { it.isFile && it.name !in keep }?.forEach { it.delete() }
+        if (plan.resume.isNotEmpty()) Log.i(TAG, "미전송 ${plan.resume.size}건 복구")
+        persist()
+        persistPending()
+    }
+
+    /** 미전송 목록을 파일에 쓴다. 쓰는 순간의 pending 을 그대로 써 늦게 쓴 쪽이 최신이다 */
+    private fun persistPending() {
+        scope.launch(Dispatchers.IO) {
+            pendingLock.withLock {
+                try {
+                    pendingStore.save(pending.entries.map { (id, p) -> p.toRecord(id) })
+                } catch (e: Exception) { Log.w(TAG, "pending-sends.json 저장 실패", e) }
+            }
+        }
+    }
+
+    private fun addPending(id: String, p: PendingSend) {
+        pending[id] = p
+        persistPending()
+    }
+
+    private fun dropPending(id: String) {
+        pending.remove(id)
+        resumeOnConnect.remove(id)
+        persistPending()
+    }
+
+    /** 원본을 녹음기 폴더에서 미전송 폴더로 옮긴다. 녹음기가 앱 시작 때 자기 폴더를 비워도 남게 */
+    private fun moveToPendingDir(r: RecordingResult): RecordingResult {
+        if (r.file.parentFile == pendingAudioDir) return r
+        return try {
+            pendingAudioDir.mkdirs()
+            val target = File(pendingAudioDir, r.file.name)
+            if (!r.file.renameTo(target)) { r.file.copyTo(target, overwrite = true); r.file.delete() }
+            r.copy(file = target)
+        } catch (e: Exception) {
+            Log.w(TAG, "원본 옮기기 실패 ${r.file.name}", e)
+            r
+        }
+    }
 
     /** 지금 목록을 파일에 쓴다. 임시 파일에 쓴 뒤 바꿔 끼워 쓰다 꺼져도 깨지지 않는다 */
     private fun persist() {
@@ -200,6 +276,11 @@ class CaptureQueue(
      * 접수는 됐는데 기록 ID를 못 받은 건(폴링 중에 꺼짐)은 다시 묻는다
      */
     suspend fun resumeServerSync(fetchDraft: suspend (String) -> Unit) {
+        // 앱을 다시 켜 복구한 미전송 녹음을 같은 멱등 키로 이어 보낸다
+        resumeOnConnect.toList().forEach { id ->
+            resumeOnConnect.remove(id)
+            pending[id]?.let { p -> scope.launch { send(id, p) } }
+        }
         for (v in _state.value) {
             val captureId = v.captureId ?: continue
             if (v.draftId != null) fetchDraft(v.draftId)
@@ -252,10 +333,11 @@ class CaptureQueue(
                         )
                     }
                     val p = PendingSend(
-                        r, outcome.result, outcome.trace.audioSec, summary,
+                        moveToPendingDir(r), outcome.result.toJson().toString(),
+                        audioDurationMs(outcome.trace.audioSec, outcome.result.utterances), summary,
                         queued.tagCode, queued.alertId, queued.targetResolved,
                     )
-                    pending[id] = p
+                    addPending(id, p)
                     send(id, p)
                     return
                 }
@@ -275,7 +357,18 @@ class CaptureQueue(
         scope.launch { send(id, p) }
     }
 
+    /** 같은 녹음을 동시에 두 번 보내지 않는다(수동 재전송·경보 목록 수신·앱 시작 재전송이 겹칠 때) */
     private suspend fun send(id: String, p: PendingSend) {
+        if (!sending.tryEnter(id)) return
+        try {
+            if (pending[id] !== p) return   // 그사이 접수·취소됨
+            sendOnce(id, p)
+        } finally {
+            sending.exit(id)
+        }
+    }
+
+    private suspend fun sendOnce(id: String, p: PendingSend) {
         val r = p.recording
         if (!p.targetResolved) {
             // 경보 목록 없이 보내면 후속 기록이어야 할 구술이 라운딩으로 나간다. 연결되면 onAlertsReady 가 다시 부른다
@@ -285,10 +378,11 @@ class CaptureQueue(
             }
             p.alertId = followupAlertId(r.emrPatientId, p.tagCode, r.endedAt)
             p.targetResolved = true
+            persistPending()   // 정한 경보를 남겨 앱을 다시 켜도 같은 경보로 보낸다
         }
         // 업로드 전에 확인해 쓰이지 않을 음성을 올리지 않는다. 업로드 도중 취소된 음성은 서버가 하루 뒤 지운다
         if (cancelled(p.alertId)) {
-            pending.remove(id)
+            dropPending(id)
             remove(id)
             discardOriginal(r)
             return
@@ -296,7 +390,7 @@ class CaptureQueue(
         // 서버 업로드 허용 형식이 아니면 처리 결과만 남긴다 (시연용 wav)
         val mime = if (r.file.extension.equals("m4a", ignoreCase = true)) "audio/mp4" else null
         if (mime == null) {
-            pending.remove(id)
+            dropPending(id)
             set(id) { it.copy(message = "${p.summary} · ${r.file.extension} 은 전송하지 않음") }
             discardOriginal(r)
             return
@@ -306,7 +400,7 @@ class CaptureQueue(
         try {
             val captureId: String? = withContext(Dispatchers.IO) {
                 val checksum = sha256Base64(r.file)
-                val durationMs = audioDurationMs(p.audioSec, p.result.utterances)
+                val durationMs = p.audioDurationMs
                 val asset = server.createAudioUpload(AudioUploadCreateRequest(p.clientUploadId, mime, r.file.length(), checksum))
                 if (asset.status != "READY") {
                     server.uploadAudio(asset.uploadUrl!!, asset.uploadHeaders.orEmpty(), r.file)
@@ -316,14 +410,15 @@ class CaptureQueue(
                 server.submitCapture(captureBody(p, asset.audioAssetId)).captureId
             }
             if (captureId == null) {
-                pending.remove(id)
+                dropPending(id)
                 remove(id)
                 discardOriginal(r)
                 return
             }
             Log.i(TAG, "$id 접수 captureId=$captureId")
-            pending.remove(id)
+            // 카드를 접수됨으로 먼저 남긴다. 그 사이 꺼지면 다음 시작 때 카드를 보고 미전송 기록·원본만 지운다
             set(id) { it.copy(status = CaptureStatus.SENT, captureId = captureId, message = "${p.summary} · 접수됨") }
+            dropPending(id)
             scope.launch { pollDraft(id, captureId, p.summary) }
             discardOriginal(r)
         } catch (e: Exception) {
@@ -348,14 +443,8 @@ class CaptureQueue(
     }
 
     /** /api/captures 본문. 모듈이 채운 capturedAt·utterances 에 앱이 아는 값을 더한다 */
-    private fun captureBody(p: PendingSend, audioAssetId: String): String = p.result.toJson()
-        .put("clientCaptureId", p.clientCaptureId)
-        .put("templateType", if (p.alertId == null) "ROUNDING" else "FALL_FOLLOWUP")
-        // 녹음이 끝날 때의 방문 태그. 지금은 태그를 한 번에 하나만 감시한다
-        .put("candidateTagIds", JSONArray(listOfNotNull(p.tagCode)))
-        .put("alertId", p.alertId ?: JSONObject.NULL)
-        .put("audio", JSONObject().put("audioAssetId", audioAssetId))
-        .toString()
+    private fun captureBody(p: PendingSend, audioAssetId: String): String =
+        CaptureRestore.captureBody(p.resultJson, p.clientCaptureId, p.alertId, p.tagCode, audioAssetId)
 
     private fun sha256Base64(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
