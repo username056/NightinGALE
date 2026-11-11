@@ -14,6 +14,10 @@ import static org.mockito.Mockito.when;
 import com.ssafy.nightingale.fall.scoring.FallScorer;
 import com.ssafy.nightingale.fall.scoring.ScoreRequest;
 import com.ssafy.nightingale.fall.scoring.WindowScore;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -124,7 +128,83 @@ class TagPipelineTest {
         .containsOnly(FallTestData.TAG + ":b1:110");
   }
 
+  /** 첫 경보 창(seq 110) 끝 = 태그 시각 2.2초 */
+  private static final Instant FIRST_ALARM = Instant.parse("2026-11-03T05:00:02.200Z");
+
+  @Test
+  void withMmwaveGateTheAlertWaitsForPresentToAbsent() {
+    UUID alertId = UUID.randomUUID();
+    when(writer.create(any(), any())).thenReturn(alertId);
+    MutableClock clock = new MutableClock(FIRST_ALARM.plusSeconds(1));
+    MmwaveGate gate = new MmwaveGate(FallTestData.mmwave(true), clock);
+    gate.record("a-c4001", true, List.of(), FIRST_ALARM.minusSeconds(3));
+    TagPipeline pipeline = pipeline(r -> Optional.of(score(0.9)), gate);
+
+    pipeline.process(batch("b1", 1, 150));
+    verify(writer, never()).create(any(), any());
+
+    // 넘어지고 3초 뒤 움직임이 멈춤(1 → 0). 가속도가 더 안 와도 mmWave 보고로 다시 확인해 경보
+    gate.record(
+        "a-c4001", false, List.of(new MmwaveGate.Change(0, false)), FIRST_ALARM.plusSeconds(3));
+    pipeline.recheck();
+
+    ArgumentCaptor<FallAlarm> created = ArgumentCaptor.forClass(FallAlarm.class);
+    verify(writer).create(created.capture(), any());
+    assertThat(created.getValue().eventId()).isEqualTo(FallTestData.TAG + ":b1:110");
+    assertThat(created.getValue().nAlarms()).isEqualTo(5);
+    assertThat(created.getValue().payload().get("radar"))
+        .isEqualTo(
+            java.util.Map.of(
+                "sensor",
+                "c4001",
+                "sensorId",
+                "a-c4001",
+                "absentAt",
+                FIRST_ALARM.plusSeconds(3).toString(),
+                "afterFallMs",
+                3000L));
+  }
+
+  @Test
+  void withMmwaveGateNoDropMeansNoAlert() {
+    MutableClock clock = new MutableClock(FIRST_ALARM.plusSeconds(1));
+    MmwaveGate gate = new MmwaveGate(FallTestData.mmwave(true), clock);
+    gate.record("a-c4001", true, List.of(), FIRST_ALARM);
+    TagPipeline pipeline =
+        pipeline(r -> Optional.of(score(requests.size() <= 2 ? 0.9 : 0.1)), gate);
+
+    pipeline.process(batch("b1", 1, 150));
+    // 확인 창(10초) + 5초가 지나 버린 뒤에는 0 이 와도 경보 없음
+    clock.now = FIRST_ALARM.plusSeconds(16);
+    pipeline.process(batch("b1", 151, 10));
+    gate.record(
+        "a-c4001", false, List.of(new MmwaveGate.Change(0, false)), FIRST_ALARM.plusSeconds(17));
+    pipeline.recheck();
+    pipeline.process(batch("b1", 161, 10));
+
+    verify(writer, never()).create(any(), any());
+  }
+
+  @Test
+  void withMmwaveGateAlreadyAbsentMeansNoAlert() {
+    MutableClock clock = new MutableClock(FIRST_ALARM.plusSeconds(1));
+    MmwaveGate gate = new MmwaveGate(FallTestData.mmwave(true), clock);
+    gate.record("a-c4001", false, List.of(), FIRST_ALARM.minusSeconds(10));
+    TagPipeline pipeline = pipeline(r -> Optional.of(score(0.9)), gate);
+
+    pipeline.process(batch("b1", 1, 150));
+    gate.record("a-c4001", false, List.of(), FIRST_ALARM.plusSeconds(3));
+    pipeline.recheck();
+
+    verify(writer, never()).create(any(), any());
+  }
+
   private TagPipeline pipeline(Function<ScoreRequest, Optional<WindowScore>> ai) {
+    return pipeline(ai, FallConfirm.ALWAYS);
+  }
+
+  private TagPipeline pipeline(
+      Function<ScoreRequest, Optional<WindowScore>> ai, FallConfirm confirm) {
     FallScorer scorer =
         new FallScorer() {
           @Override
@@ -138,6 +218,30 @@ class TagPipelineTest {
             return ai.apply(request);
           }
         };
-    return new TagPipeline(FallTestData.TAG, FallTestData.settings(), scorer, writer);
+    return new TagPipeline(FallTestData.TAG, FallTestData.settings(), scorer, writer, confirm);
+  }
+
+  private static final class MutableClock extends Clock {
+
+    private Instant now;
+
+    MutableClock(Instant now) {
+      this.now = now;
+    }
+
+    @Override
+    public ZoneId getZone() {
+      return ZoneOffset.UTC;
+    }
+
+    @Override
+    public Clock withZone(ZoneId zone) {
+      return this;
+    }
+
+    @Override
+    public Instant instant() {
+      return now;
+    }
   }
 }

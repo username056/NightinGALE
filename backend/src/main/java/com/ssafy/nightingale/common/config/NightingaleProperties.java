@@ -156,6 +156,7 @@ public record NightingaleProperties(
    *     시험 중 거리를 보기 위한 것이라 기본은 끔. 저장하지 않는다
    * @param rangesMqtt 받은 UWB 측거를 위치 서버로 넘기는 MQTT 발행(토픽 {@code nightingale/ranges}, 서버 위치 계산
    *     S15P31C101-625). uwbDebug 와 상관없이 켜고 끈다. 저장하지 않는다
+   * @param mmwave mmWave(C4001) 낙상 확인. 켜면 가속도 낙상 판정만으로는 경보를 만들지 않고, mmWave 가 사람 있음 → 없음으로 바뀌어야 만든다
    */
   public record Fall(
       String aiBaseUrl,
@@ -170,7 +171,8 @@ public record NightingaleProperties(
       @DefaultValue("5s") Duration lagWarn,
       @DefaultValue("5m") Duration retention,
       @DefaultValue("false") boolean uwbDebug,
-      @DefaultValue Mqtt rangesMqtt) {
+      @DefaultValue Mqtt rangesMqtt,
+      @DefaultValue Mmwave mmwave) {
 
     /** 창 하나의 샘플 수(50Hz·5초면 250) */
     public int windowSamples() {
@@ -217,6 +219,25 @@ public record NightingaleProperties(
    * @param username 브로커 아이디. 비어 있으면 인증 없이 붙는다(로컬 Mosquitto)
    * @param password 브로커 비밀번호
    */
+  /**
+   * mmWave(C4001) 낙상 확인. 가속도 낙상이 먼저 나고, 그 뒤 mmWave 가 사람 있음(1) → 없음(0)으로 바뀌면(넘어져 움직임이 멈춤) 경보를 만든다.
+   * 센서는 앵커 A(게이트웨이)에 달려 {@code POST /api/internal/mmwave} 로 바뀐 순간을 보낸다.
+   *
+   * @param gate 켜면 mmWave 확인 없이는 낙상 경보를 만들지 않는다(센서가 꺼져 있거나 방 밖에서 넘어지면 경보가 없다). 끄면 지금처럼 가속도 판정만으로
+   *     만든다
+   * @param lookBack 첫 경보 창 끝보다 이만큼 앞의 1 → 0 도 인정한다. 창 끝은 충격보다 늦게 찍히고(창 안 어딘가에 충격) 서버·게이트웨이 시계가 조금
+   *     어긋날 수 있어서
+   * @param confirmWindow 첫 경보 창 끝 뒤로 이만큼 안에 1 → 0 이 와야 한다
+   * @param grace 확인 창이 지나고도 이만큼 더 기다린 뒤 버린다(게이트웨이 전송 지연)
+   * @param keep mmWave 바뀜 기록을 메모리에 두는 시간. AI 판정이 밀려도(max-lag) 확인할 수 있게 그보다 길게
+   */
+  public record Mmwave(
+      @DefaultValue("false") boolean gate,
+      @DefaultValue("5s") Duration lookBack,
+      @DefaultValue("10s") Duration confirmWindow,
+      @DefaultValue("5s") Duration grace,
+      @DefaultValue("2m") Duration keep) {}
+
   public record Mqtt(
       @DefaultValue("false") boolean enabled,
       @DefaultValue("tcp://localhost:1883") String url,

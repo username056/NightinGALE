@@ -3,6 +3,7 @@ package com.ssafy.nightingale.fall.detect;
 import com.ssafy.nightingale.fall.scoring.WindowScore;
 import java.time.Duration;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -68,6 +69,17 @@ final class FallAlarmTracker {
   /** 울렸지만 아직 만들지 못한(경보 저장이 실패한) 경보. 다음 창에서 점수와 상관없이 다시 만든다 */
   Optional<FallAlarm> unsaved() {
     return last != null && last.alertId() == null ? Optional.of(last) : Optional.empty();
+  }
+
+  /** mmWave 로 확인됐다. 근거를 붙여 두고, 이후 묶이는 창도 같은 근거를 갖는다 */
+  FallAlarm confirm(Map<String, Object> radar) {
+    last = last.withRadar(radar);
+    return last;
+  }
+
+  /** 확인 기한 안에 근거가 없어 경보를 만들지 않는다. 이 사건은 잊고, 점수가 계속 높으면 다음 창부터 새 사건으로 센다. */
+  void discard() {
+    last = null;
   }
 
   /** 경보를 만들었으면 ID 를 기억해 다음 묶기에서 갱신한다 */

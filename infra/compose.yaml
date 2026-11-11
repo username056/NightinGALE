@@ -44,6 +44,9 @@ services:
       FALL_AI_BASE_URL: http://fall-ai:8000
       # 시험용: C33 이 FD-01 에 함께 보낸 UWB 거리를 백엔드 로그·병동 WebSocket(uwb.range)으로 내보낸다. 기본 끔
       NIGHTINGALE_FALL_UWB_DEBUG: ${NIGHTINGALE_FALL_UWB_DEBUG:-false}
+      # mmWave(C4001, 앵커 A) 낙상 확인. 켜져 있으면 가속도 낙상 판정 뒤 mmWave 가 사람 있음 → 없음으로 바뀌어야 경보를 만든다.
+      #   바뀜이 없으면(센서 꺼짐·방 밖 낙상 포함) 경보가 없다. 끄려면 서버 .env 에 false
+      NIGHTINGALE_FALL_MMWAVE_GATE: ${NIGHTINGALE_FALL_MMWAVE_GATE:-true}
       # 위치 수신(POS-02). 파이썬 위치 서버가 mosquitto 에 발행한 위치를 계정 backend(읽기만)로 구독한다.
       #   브로커가 없거나 끊겨도 백엔드 기동은 막지 않고 스스로 다시 붙는다
       POSITION_MQTT_ENABLED: "true"

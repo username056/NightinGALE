@@ -4,6 +4,7 @@ import com.ssafy.nightingale.fall.scoring.WindowScore;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -22,6 +23,7 @@ import java.util.UUID;
  * @param score 묶인 창들의 최고 점수
  * @param latest 마지막 경보 창의 AI 응답(모델 버전·임계값·품질)
  * @param evidence 묶인 창들의 근거 코드, 처음 나온 순서
+ * @param radar mmWave 확인 근거({@link FallConfirm}). 아직 확인 전이거나 확인을 쓰지 않으면 null
  */
 public record FallAlarm(
     UUID alertId,
@@ -32,10 +34,12 @@ public record FallAlarm(
     int nAlarms,
     double score,
     WindowScore latest,
-    List<String> evidence) {
+    List<String> evidence,
+    Map<String, Object> radar) {
 
   public FallAlarm {
     evidence = List.copyOf(evidence);
+    radar = radar == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(radar));
   }
 
   /**
@@ -57,7 +61,8 @@ public record FallAlarm(
         1,
         score,
         latest,
-        List.copyOf(runEvidence));
+        List.copyOf(runEvidence),
+        null);
   }
 
   /** 같은 사건으로 다시 울린 창을 묶는다 */
@@ -74,7 +79,8 @@ public record FallAlarm(
         nAlarms + 1,
         Math.max(score, runMaxScore),
         next,
-        new ArrayList<>(merged));
+        new ArrayList<>(merged),
+        radar);
   }
 
   FallAlarm withAlertId(UUID id) {
@@ -87,7 +93,23 @@ public record FallAlarm(
         nAlarms,
         score,
         latest,
-        evidence);
+        evidence,
+        radar);
+  }
+
+  /** mmWave 로 확인된 근거를 붙인다 */
+  FallAlarm withRadar(Map<String, Object> confirmed) {
+    return new FallAlarm(
+        alertId,
+        eventId,
+        firstWindowEndAt,
+        lastWindowEndAt,
+        clockBasis,
+        nAlarms,
+        score,
+        latest,
+        evidence,
+        confirmed);
   }
 
   /**
@@ -95,7 +117,8 @@ public record FallAlarm(
    * ISO-8601 문자열.
    *
    * <ul>
-   *   <li>위치 연동 전이라 {@code zoneState} 는 unknown, C4001 채택 전이라 {@code radar} 는 null(정상으로 간주하지 않음)
+   *   <li>위치 연동 전이라 {@code zoneState} 는 unknown
+   *   <li>{@code radar}: mmWave(C4001) 확인을 켰으면 확인 근거(센서·사람 없음으로 바뀐 시각·낙상 뒤 몇 ms), 끄면 null
    *   <li>{@code clockBasis}: 시각을 게이트웨이 시계로 잡았으면 gateway, 서버 수신 시각으로 추정했으면 server(전송 지연만큼 늦을 수 있음)
    * </ul>
    */
@@ -112,7 +135,7 @@ public record FallAlarm(
     payload.put("zoneState", "unknown");
     payload.put("zoneAgeMs", null);
     payload.put("accelQuality", accelQuality(latest.accelQuality()));
-    payload.put("radar", null);
+    payload.put("radar", radar);
     return payload;
   }
 

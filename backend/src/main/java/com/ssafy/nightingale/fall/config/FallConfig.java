@@ -23,4 +23,10 @@ public class FallConfig {
   InternalApiRule uwbRangeInternalApiRule() {
     return InternalApiRule.of(InternalApiRule.PREFIX + "/uwb-ranges", ServiceIds.GATEWAY);
   }
+
+  /** mmWave(C4001) 상태 보고도 게이트웨이(앵커 A)만 부른다. */
+  @Bean
+  InternalApiRule mmwaveInternalApiRule() {
+    return InternalApiRule.of(InternalApiRule.PREFIX + "/mmwave", ServiceIds.GATEWAY);
+  }
 }
