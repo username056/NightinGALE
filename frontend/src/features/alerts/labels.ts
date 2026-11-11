@@ -1,10 +1,21 @@
 import type { SafetyEvent, SafetyEventKind } from '../../api/types.ts'
 
+type EventState = Pick<SafetyEvent, 'status' | 'kind' | 'arrivedAt'>
+
+const FALL_KINDS: SafetyEventKind[] = ['fall', 'fall_suspected']
+
 /**
- * 아직 누가 가서 봐야 하는 경보(현장 확인 전, open). 배너·경보음·지도 마커는 이것만 쓴다.
- * 앱이 현장 확인한(confirmed) 경보는 후속 기록 확정만 남아 환자 카드에만 보인다
+ * 현장 대응은 끝났고 후속 기록 확정만 남은 경보. 환자 카드에만 보이고, 대시보드에서 후속 기록을 확정하면 닫힌다.
+ * - 앱이 현장 확인한 경보(confirmed)
+ * - 낙상 경보는 앱에 "낙상 맞음"이 없어 OPEN 으로 남는다. 간호사가 도착(arrivedAt)했으면 대응 중으로 본다
  */
-export const needsResponse = (event: Pick<SafetyEvent, 'status'>) => event.status === 'open'
+export const awaitingFollowup = (event: EventState) =>
+  event.status === 'confirmed' ||
+  (event.status === 'open' && FALL_KINDS.includes(event.kind) && event.arrivedAt !== null)
+
+/** 아직 누가 가서 봐야 하는 경보. 배너·경보음·지도 마커는 이것만 쓴다 */
+export const needsResponse = (event: EventState) =>
+  event.status === 'open' && !awaitingFollowup(event)
 
 /** 경보 장소. 서버는 병실 이름과 침상 번호만 싣는다. 예) 305호 2번 침상 */
 export function eventPlace(event: Pick<SafetyEvent, 'roomLabel' | 'bedNo'>): string {

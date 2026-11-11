@@ -29,12 +29,12 @@ test('배너는 종류·환자·위치·시각·도착 대기를 보여 주고 �
   expect(await within(banner).findByText(/^간호사 A 도착 · \d{2}:\d{2}$/)).toBeInTheDocument()
 })
 
-test('앱에서 현장 확인한 경보는 배너에서 빠지고 환자 카드에 후속 기록 대기로 남는다', async () => {
+test('간호사가 도착한 낙상 경보는 배너에서 빠지고 환자 카드에 후속 기록 대기로 남는다', async () => {
   const { region } = await openWard()
   ctx.ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-kim' })
   await within(region).findByRole('alert')
 
-  // 도착하면 목은 0.8초 뒤 앱 현장 확인(낙상 맞음)을 흉내 낸다
+  // 앱에 낙상 맞음이 없어 경보는 OPEN 이지만, 도착하면 대응 중으로 본다
   ctx.ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-kim' })
   await waitFor(() => expect(within(region).queryByRole('alert')).not.toBeInTheDocument(), {
     timeout: 3000,
@@ -44,7 +44,7 @@ test('앱에서 현장 확인한 경보는 배너에서 빠지고 환자 카드�
 
   const list = screen.getByRole('list', { name: '환자 목록' })
   const card = within(list).getByRole('button', { name: /^김OO/ })
-  expect(card).toHaveTextContent('현장 확인 · 낙상 맞음 · 후속 기록 대기')
+  expect(card).toHaveTextContent('간호사 B 도착 · 후속 기록 대기')
   expect(card).toHaveAttribute('data-followup')
 })
 

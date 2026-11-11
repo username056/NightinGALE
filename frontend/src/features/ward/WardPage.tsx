@@ -180,7 +180,7 @@ function WardBody({
         // 구술 원문과 DAR 을 나란히 두려고 오른쪽 열보다 넓게 연다
         <div className={`${styles.overlay} ${styles.wide}`}>
           <SidePanel key={selection.draftId} title="간호기록 초안" onClose={close}>
-            <DraftPanel draftId={selection.draftId} ward={ward} />
+            <DraftPanel key={selection.draftId} draftId={selection.draftId} ward={ward} />
           </SidePanel>
         </div>
       )}

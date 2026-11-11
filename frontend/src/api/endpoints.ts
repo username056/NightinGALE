@@ -1,6 +1,8 @@
 import { request } from './client.ts'
 import type {
+  AlertConfirmResult,
   AuthNurse,
+  ConfirmResult,
   DevDeviceRequest,
   DevEventRequest,
   DevMonitoringRequest,
@@ -13,6 +15,7 @@ import type {
   DraftCopyResult,
   DraftFieldsUpdate,
   DraftUpdateResult,
+  IsoTime,
   LoginRequest,
   LoginResponse,
   Patient,
@@ -56,6 +59,23 @@ export const api = {
     request<DraftCopyResult>(`/api/drafts/${seg(draftId)}/copied`, { method: 'POST' }),
 
   /** SEND_UNKNOWN 초안을 EMR 에 다시 보낸다(202). 결과는 초안 status 로 본다 */
+  /** 확정 전 초안을 지운다. 연결 경보는 바꾸지 않는다 */
+  discardDraft: (draftId: string, version: number) =>
+    request<{ draftId: string; discardedAt: IsoTime }>(`/api/drafts/${seg(draftId)}/discard`, {
+      method: 'POST',
+      body: { version },
+    }),
+
+  /**
+   * 경보 현장 확인(ALM-04). NOT_FALL 은 경보를 바로 닫고, 서버가 같은 트랜잭션에서 그 경보의 후속 초안을 폐기한다.
+   * 같은 결과로 다시 보내면 200, 다른 결과로 이미 확인됐으면 409 ALERT_NOT_OPEN
+   */
+  confirmAlert: (alertId: string, result: ConfirmResult) =>
+    request<AlertConfirmResult>(`/api/alerts/${seg(alertId)}/confirm`, {
+      method: 'POST',
+      body: { result },
+    }),
+
   resendDraft: (draftId: string) =>
     request<unknown>(`/api/drafts/${seg(draftId)}/resend`, { method: 'POST' }),
 

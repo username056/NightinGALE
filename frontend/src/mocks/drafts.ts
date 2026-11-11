@@ -34,6 +34,8 @@ export interface MockDraftInput {
   staffId: string
   patientId: string
   templateType: TemplateType
+  /** 낙상 후속 기록이면 연결 경보 */
+  alertId?: string | null
   createdAt: string
   /** [화자, 말] */
   utterances: [speaker: string, text: string][]
@@ -49,6 +51,7 @@ export function mockDraft(input: MockDraftInput): MockDraft {
     version: 0,
     status: 'DRAFT',
     templateType: input.templateType,
+    alertId: input.alertId ?? null,
     confirmedAt: null,
     confirmedBy: null,
     copiedAt: null,

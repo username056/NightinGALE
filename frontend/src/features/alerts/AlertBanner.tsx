@@ -1,5 +1,5 @@
 // 경보 배너: 현장 확인 전(open) 경보 중 가장 급한 한 건 + "외 n건"(누르면 나머지 목록). 종류별 색(계획서 3절 W4).
-// 앱에서 현장 확인한(confirmed) 경보는 후속 기록만 남은 것이라 배너에 올리지 않고 환자 카드에만 보인다.
+// 후속 기록만 남은 경보(앱이 현장 확인했거나, 낙상 경보에 간호사가 도착함)는 배너에 올리지 않고 환자 카드에만 보인다.
 // 순서: 도착 전 경보 → IEC 60601-1-8 우선순위 → 최근 것. 표시등도 우선순위를 따른다.
 // 아무도 도착하지 않은 채 오래되면 배너가 맥박처럼 강해진다(alerts/escalation.ts).
 // 경보가 없으면 "전원 감시 중 · n명"처럼 정상이라는 것도 보인다.
@@ -14,6 +14,7 @@ import { AlertIcon } from './AlertShape.tsx'
 import { nurseName } from '../drafts/format.ts'
 import { escalationOf, formatWaiting } from './escalation.ts'
 import {
+  awaitingFollowup,
   byPriority,
   EVENT_KIND_LABEL,
   EVENT_PRIORITY,
@@ -76,7 +77,7 @@ function AllClear({ ward }: { ward: WardState }) {
   const unmonitored = ward.patients.filter(
     (p) => ward.monitoring[p.emrPatientId]?.status === 'not_monitoring',
   )
-  const followups = Object.values(ward.openEvents).filter((e) => e.status === 'confirmed').length
+  const followups = Object.values(ward.openEvents).filter(awaitingFollowup).length
   // EMR 장애면 환자 명단이 오래됐거나 비었다. "전원 감시 중 · 0명"처럼 정상으로 보이지 않게 한다
   const clear = unmonitored.length === 0 && !ward.emrStale
 

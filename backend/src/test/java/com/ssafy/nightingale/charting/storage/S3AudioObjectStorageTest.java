@@ -170,6 +170,7 @@ class S3AudioObjectStorageTest {
         Duration.ofMinutes(1),
         20,
         1,
-        100);
+        100,
+        Duration.ofHours(24));
   }
 }

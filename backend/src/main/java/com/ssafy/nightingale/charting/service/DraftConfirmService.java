@@ -14,7 +14,6 @@ import com.ssafy.nightingale.charting.repository.DraftRepository;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.safety.AlertService;
-import com.ssafy.nightingale.safety.AlertStatus;
 import com.ssafy.nightingale.safety.AlertView;
 import com.ssafy.nightingale.safety.ConfirmResult;
 import java.util.HashMap;
@@ -77,13 +76,15 @@ public class DraftConfirmService {
         alertService
             .find(alertId)
             .orElseThrow(() -> new BusinessException(ErrorCode.ALERT_NOT_FOUND));
+    if (!alert.fallType()) {
+      throw new BusinessException(ErrorCode.CHARTING_ALERT_NOT_FALL_TYPE);
+    }
     if (alert.emrPatientId() != null && !alert.emrPatientId().equals(draftPatientId)) {
       throw new BusinessException(ErrorCode.CHARTING_ALERT_PATIENT_MISMATCH);
     }
-    if (alert.status() == AlertStatus.OPEN) {
-      throw new BusinessException(ErrorCode.CHARTING_ALERT_NOT_CONFIRMED);
-    }
-    if (alert.result() != ConfirmResult.FALL) {
+    // 현장 앱은 경보를 확정하지 않고 구술만 자동 연결한다(OPEN 허용). 최종 FALL 전이는
+    // DraftConfirmWriter 가 초안 확정과 같은 트랜잭션에서 조건부 UPDATE 로 한다
+    if (alert.result() == ConfirmResult.NOT_FALL) {
       throw new BusinessException(ErrorCode.CHARTING_ALERT_NOT_FALL);
     }
   }

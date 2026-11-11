@@ -2,6 +2,7 @@
 // /api/dev/* 만 목 전용이다(실제 서버의 개발용 입구는 /api/internal/dev/* 이고 서비스 키 전용).
 import { http, HttpResponse } from 'msw'
 import type {
+  ConfirmResult,
   DevDeviceRequest,
   DevEventRequest,
   DevMonitoringRequest,
@@ -113,6 +114,17 @@ export function createHandlers(ward: MockWard) {
         ),
       ),
     ),
+
+    http.post('*/api/drafts/:id/discard', async ({ params, request }) => {
+      const { version } = (await request.json()) as { version: number }
+      return reply(ward.discardDraft(String(params.id), version))
+    }),
+
+    // 현장 확인. NOT_FALL 이면 서버처럼 그 경보의 후속 초안도 같이 폐기한다
+    http.post('*/api/alerts/:id/confirm', async ({ params, request }) => {
+      const { result } = (await request.json()) as { result: ConfirmResult }
+      return reply(ward.confirmAlert(String(params.id), result, ward.staffIdOf(bearer(request))))
+    }),
 
     http.post('*/api/drafts/:id/copied', ({ params, request }) =>
       reply(ward.markCopied(String(params.id), ward.staffIdOf(bearer(request)))),

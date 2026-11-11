@@ -99,25 +99,50 @@ interface AlertRepository extends JpaRepository<Alert, UUID> {
       """)
   int linkConfirmVisit(@Param("alertId") UUID alertId, @Param("visitId") UUID visitId);
 
-  /** 낙상 후처리 초안 확정(FALL_FOLLOWUP)으로 FALL 확인 경보를 닫는다. 부르는 쪽 트랜잭션에 묶인다 */
+  /**
+   * 낙상 후속 기록(FALL_FOLLOWUP) 초안 확정으로 낙상 경보를 FALL 로 닫는다
+   *
+   * <ul>
+   *   <li>대상: 낙상 계열이고 OPEN(결과 없음) 또는 CONFIRMED+FALL. NOT_FALL·이미 닫힌 경보·다른 유형은 0행
+   *   <li>확인자·확인 시각이 비어 있으면 구술한 간호사와 구술 시각으로 채운다. 현장에서 FALL 로 먼저 확인했으면 그 기록을 그대로 둔다
+   *   <li>구술 시각은 녹음 시작이라 경보 전부터 곁에 있었으면 발생보다 앞선다. 이때는 발생 시각으로 남겨 확인이 발생보다 앞서지 않게 한다
+   *   <li>초안을 확정한 사람은 초안({@code draft.confirmedBy})에 따로 남는다
+   * </ul>
+   */
   @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(
       """
       update Alert a
          set a.status = :closed,
+             a.result = :fall,
+             a.confirmedBy = coalesce(a.confirmedBy, :staffId),
+             a.confirmedAt =
+                 coalesce(
+                     a.confirmedAt,
+                     case when :followupAt < a.occurredAt then a.occurredAt else :followupAt end),
              a.closedAt = :now,
              a.updatedAt = :now,
              a.version = a.version + 1
        where a.id = :alertId
-         and a.status = :confirmed
-         and a.result = :fall
+         and a.type in :fallTypes
+         and ((a.status = :open and a.result is null)
+              or (a.status = :confirmed and a.result = :fall))
          and (a.emrPatientId is null or a.emrPatientId = :patientId)
       """)
-  int closeIfConfirmed(
+  int closeForFollowup(
       @Param("alertId") UUID alertId,
       @Param("patientId") String patientId,
+      @Param("staffId") String staffId,
+      @Param("followupAt") Instant followupAt,
       @Param("fall") ConfirmResult fall,
       @Param("now") Instant now,
+      @Param("fallTypes") Collection<AlertType> fallTypes,
+      @Param("open") AlertStatus open,
       @Param("confirmed") AlertStatus confirmed,
       @Param("closed") AlertStatus closed);
+
+  /** 낙상 후속 접수가 경보당 하나만 붙도록 접수 트랜잭션에서 경보 행을 잠근다 */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select a from Alert a where a.id = :alertId")
+  Optional<Alert> lockById(@Param("alertId") UUID alertId);
 }

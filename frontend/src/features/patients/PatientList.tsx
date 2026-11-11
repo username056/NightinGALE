@@ -6,7 +6,7 @@ import { formatAgo, formatTime } from '../../lib/time.ts'
 import type { WardState } from '../../realtime/index.ts'
 import { AlertIcon } from '../alerts/AlertShape.tsx'
 import { escalationOf } from '../alerts/escalation.ts'
-import { byPriority, EVENT_KIND_LABEL, needsResponse } from '../alerts/labels.ts'
+import { awaitingFollowup, byPriority, EVENT_KIND_LABEL, needsResponse } from '../alerts/labels.ts'
 import { nurseName } from '../drafts/format.ts'
 import { POSITION_STATE_LABEL } from '../map/labels.ts'
 import { MONITORING_REASON_LABEL, PATTERN_LEVEL_LABEL } from './labels.ts'
@@ -89,7 +89,7 @@ function PatientCard({
         className={styles.card}
         aria-pressed={selected}
         data-alert={alert ? alert.kind : undefined}
-        data-followup={alert?.status === 'confirmed' || undefined}
+        data-followup={(alert && awaitingFollowup(alert)) || undefined}
         data-escalation={alert ? escalationOf(alert, now) || undefined : undefined}
         data-unmonitored={unmonitored || undefined}
         onClick={onSelect}
@@ -110,9 +110,12 @@ function PatientCard({
             {alert.status === 'confirmed'
               ? // 앱에서 현장 확인함. 후속 기록을 확정하면 닫힌다
                 `현장 확인${alert.result === 'FALL' ? ' · 낙상 맞음' : ''} · 후속 기록 대기`
-              : alert.arrivedBy
-                ? `${nurseName(ward.nurses, alert.arrivedBy)} 도착`
-                : '도착 대기'}
+              : awaitingFollowup(alert)
+                ? // 낙상 경보에 간호사가 도착함(앱에 낙상 맞음 없음). 후속 기록을 확정하면 닫힌다
+                  `${nurseName(ward.nurses, alert.arrivedBy)} 도착 · 후속 기록 대기`
+                : alert.arrivedBy
+                  ? `${nurseName(ward.nurses, alert.arrivedBy)} 도착`
+                  : '도착 대기'}
           </span>
         )}
 

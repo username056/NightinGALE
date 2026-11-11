@@ -125,23 +125,38 @@ public class AlertServiceImpl implements AlertService {
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
-  public CloseOutcome closeForFollowup(UUID alertId, String draftPatientId) {
+  public Optional<AlertView> lockForFollowup(UUID alertId) {
+    return alertRepository.lockById(alertId).map(AlertView::from);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public CloseOutcome closeForFollowup(
+      UUID alertId, String draftPatientId, String followupStaffId, Instant followupAt) {
     Instant now = Instant.now();
     int updated =
-        alertRepository.closeIfConfirmed(
+        alertRepository.closeForFollowup(
             alertId,
             draftPatientId,
+            followupStaffId,
+            followupAt,
             ConfirmResult.FALL,
             now,
+            AlertType.FALL_TYPES,
+            AlertStatus.OPEN,
             AlertStatus.CONFIRMED,
             AlertStatus.CLOSED);
     if (updated == 1) {
+      linkFollowupVisit(alertId, followupStaffId, now);
       eventPublisher.publishEvent(new AlertClosedEvent(alertId));
       return CloseOutcome.CLOSED_NOW;
     }
     Alert alert = alertRepository.findById(alertId).orElse(null);
     if (alert == null) {
       return CloseOutcome.NOT_FOUND;
+    }
+    if (!AlertType.isFall(alert.getType())) {
+      return CloseOutcome.NOT_FALL_TYPE;
     }
     if (alert.getEmrPatientId() != null && !alert.getEmrPatientId().equals(draftPatientId)) {
       return CloseOutcome.PATIENT_MISMATCH;
@@ -153,6 +168,19 @@ public class AlertServiceImpl implements AlertService {
       return CloseOutcome.ALREADY_CLOSED;
     }
     return CloseOutcome.NOT_CONFIRMED;
+  }
+
+  /**
+   * 구술한 간호사가 이번 종료로 확인자가 됐고 현장 확인 근거가 비어 있으면, 그 간호사의 경보 뒤 방문을 잇는다. 현장에서 다른 간호사가 먼저 확인했으면 그 기록을 그대로
+   * 둔다
+   */
+  private void linkFollowupVisit(UUID alertId, String followupStaffId, Instant now) {
+    alertRepository
+        .findById(alertId)
+        .filter(closed -> closed.getConfirmVisitId() == null)
+        .filter(closed -> followupStaffId.equals(closed.getConfirmedBy()))
+        .flatMap(closed -> onSiteVisit(closed, followupStaffId, now))
+        .ifPresent(visitId -> alertRepository.linkConfirmVisit(alertId, visitId));
   }
 
   /**
@@ -184,6 +212,10 @@ public class AlertServiceImpl implements AlertService {
           .findById(alertId)
           .flatMap(confirmed -> onSiteVisit(confirmed, staffId, now))
           .ifPresent(visitId -> alertRepository.linkConfirmVisit(alertId, visitId));
+      if (closesNow) {
+        // 오경보: 이 경보에 붙은 낙상 후속 기록을 같은 트랜잭션에서 지운다(차팅이 받음)
+        eventPublisher.publishEvent(new AlertDismissedEvent(alertId, staffId));
+      }
     }
     Alert alert =
         alertRepository

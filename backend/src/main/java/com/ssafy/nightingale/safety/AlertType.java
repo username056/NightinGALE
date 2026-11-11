@@ -1,5 +1,9 @@
 package com.ssafy.nightingale.safety;
 
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
+
 /** 경보 유형. */
 public enum AlertType {
   FALL,
@@ -12,5 +16,13 @@ public enum AlertType {
   BEHAVIOR,
 
   /** 이탈 접근(위험 구역 출입문 접근 반경 안, 웹 kind exit_approach). approach 모듈이 만든다 */
-  EXIT_APPROACH
+  EXIT_APPROACH;
+
+  /** 낙상 계열(FALL·FALL_SUSPECT). 낙상 후속 기록은 이 유형에만 붙는다 */
+  public static final Set<AlertType> FALL_TYPES =
+      Collections.unmodifiableSet(EnumSet.of(FALL, FALL_SUSPECT));
+
+  public static boolean isFall(AlertType type) {
+    return type != null && FALL_TYPES.contains(type);
+  }
 }

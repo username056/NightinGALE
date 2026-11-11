@@ -105,7 +105,7 @@ class FakeApi(private val scope: CoroutineScope) : NightingaleApi {
             id = "evt-" + UUID.randomUUID().toString().take(8), kind = kind, emrPatientId = p.emrPatientId,
             occurredAt = now(), zoneId = p.zoneId, roomLabel = p.roomLabel, bedLabel = p.bedLabel,
             evidence = "가속도 급변 후 저움직임 (score 0.91)", receivedCount = 1, deliveryFailed = false,
-            arrivedBy = null, arrivedAt = null, closedAt = null, draftId = null,
+            arrivedBy = null, arrivedAt = null, closedAt = null, draftId = null, tagId = p.tagId,
         )
         events += e
         emit("safety.event.created", e)

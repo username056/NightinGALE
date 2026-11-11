@@ -183,6 +183,54 @@ class CaptureApiTest extends AbstractIntegrationTest {
     assertThat(capture.getAlertId()).isEqualTo(alertId);
   }
 
+  /** 한 경보에는 첫 후속 기록만 붙는다. 같은 태그의 다음 방문 구술은 일반 라운딩으로 받는다 */
+  @Test
+  void secondFollowupForTheSameAlertIsStoredAsRounding() throws Exception {
+    UUID alertId = insertAlert();
+    ObjectNode first = request(readyAudio(staffId));
+    first.put("templateType", "FALL_FOLLOWUP");
+    first.put("alertId", alertId.toString());
+    UUID firstId = captureIdOf(postCapture(first, nurseToken).andExpect(status().isAccepted()));
+
+    ObjectNode second = request(readyAudio(staffId));
+    second.put("templateType", "FALL_FOLLOWUP");
+    second.put("alertId", alertId.toString());
+    UUID secondId = captureIdOf(postCapture(second, nurseToken).andExpect(status().isAccepted()));
+
+    assertThat(captureRepository.findById(firstId).orElseThrow().getAlertId()).isEqualTo(alertId);
+    Capture rounding = captureRepository.findById(secondId).orElseThrow();
+    assertThat(rounding.getTemplateType()).isEqualTo(TemplateType.ROUNDING);
+    assertThat(rounding.getAlertId()).isNull();
+  }
+
+  /** 이상행동 경보에 낙상 기록이 붙으면 확정 때 결과가 FALL 이 된다 */
+  @Test
+  void fallFollowupForABehaviorAlertIsRejected() throws Exception {
+    UUID alertId = insertAlert("BEHAVIOR", null);
+    ObjectNode body = request(readyAudio(staffId));
+    body.put("templateType", "FALL_FOLLOWUP");
+    body.put("alertId", alertId.toString());
+
+    postCapture(body, nurseToken)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CHARTING_ALERT_NOT_FALL_TYPE"));
+    assertThat(captureCountOf(staffId)).isZero();
+  }
+
+  /** 환자 미확인 경보는 태그로만 맞출 수 있다. 다른 태그 곁의 구술은 붙이지 않는다 */
+  @Test
+  void fallFollowupForAnUnknownPatientAlertNeedsItsTag() throws Exception {
+    UUID alertId = insertAlert("FALL_SUSPECT", "patient-tag-77");
+    ObjectNode body = request(readyAudio(staffId));
+    body.put("templateType", "FALL_FOLLOWUP");
+    body.put("alertId", alertId.toString());
+
+    postCapture(body, nurseToken)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CHARTING_ALERT_TAG_MISMATCH"));
+    assertThat(captureCountOf(staffId)).isZero();
+  }
+
   /** 오경보로 닫힌 경보에 후처리 접수를 받으면 확정도 폐기도 못 하는 초안이 남는다 */
   @Test
   void fallFollowupForANotFallAlertIsRejected() throws Exception {
@@ -613,15 +661,22 @@ class CaptureApiTest extends AbstractIntegrationTest {
     return id;
   }
 
+  /** 환자 미확인 낙상 경보. 태그는 요청 기본 후보(patient-tag-01)와 같다 */
   private UUID insertAlert() {
+    return insertAlert("FALL_SUSPECT", "patient-tag-01");
+  }
+
+  private UUID insertAlert(String type, String tagId) {
     return jdbcTemplate.queryForObject(
         """
-        INSERT INTO alert (event_id, type, status, source, occurred_at)
-        VALUES (?, 'FALL', 'OPEN', 'AUTO', now())
+        INSERT INTO alert (event_id, type, status, source, occurred_at, tag_id)
+        VALUES (?, ?, 'OPEN', 'AUTO', now(), ?)
         RETURNING id
         """,
         UUID.class,
-        ALERT_EVENT_PREFIX + UUID.randomUUID());
+        ALERT_EVENT_PREFIX + UUID.randomUUID(),
+        type,
+        tagId);
   }
 
   private UUID insertNotFallAlert() {

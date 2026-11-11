@@ -98,6 +98,7 @@ public class DraftService {
         draft.getVersion(),
         draft.getStatus(),
         capture.getTemplateType(),
+        capture.getAlertId(),
         draft.getConfirmedAt(),
         draft.getConfirmedBy(),
         draft.getCopiedAt(),

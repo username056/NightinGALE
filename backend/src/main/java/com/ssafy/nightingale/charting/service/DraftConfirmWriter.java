@@ -31,6 +31,12 @@ public class DraftConfirmWriter {
 
   @Transactional
   public DraftConfirmResponse confirm(UUID draftId, int expectedVersion, String confirmedBy) {
+    // 낙상 후속 기록이면 경보부터 잠근다. 오경보 정리(경보 → 초안)와 같은 순서라 교착이 없고,
+    // 동시에 낙상 아님으로 닫혔으면 아래 경보 종료가 NOT_FALL 로 막힌다
+    Capture target = capture(draft(draftId));
+    if (target.getTemplateType() == TemplateType.FALL_FOLLOWUP) {
+      alertService.lockForFollowup(target.getAlertId());
+    }
     int updated =
         draftRepository.confirmIfDraft(
             draftId,
@@ -47,8 +53,13 @@ public class DraftConfirmWriter {
     Draft confirmed = draft(draftId);
     Capture capture = capture(confirmed);
     if (capture.getTemplateType() == TemplateType.FALL_FOLLOWUP) {
+      // 경보 확인자·시각은 대시보드에서 확정한 사람이 아니라 현장에서 구술한 간호사와 구술 시각
       mapCloseOutcome(
-          alertService.closeForFollowup(capture.getAlertId(), confirmed.getEmrPatientId()));
+          alertService.closeForFollowup(
+              capture.getAlertId(),
+              confirmed.getEmrPatientId(),
+              capture.getStaffId(),
+              capture.getCapturedAt()));
     }
     eventPublisher.publishEvent(new DraftConfirmedEvent(draftId));
     return new DraftConfirmResponse(
@@ -78,6 +89,7 @@ public class DraftConfirmWriter {
       case PATIENT_MISMATCH ->
           throw new BusinessException(ErrorCode.CHARTING_ALERT_PATIENT_MISMATCH);
       case NOT_FALL -> throw new BusinessException(ErrorCode.CHARTING_ALERT_NOT_FALL);
+      case NOT_FALL_TYPE -> throw new BusinessException(ErrorCode.CHARTING_ALERT_NOT_FALL_TYPE);
       case NOT_CONFIRMED -> throw new BusinessException(ErrorCode.CHARTING_ALERT_NOT_CONFIRMED);
     }
   }

@@ -36,6 +36,7 @@ import com.ssafy.nightingale.safety.dto.SafetyEventPayload;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -155,20 +156,99 @@ class DraftConfirmApiTest extends AbstractIntegrationTest {
   }
 
   @Test
-  void openAlertIsRejectedButConfirmedAlertWithoutPatientCanClose() throws Exception {
+  void openAlertIsFinalizedByDashboardAndConfirmedAlertWithoutPatientCanClose() throws Exception {
     UUID openAlert = createAlert("P-FALL");
     Seed openFollowup = seed(TemplateType.FALL_FOLLOWUP, "P-FALL", openAlert, true);
     insertField(openFollowup.draftId(), "focus", "낙상 후 관찰");
-    confirm(openFollowup.draftId(), 0)
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("CHARTING_ALERT_NOT_CONFIRMED"));
-    assertThat(draftRow(openFollowup.draftId())).containsEntry("status", "DRAFT");
+    confirm(openFollowup.draftId(), 0).andExpect(status().isOk());
+    // 커밋 뒤 자동 EMR 전송기가 즉시 SENDING/SENT로 옮길 수 있으므로 확정 감사정보를 본다.
+    assertThat(draftRow(openFollowup.draftId())).containsEntry("confirmed_by", staffId);
+    assertThat(alertRow(openAlert))
+        .containsEntry("status", "CLOSED")
+        .containsEntry("result", "FALL")
+        .containsEntry("confirmed_by", staffId);
 
     UUID unassignedAlert = confirmedAlert(null);
     Seed unassignedFollowup = seed(TemplateType.FALL_FOLLOWUP, "P-FALL", unassignedAlert, true);
     insertField(unassignedFollowup.draftId(), "focus", "환자 확인 후 기록");
     confirm(unassignedFollowup.draftId(), 0).andExpect(status().isOk());
     assertThat(alertRow(unassignedAlert)).containsEntry("status", "CLOSED");
+  }
+
+  /** 경보 확인자·시각은 대시보드에서 확정한 간호사가 아니라 현장에서 구술한 간호사와 구술 시각 */
+  @Test
+  void openAlertClosedByFollowupRecordsTheDictatingNurse() throws Exception {
+    UUID alertId = createAlert("P-FALL");
+    Seed seed = seed(TemplateType.FALL_FOLLOWUP, "P-FALL", alertId, true);
+    insertField(seed.draftId(), "focus", "낙상 후 관찰");
+    String dictatingNurse = STAFF_PREFIX + "dictator-" + UUID.randomUUID();
+    Instant dictatedAt = occurredAt(alertId).plusSeconds(30);
+    // 접수 음성은 접수한 간호사 소유여야 한다(fk_capture_audio_asset_owner). 구술 간호사 소유 음성으로 바꿔 단다
+    UUID dictatedAudio = UUID.randomUUID();
+    jdbcTemplate.update(
+        """
+        INSERT INTO audio_asset
+            (id, owner_staff_id, client_upload_id, object_key, mime_type, size_bytes,
+             duration_ms, checksum, status)
+        VALUES (?, ?, ?, ?, 'audio/mp4', 1024, 15000,
+                '47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=', 'READY')
+        """,
+        dictatedAudio,
+        dictatingNurse,
+        UUID.randomUUID(),
+        "recordings/" + dictatedAudio + ".m4a");
+    jdbcTemplate.update(
+        "UPDATE capture SET staff_id = ?, audio_asset_id = ?, captured_at = ? WHERE id = ?",
+        dictatingNurse,
+        dictatedAudio,
+        Timestamp.from(dictatedAt),
+        seed.captureId());
+
+    confirm(seed.draftId(), 0).andExpect(status().isOk());
+
+    Map<String, Object> alert =
+        jdbcTemplate.queryForMap(
+            "SELECT status, result, confirmed_by, confirmed_at FROM alert WHERE id=?", alertId);
+    assertThat(alert)
+        .containsEntry("status", "CLOSED")
+        .containsEntry("result", "FALL")
+        .containsEntry("confirmed_by", dictatingNurse);
+    assertThat(((Timestamp) alert.get("confirmed_at")).toInstant()).isEqualTo(dictatedAt);
+    assertThat(draftRow(seed.draftId())).containsEntry("confirmed_by", staffId);
+  }
+
+  /** 경보 전부터 곁에서 녹음했으면 구술 시각이 발생보다 앞선다. 확인 시각은 발생 시각으로 남긴다 */
+  @Test
+  void followupDictatedBeforeTheAlertRecordsTheOccurrenceAsConfirmation() throws Exception {
+    UUID alertId = createAlert("P-FALL");
+    Seed seed = seed(TemplateType.FALL_FOLLOWUP, "P-FALL", alertId, true);
+    insertField(seed.draftId(), "focus", "낙상 후 관찰");
+    Instant occurredAt = occurredAt(alertId);
+    jdbcTemplate.update(
+        "UPDATE capture SET captured_at = ? WHERE id = ?",
+        Timestamp.from(occurredAt.minus(5, ChronoUnit.MINUTES)),
+        seed.captureId());
+
+    confirm(seed.draftId(), 0).andExpect(status().isOk());
+
+    Timestamp confirmedAt =
+        jdbcTemplate.queryForObject(
+            "SELECT confirmed_at FROM alert WHERE id=?", Timestamp.class, alertId);
+    assertThat(confirmedAt.toInstant()).isEqualTo(occurredAt);
+  }
+
+  /** 이상행동 경보에 붙은 후속 기록은 확정하지 않는다. 확정되면 그 경보 결과가 FALL 이 된다 */
+  @Test
+  void fallFollowupOnABehaviorAlertIsRejected() throws Exception {
+    UUID alertId = createAlert(AlertType.BEHAVIOR, "P-FALL");
+    Seed seed = seed(TemplateType.FALL_FOLLOWUP, "P-FALL", alertId, true);
+    insertField(seed.draftId(), "focus", "관찰");
+
+    confirm(seed.draftId(), 0)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CHARTING_ALERT_NOT_FALL_TYPE"));
+    assertThat(alertRow(alertId)).containsEntry("status", "OPEN");
+    assertThat(alertRow(alertId).get("result")).isNull();
   }
 
   @Test
@@ -440,6 +520,12 @@ class DraftConfirmApiTest extends AbstractIntegrationTest {
         post("/api/drafts/" + draftId + "/copied").header("Authorization", bearer(token)));
   }
 
+  private Instant occurredAt(UUID alertId) {
+    return jdbcTemplate
+        .queryForObject("SELECT occurred_at FROM alert WHERE id=?", Timestamp.class, alertId)
+        .toInstant();
+  }
+
   private UUID confirmedAlert(String patientId) {
     UUID id = createAlert(patientId);
     alertService.confirm(id, ConfirmResult.FALL, staffId);
@@ -447,11 +533,15 @@ class DraftConfirmApiTest extends AbstractIntegrationTest {
   }
 
   private UUID createAlert(String patientId) {
+    return createAlert(AlertType.FALL, patientId);
+  }
+
+  private UUID createAlert(AlertType type, String patientId) {
     return alertService
         .createAlert(
             new AlertCreateCommand(
                 EVENT_PREFIX + UUID.randomUUID(),
-                AlertType.FALL,
+                type,
                 Source.AUTO,
                 "patient-tag-330",
                 patientId,
@@ -553,7 +643,8 @@ class DraftConfirmApiTest extends AbstractIntegrationTest {
 
   private Map<String, Object> alertRow(UUID alertId) {
     return jdbcTemplate.queryForMap(
-        "SELECT status, result, version, closed_at, updated_at FROM alert WHERE id=?", alertId);
+        "SELECT status, result, version, confirmed_by, closed_at, updated_at FROM alert WHERE id=?",
+        alertId);
   }
 
   private Instant updatedAt(UUID draftId) {

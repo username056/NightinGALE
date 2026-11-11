@@ -28,8 +28,8 @@ test('시나리오를 한 단계씩 보내면 낙상 의심 → 수신 → 도�
   expect(alert).toHaveTextContent('도착 대기')
 
   fireEvent.click(nextStep())
-  expect(await within(alert).findByText(/^간호사 B 도착 · /)).toBeInTheDocument()
-  // 도착 뒤 현장 확인(앱 흉내)이 되면 확인 전 경보에서 빠지고, 낙상 후속 기록 초안이 검토 대기로 온다
+  // 낙상 경보에 도착하면 대응 중이라 배너에서 빠지고(경보는 OPEN), 구술이 낙상 후속 기록 초안으로 검토 대기에 온다
+  await waitFor(() => expect(within(banner).queryByRole('alert')).not.toBeInTheDocument())
   const pending = screen.getByRole('region', { name: '미처리' })
   await waitFor(
     () => {
@@ -45,7 +45,7 @@ test('시나리오를 한 단계씩 보내면 낙상 의심 → 수신 → 도�
   fireEvent.click(nextStep())
   await within(banner).findByText('이탈 접근')
   expect(within(banner).getByRole('alert')).toHaveTextContent('박OO · 305호 1번 침상')
-  // 김OO 낙상 의심은 현장 확인됐으니 배너에 남지 않는다(환자 카드에 후속 기록 대기로만)
+  // 김OO 낙상 의심은 도착해 대응 중이니 배너에 남지 않는다(환자 카드에 후속 기록 대기로만)
   expect(within(banner).queryByRole('button', { name: /^외 \d+건$/ })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: '시나리오 끝' })).toBeDisabled()
 })

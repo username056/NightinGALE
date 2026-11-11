@@ -112,6 +112,10 @@ public class DraftGenerationService {
       }
       throw e;
     }
+    if (draftId == null) {
+      log.info("Draft generation skipped, capture discarded (NOT_FALL): captureId={}", captureId);
+      return Optional.empty();
+    }
     // - 저장(Writer 트랜잭션) 커밋 뒤에만 도달. 경쟁에서 진 실행·저장 실패는 위에서 반환·예외로 빠짐
     readyNotifier.draftSaved(capture, match, draftId);
     log.info(

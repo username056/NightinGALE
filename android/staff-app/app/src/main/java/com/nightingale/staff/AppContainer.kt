@@ -22,8 +22,12 @@ import com.nightingale.staff.uwb.TagRanger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.Duration
+import java.time.Instant
 
 /** 앱 전체 부품을 하나로 묶는 싱글턴. 화면이 바뀌어도 서버 연결·측거 상태가 유지된다 */
 class AppContainer private constructor(context: Context) {
@@ -50,7 +54,15 @@ class AppContainer private constructor(context: Context) {
     val ranger = TagRanger(appContext)
     val proximity = ProximityMonitor(scope, ranger, settings, store)
     val recorder = VisitRecorder(appContext)
-    val captures = CaptureQueue(appContext, scope, settings, { api() }, { addr -> tagCode(addr) })
+    val captures = CaptureQueue(
+        appContext,
+        scope,
+        settings,
+        { api() },
+        { addr -> tagCode(addr) },
+        { patientId, tag, endedAt -> followupAlertFor(patientId, tag, endedAt) },
+        { alertsReady() },
+    )
     val link = TagLink(appContext)
     /** 웹·위치 서버와 같은 공통 도면(frontend/src/mocks/data/lab-layout.json 복사본). 서버 좌표(m)가 그대로 찍힌다 */
     val map: FloorMap = FloorMapLoader.load(appContext, "lab-layout.json")
@@ -58,6 +70,10 @@ class AppContainer private constructor(context: Context) {
     init {
         // 새 경보 → 소리·진동 (앱이 켜져 있을 때만. 푸시는 2차)
         scope.launch { store.newEvents.collect { notify(it) } }
+        // 다시 연결되면(스냅샷 = 최신 경보 목록) 붙일 경보를 못 정해 미뤄 둔 녹음을 보낸다
+        scope.launch {
+            store.state.map { it.connection == CONNECTED }.distinctUntilChanged().collect { if (it) captures.onAlertsReady() }
+        }
         // 근접 방문 시작 → 녹음 시작, 방문 종료(멀어짐·시간 초과·수동) → 녹음 종료
         proximity.onVisitStart = { v -> if (settings.autoRecord) recorder.start(v) }
         proximity.onVisitEnd = { _, endType -> recorder.stop(endType) }
@@ -81,12 +97,49 @@ class AppContainer private constructor(context: Context) {
         }
         // 앱을 다시 켜면 폰에 남은 음성 카드에 서버 기록을 다시 붙인다(서버에 연결된 뒤 한 번)
         scope.launch {
-            store.state.first { it.connection == "실시간 연결됨" }
+            store.state.first { it.connection == CONNECTED }
             captures.resumeServerSync { id ->
                 try { store.putDraft(api().draft(id)) } catch (e: Exception) { android.util.Log.w("Capture", "draft $id", e) }
             }
         }
     }
+
+    /** 스냅샷을 받아 실시간으로 이어진 상태. 이때만 열린 경보 목록을 믿을 수 있다 */
+    private fun alertsReady(): Boolean = store.state.value.connection == CONNECTED
+
+    /** 지금 근접 감시 중인 방문 태그의 서버 코드. 태그를 하나만 감시한다 */
+    private fun currentTagCode(): String? = settings.proximityTagAddress.takeIf { it.isNotBlank() }?.let(::tagCode)
+
+    /** 방문(환자·태그)이 이 경보와 같은 대상인지. 둘 다 환자를 알면 환자로, 한쪽이라도 모르면 태그로 맞춘다 */
+    private fun sameTarget(e: SafetyEvent, patientId: String, tag: String?): Boolean =
+        if (patientId.isNotBlank() && e.emrPatientId.isNotBlank()) e.emrPatientId == patientId
+        else tag != null && e.tagId == tag
+
+    /**
+     * 녹음을 붙일 낙상 경보. 같은 대상의 열린 낙상 경보 중 녹음이 끝나기 전에 난 가장 최근 것.
+     * 경보당 후속 기록은 하나라, 이미 다른 구술이 붙은 경보면 서버가 라운딩으로 받는다.
+     */
+    private fun followupAlertFor(patientId: String, tag: String?, endedAt: String): String? {
+        val ended = runCatching { Instant.parse(endedAt) }.getOrNull()
+        val s = store.state.value
+        return (s.openEvents + s.history)
+            .asSequence()
+            .distinctBy { it.id }
+            .filter { it.kind.lowercase().startsWith("fall") }
+            .filter { it.closedAt == null && it.status != "closed" && it.result != "NOT_FALL" }
+            .filter { sameTarget(it, patientId, tag) }
+            .filter { e ->
+                // 태그·폰 시계 차이를 감안해 녹음이 끝난 뒤 2분 안에 난 경보까지 본다
+                val occurred = runCatching { Instant.parse(e.occurredAt) }.getOrNull()
+                ended == null || occurred == null || !occurred.isAfter(ended.plus(CLOCK_TOLERANCE))
+            }
+            .maxByOrNull { runCatching { Instant.parse(it.occurredAt) }.getOrDefault(Instant.EPOCH) }
+            ?.id
+    }
+
+    /** "낙상 아님"을 누른 경보와 같은 대상(환자·태그)의 녹음만 지운다. 다른 환자 녹음은 그대로 둔다 */
+    fun cancelRecordingFor(e: SafetyEvent, reason: String): Boolean =
+        recorder.cancel(reason) { rec -> sameTarget(e, rec.emrPatientId.orEmpty(), currentTagCode()) }
 
     /** 실서버인데 토큰이 없으면 연결을 시도하지 않고 로그인을 기다린다 */
     fun reconnect() {
@@ -134,6 +187,8 @@ class AppContainer private constructor(context: Context) {
     }
 
     companion object {
+        private const val CONNECTED = "실시간 연결됨"
+        private val CLOCK_TOLERANCE: Duration = Duration.ofMinutes(2)
         @Volatile private var instance: AppContainer? = null
         fun get(context: Context): AppContainer =
             instance ?: synchronized(this) { instance ?: AppContainer(context).also { instance = it } }

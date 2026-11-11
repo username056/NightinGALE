@@ -8,11 +8,13 @@ import static org.mockito.Mockito.verify;
 
 import com.ssafy.nightingale.common.config.NightingaleProperties;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -50,5 +52,21 @@ class AudioObjectDeletionRecoveryTest {
     verify(worker).submit(first);
     verify(worker).submit(duplicate);
     verify(worker).submit(second);
+  }
+
+  @Test
+  void marksUnusedAudioOlderThanTheRetentionBeforeRecovering() {
+    given(settings.unusedAudioRetention()).willReturn(Duration.ofHours(24));
+    given(worker.activeCount()).willReturn(0);
+    given(store.candidates(any(), eq(2))).willReturn(List.of());
+    Instant before = Instant.now();
+
+    recovery.recover();
+
+    ArgumentCaptor<Instant> cutoff = ArgumentCaptor.forClass(Instant.class);
+    verify(store).markUnusedDeleted(cutoff.capture(), any());
+    assertThat(cutoff.getValue())
+        .isBeforeOrEqualTo(before.minus(Duration.ofHours(24)).plusSeconds(5))
+        .isAfterOrEqualTo(before.minus(Duration.ofHours(24)).minusSeconds(5));
   }
 }

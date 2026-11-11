@@ -30,7 +30,9 @@ public record CaptureCreateRequest(
         @NotNull
         List<@NotBlank String> candidateTagIds,
     @Schema(
-            description = "FALL_FOLLOWUP이면 대상 경보 ID(필수). ROUNDING이면 null",
+            description =
+                "FALL_FOLLOWUP이면 대상 낙상 경보 ID(필수). ROUNDING이면 null. 그 경보에 이미 후속 기록이 붙어 있으면"
+                    + " 이 접수는 ROUNDING(alertId 없음)으로 저장한다",
             example = "0f8e2c4a-6a7b-4c1d-9e2f-3b4a5c6d7e8f",
             nullable = true)
         UUID alertId,

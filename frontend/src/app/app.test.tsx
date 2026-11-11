@@ -1,5 +1,5 @@
 // 라우터·실시간 동기화·미처리 조회를 목 서버(MSW + 가짜 WebSocket)와 함께 끝까지 돌린다.
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { SESSION_KEY } from '../features/auth/session.ts'
 import { setupMockApp } from '../test/mockApp.tsx'
@@ -60,8 +60,10 @@ test('WebSocket 으로 온 경보가 배너와 미처리에 반영된다', async
   expect(item).toBeDisabled()
   expect(item).toHaveTextContent('현장 확인 전')
 
+  // 낙상 경보에 간호사가 도착하면 대응 중이라 배너에서 빠지고 환자 카드에 후속 기록 대기로 남는다
   ctx.ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-kim' })
-  expect(await screen.findByText(/^간호사 B 도착 · \d{2}:\d{2}$/)).toBeInTheDocument()
+  expect(await screen.findByText(/간호사 B 도착 · 후속 기록 대기/)).toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
 })
 
 test('근무 시작을 누르면 소리가 켜진다', async () => {

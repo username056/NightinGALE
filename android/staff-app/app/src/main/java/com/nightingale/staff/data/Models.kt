@@ -72,6 +72,8 @@ data class SafetyEvent(
     val arrivedAt: String?,
     val closedAt: String?,
     val draftId: String?,
+    /** 경보를 낸 환자 태그 코드(patient-tag-01). 환자 미확인 경보를 방문 태그로 맞출 때 쓴다. 태그 없는 경보(이상행동)는 null */
+    val tagId: String? = null,
 )
 
 /**
@@ -96,13 +98,14 @@ data class SafetyEventDto(
     val arrivedAt: String? = null,
     val closedAt: String? = null,
     val draftId: String? = null,
+    val tagId: String? = null,
 ) {
     fun toEvent() = SafetyEvent(
         id = id, kind = kind ?: "fall_suspected", status = status ?: "open", result = result,
         emrPatientId = emrPatientId ?: "", occurredAt = occurredAt ?: "", zoneId = zoneId, roomLabel = roomLabel,
         bedLabel = bedLabel ?: bedNo?.let { "${it}번 침상" }, evidence = evidence ?: "",
         receivedCount = receivedCount ?: 0, deliveryFailed = deliveryFailed ?: false,
-        arrivedBy = arrivedBy, arrivedAt = arrivedAt, closedAt = closedAt, draftId = draftId,
+        arrivedBy = arrivedBy, arrivedAt = arrivedAt, closedAt = closedAt, draftId = draftId, tagId = tagId,
     )
 }
 data class Visit(
@@ -238,6 +241,7 @@ data class DraftUpdateResponse(val draftId: String, val version: Int, val status
 data class AlertPageDto(val items: List<AlertSummaryDto> = emptyList(), val page: Int = 0, val size: Int = 0, val totalElements: Long = 0, val totalPages: Int = 0)
 data class AlertSummaryDto(
     val alertId: String, val type: String?, val status: String?, val result: String?, val emrPatientId: String?,
+    val tagId: String? = null,
     val roomName: String?, val bedNo: Int?, val fallHighRisk: Boolean?, val source: String?,
     val occurredAt: String?, val arrivedAt: String?, val arrivedBy: String?, val confirmedAt: String?, val confirmedBy: String?, val closedAt: String?,
 ) {
@@ -247,7 +251,7 @@ data class AlertSummaryDto(
         status = status?.lowercase() ?: "open", result = result,
         emrPatientId = emrPatientId ?: "", occurredAt = occurredAt ?: "", zoneId = null, roomLabel = roomName,
         bedLabel = bedNo?.let { "${it}번 침상" }, evidence = "",
-        arrivedBy = arrivedBy, arrivedAt = arrivedAt, closedAt = closedAt, draftId = null,
+        arrivedBy = arrivedBy, arrivedAt = arrivedAt, closedAt = closedAt, draftId = null, tagId = tagId,
     )
 }
 /** POST /api/alerts/{id}/confirm. result: FALL / NOT_FALL */

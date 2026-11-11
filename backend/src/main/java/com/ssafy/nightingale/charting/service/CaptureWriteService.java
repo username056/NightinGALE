@@ -1,6 +1,7 @@
 package com.ssafy.nightingale.charting.service;
 
 import com.ssafy.nightingale.charting.AudioAssetStatus;
+import com.ssafy.nightingale.charting.TemplateType;
 import com.ssafy.nightingale.charting.domain.AudioAsset;
 import com.ssafy.nightingale.charting.domain.Capture;
 import com.ssafy.nightingale.charting.domain.CaptureCandidateTag;
@@ -57,16 +58,16 @@ public class CaptureWriteService {
    * @param wardId 접수 간호사 병동(JWT). 없으면 null
    * @return 새 접수 ID
    * @throws BusinessException 음성이 없으면 404, 다른 직원 음성이면 403, READY 가 아니거나 이미 다른 접수에 쓰였으면 409, 발화가 음성
-   *     길이를 넘으면 400, 경보가 없으면 404, 낙상 아님으로 확인된 경보면 409
+   *     길이를 넘으면 400, 경보가 없으면 404, 낙상 경보가 아니거나 낙상 아님으로 확인됐거나 환자 미확인 경보의 태그가 후보에 없으면 409
    * @throws org.springframework.dao.DataIntegrityViolationException 동시 요청이 먼저 같은 키나 음성으로 커밋한 경우
    */
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public UUID create(String staffId, String wardId, CaptureCreateRequest request) {
     AudioAsset audio = usableAudio(staffId, request.audio().audioAssetId());
     requireWithinAudio(request.utterances(), audio.getDurationMs());
-    if (request.alertId() != null) {
-      requireFollowupTarget(request.alertId());
-    }
+    // 이미 후속 기록이 붙은 경보면 이번 구술은 일반 기록(ROUNDING)으로 받는다
+    boolean followup =
+        request.alertId() != null && attachFollowup(request.alertId(), request.candidateTagIds());
 
     // 먼저 flush 해서 유일성 충돌을 후보·발화 insert 전에 드러낸다
     Capture capture =
@@ -75,9 +76,9 @@ public class CaptureWriteService {
                 staffId,
                 request.clientCaptureId(),
                 audio.getId(),
-                request.templateType(),
+                followup ? TemplateType.FALL_FOLLOWUP : TemplateType.ROUNDING,
                 request.capturedAt(),
-                request.alertId(),
+                followup ? request.alertId() : null,
                 wardId));
     candidateTagRepository.saveAll(candidatesOf(capture.getId(), request.candidateTagIds()));
     utteranceRepository.saveAll(utterancesOf(capture.getId(), request.utterances()));
@@ -88,21 +89,34 @@ public class CaptureWriteService {
   }
 
   /**
-   * 후처리 대상 경보 검사
+   * 낙상 후속 기록 대상 경보 검사. 경보 행을 잠근 뒤 판단해 같은 경보에 동시에 들어온 접수 중 하나만 후속 기록이 된다
    *
    * <ul>
-   *   <li>NOT_FALL 경보에 접수를 받으면 확정도 폐기도 못 하는 초안이 남으므로 409
+   *   <li>낙상 계열(FALL·FALL_SUSPECT)이 아니면 409. 이상행동·이탈 접근 경보에 낙상 기록이 붙으면 확정 때 결과가 FALL 이 된다
+   *   <li>NOT_FALL 경보면 409. 확정할 수 없는 초안이 남는다
+   *   <li>환자 미확인 경보는 환자로 맞출 수 없어 태그로 맞춘다. 후보 태그에 경보 태그가 없으면 409
    *   <li>현장 확인 전(OPEN) 경보는 받는다. 확인보다 구술이 먼저일 수 있다
+   *   <li>이미 후속 접수가 있으면 false: 이번 구술은 그 경보와 무관한 다음 방문(라운딩)으로 본다. 후속 초안을 폐기하면 접수가 지워져 다음 구술이 다시 붙는다
    * </ul>
+   *
+   * @return 이 접수를 그 경보의 후속 기록으로 저장할지
    */
-  private void requireFollowupTarget(UUID alertId) {
+  private boolean attachFollowup(UUID alertId, List<String> candidateTagIds) {
     AlertView alert =
         alertService
-            .find(alertId)
+            .lockForFollowup(alertId)
             .orElseThrow(() -> new BusinessException(ErrorCode.ALERT_NOT_FOUND));
+    if (!alert.fallType()) {
+      throw new BusinessException(ErrorCode.CHARTING_ALERT_NOT_FALL_TYPE);
+    }
     if (alert.result() == ConfirmResult.NOT_FALL) {
       throw new BusinessException(ErrorCode.CHARTING_ALERT_NOT_FALL);
     }
+    if (alert.emrPatientId() == null
+        && (alert.tagId() == null || !candidateTagIds.contains(alert.tagId()))) {
+      throw new BusinessException(ErrorCode.CHARTING_ALERT_TAG_MISMATCH);
+    }
+    return !captureRepository.existsByAlertIdAndTemplateType(alertId, TemplateType.FALL_FOLLOWUP);
   }
 
   /** 404 → 403 → 409(폐기됨) → 409(READY 아님) → 409(이미 사용) 순서로 판정한다. */

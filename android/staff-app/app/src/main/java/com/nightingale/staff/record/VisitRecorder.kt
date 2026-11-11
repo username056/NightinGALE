@@ -139,5 +139,29 @@ class VisitRecorder(private val context: Context) {
         return result
     }
 
+    /**
+     * 오경보 확인. 현재 녹음을 접수 콜백 없이 끝내고 파일까지 즉시 지운다.
+     * match: 지금 녹음이 그 경보 대상일 때만 지운다. 확인과 취소 사이에 다른 환자 녹음으로 바뀌지 않게 같은 잠금 안에서 본다
+     */
+    @Synchronized
+    fun cancel(reason: String = "cancelled", match: (RecordingState) -> Boolean = { true }): Boolean {
+        val active = recorder ?: return false
+        if (!match(_state.value)) return false
+        val file = current
+        recorder = null; current = null; visit = null; startedAt = null
+        try { active.stop() } catch (_: RuntimeException) {
+            // 짧은 녹음은 stop 실패가 정상이다. 아래에서 파일을 지운다.
+        } finally { runCatching { active.release() } }
+        file?.delete()
+        _state.update {
+            it.copy(
+                recording = false, visitId = null, emrPatientId = null,
+                startedAtMs = null, file = null, message = "$reason · 녹음 삭제",
+            )
+        }
+        Log.i(TAG, "recording cancelled ${file?.name} $reason")
+        return true
+    }
+
     companion object { private const val TAG = "VisitRecorder" }
 }

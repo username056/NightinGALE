@@ -102,6 +102,13 @@ class PendingApiTest extends AbstractIntegrationTest {
     UUID openAlert = insertAlert(ward, "OPEN", patient, CAPTURED_AT);
     insertAlert(ward, "CONFIRMED", patient, CAPTURED_AT);
     insertAlert(otherWard, "OPEN", patient, CAPTURED_AT);
+    // - 간호사가 도착한 낙상 경보는 대응 중(앱에 낙상 맞음 없음, 후속 기록 확정 때 닫힘) → 빠짐
+    UUID arrived = insertAlert(ward, "OPEN", patient, CAPTURED_AT);
+    jdbcTemplate.update(
+        "UPDATE alert SET arrived_by = ?, arrived_at = ? WHERE id = ?",
+        staffId,
+        Timestamp.from(CAPTURED_AT.plusSeconds(60)),
+        arrived);
 
     UUID unboundCapture = insertCapture(ward);
     insertDraft(unboundCapture, null, "DRAFT");

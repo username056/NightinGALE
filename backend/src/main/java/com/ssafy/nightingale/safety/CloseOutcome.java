@@ -7,5 +7,7 @@ public enum CloseOutcome {
   NOT_FALL,
   NOT_CONFIRMED,
   PATIENT_MISMATCH,
+  /** 낙상 계열이 아닌 경보(이상행동·이탈 접근) */
+  NOT_FALL_TYPE,
   NOT_FOUND
 }

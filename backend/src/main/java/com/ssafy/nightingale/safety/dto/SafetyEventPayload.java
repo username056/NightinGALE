@@ -26,6 +26,8 @@ import java.util.UUID;
  * @param result 현장 확인 결과. {@code FALL}, {@code NOT_FALL}. 현장 확인 전({@code open})이면 null. 종료({@code
  *     closed}) 때도 확인 결과를 그대로 실음
  * @param emrPatientId 환자. 환자 미확인 경보면 null
+ * @param tagId 경보를 낸 환자 태그 코드(예: patient-tag-01). 앱이 환자 미확인 경보를 방문 태그로 맞출 때 쓴다. 태그 없이 나는 경보(이상행동)는
+ *     null
  * @param occurredAt 발생 시각(UTC)
  * @param zoneId 구역. 경보에 구역 정보가 없어 null
  * @param roomLabel 발생 당시 병실. EMR roomName 그대로(예: 305호)
@@ -43,6 +45,7 @@ public record SafetyEventPayload(
     String status,
     ConfirmResult result,
     String emrPatientId,
+    String tagId,
     Instant occurredAt,
     String zoneId,
     String roomLabel,
@@ -61,6 +64,7 @@ public record SafetyEventPayload(
         alert.getStatus().name().toLowerCase(Locale.ROOT),
         alert.getResult(),
         alert.getEmrPatientId(),
+        alert.getTagId(),
         alert.getOccurredAt(),
         null,
         alert.getRoomName(),

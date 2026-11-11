@@ -79,13 +79,15 @@ public class AlertController {
       summary = "ALM-04 경보 현장 확인",
       description =
           "권한: NURSE(다른 역할은 403). OPEN 경보에 결과·확인자·시각을 남긴다. "
-              + "FALL 은 CONFIRMED(closedAt null, 낙상 후처리 초안 확정 때 CLOSED), "
+              + "FALL 은 CONFIRMED(closedAt null, 낙상 후속 기록 초안 확정 때 CLOSED). "
+              + "앱은 FALL 을 누르지 않고 구술을 자동으로 붙이므로, OPEN 경보도 후속 기록 확정 때 바로 FALL 로 CLOSED 된다. "
               + "NOT_FALL 은 오경보라 후처리 없이 바로 CLOSED(closedAt = confirmedAt). "
               + "같은 결과로 다시 보내면 상태(CONFIRMED·CLOSED)와 상관없이 처음 기록 그대로 200(재시도 안전). "
               + "다른 결과로 다시 보내면 409. "
               + "누가 확인하든 막지 않고, 확인 간호사가 경보 뒤 그 환자를 방문한 기록이 있으면 confirmedOnSite=true "
               + "(확인 뒤 2분 안에 방문이 잡혀도 true 로 바뀌고 safety.event.updated). "
-              + "낙상 후처리 기록은 이 API 가 만들지 않고 앱이 FALL_FOLLOWUP 구술 접수(alertId 포함)로 만든다. "
+              + "낙상 후속 기록은 이 API 가 만들지 않고 앱이 FALL_FOLLOWUP 구술 접수(alertId 포함)로 만든다. "
+              + "대시보드의 '오경보로 종료'는 이 API 에 NOT_FALL 을 보낸 뒤 그 초안을 폐기한다. "
               + "오류: 400 COMMON_INVALID_REQUEST, 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN, "
               + "404 ALERT_NOT_FOUND, 409 ALERT_NOT_OPEN",
       security = @SecurityRequirement(name = "bearer"))
