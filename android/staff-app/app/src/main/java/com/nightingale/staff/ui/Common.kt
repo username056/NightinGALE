@@ -42,7 +42,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /*
- * 공용 UI 부품. 흰 배경, 큰 제목, 연회색 카드, 파란 주 버튼.
+ * 공용 UI 부품. 흰 바탕, 큰 제목, 연회색 카드, 강철색 주 버튼.
  * 화면마다 같은 여백(가로 20dp)과 같은 모양을 쓰기 위해 여기 모았다.
  */
 

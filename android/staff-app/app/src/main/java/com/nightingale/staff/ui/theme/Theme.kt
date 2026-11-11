@@ -10,7 +10,7 @@ private val LightColorScheme = lightColorScheme(
     primaryContainer = BlueLight, onPrimaryContainer = Blue,
     secondary = Gray700, onSecondary = White,
     secondaryContainer = Gray100, onSecondaryContainer = Gray900,
-    background = White, onBackground = Gray900,
+    background = PageBackground, onBackground = Gray900,
     surface = White, onSurface = Gray900,
     surfaceVariant = Gray100, onSurfaceVariant = Gray700,
     surfaceContainer = Gray50, surfaceContainerLow = Gray50, surfaceContainerHigh = Gray100,

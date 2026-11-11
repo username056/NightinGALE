@@ -34,6 +34,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nightingale.staff.ui.theme.BlueLight
+import com.nightingale.staff.ui.theme.PageBackground
+import com.nightingale.staff.ui.theme.Gray100
+import com.nightingale.staff.ui.theme.Gray200
+import com.nightingale.staff.ui.theme.Gray500
+import com.nightingale.staff.ui.theme.Gray700
+import com.nightingale.staff.ui.theme.RedLight
+import com.nightingale.staff.ui.theme.White
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.PI
@@ -225,18 +233,19 @@ object FloorMapLoader {
 }
 
 // ---------------- 색 ----------------
-private val WallColor = Color(0xFF8B95A1)
-private val WallDark = Color(0xFF4E5968)
-private val CorridorColor = Color(0xFFF2F4F6)
-private val RoomFill = Color(0xFFFFFFFF)
-private val StairFill = Color(0xFFFFEEF0)
-private val ElevatorFill = Color(0xFFE5E8EB)
-private val ToiletFill = Color(0xFFE8F3FF)
-private val UtilityFill = Color(0xFFF2F4F6)
-private val PageFill = Color(0xFFFAFBFC)
+// 앱 테마 색을 그대로 쓴다. 테마를 바꾸면 지도도 같이 바뀐다
+private val WallColor = Gray500
+private val WallDark = Gray700
+private val CorridorColor = Gray100
+private val RoomFill = White
+private val StairFill = RedLight
+private val ElevatorFill = Gray200
+private val ToiletFill = BlueLight
+private val UtilityFill = Gray100
+private val PageFill = PageBackground
 private val GlassColor = Color(0xFF9DBCE8)
-private val LabelColor = Color(0xFF4E5968)
-private val AnchorColor = Color(0xFF8B95A1)
+private val LabelColor = Gray700
+private val AnchorColor = Gray500
 
 private fun fillFor(kind: String): Color = when (kind) {
     "stair", "exit" -> StairFill
