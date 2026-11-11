@@ -23,8 +23,8 @@ import java.util.UUID;
  * @param kind 경보 종류. {@code fall}, {@code fall_suspected}, {@code exit_approach}, {@code
  *     pattern_change}(예전에 만든 것만, 새로 만들지 않음)
  * @param status 상태. {@code open}, {@code confirmed}, {@code closed}
- * @param result 현장 확인 결과. {@code FALL}, {@code NOT_FALL}. 현장 확인 전({@code open})이면 null. 종료({@code
- *     closed}) 때도 확인 결과를 그대로 실음
+ * @param result 현장 확인 결과. 낙상 계열은 {@code FALL}·{@code NOT_FALL}, 위험 구역 접근은 {@code CHECKED}. 현장 확인
+ *     전({@code open})이면 null. 종료({@code closed}) 때도 확인 결과를 그대로 실음
  * @param emrPatientId 환자. 환자 미확인 경보면 null
  * @param tagId 경보를 낸 환자 태그 코드(예: patient-tag-01). 앱이 환자 미확인 경보를 방문 태그로 맞출 때 쓴다. 태그 없이 나는 경보(이상행동)는
  *     null

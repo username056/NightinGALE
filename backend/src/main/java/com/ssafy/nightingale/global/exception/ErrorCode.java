@@ -45,6 +45,9 @@ public enum ErrorCode {
   // ALERT: 경보
   ALERT_NOT_FOUND(HttpStatus.NOT_FOUND, "경보를 찾을 수 없습니다."),
   ALERT_NOT_OPEN(HttpStatus.CONFLICT, "열린 경보가 아니라 바꿀 수 없습니다."),
+  ALERT_RESULT_NOT_ALLOWED(
+      HttpStatus.CONFLICT,
+      "이 경보 종류에는 쓸 수 없는 확인 결과입니다. 낙상 경보는 FALL·NOT_FALL, 위험 구역 접근 경보는 CHECKED 입니다."),
 
   // VISIT: 방문
   VISIT_NOT_FOUND(HttpStatus.NOT_FOUND, "방문을 찾을 수 없습니다."),
