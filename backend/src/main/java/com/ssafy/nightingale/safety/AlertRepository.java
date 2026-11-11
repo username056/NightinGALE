@@ -33,7 +33,7 @@ interface AlertRepository extends JpaRepository<Alert, UUID> {
    *
    * <ul>
    *   <li>FALL: target CONFIRMED, closedAt null
-   *   <li>NOT_FALL: target CLOSED, closedAt = 확인 시각. 같은 UPDATE 한 번이라 중간 상태가 없다
+   *   <li>NOT_FALL·CHECKED: target CLOSED, closedAt = 확인 시각. 같은 UPDATE 한 번이라 중간 상태가 없다
    *   <li>상태 조건부 갱신: 동시 확인 시 먼저 커밋한 쪽만 1행, 나머지 0행
    *   <li>벌크 갱신이라 {@code @Version} 자동 증가 없음 → version 직접 증가
    * </ul>

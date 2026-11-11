@@ -141,6 +141,77 @@ class AlertConfirmApiTest extends AbstractIntegrationTest {
     assertThat(payload.getValue().result()).isEqualTo(ConfirmResult.NOT_FALL);
   }
 
+  /** 위험 구역 접근(과 예전 패턴 변화) 경보는 CHECKED(확인함)로 바로 닫힌다. 기록에 낙상 결과가 남지 않는다 */
+  @Test
+  void nonFallAlertsAreClosedByCheckedAndAnnouncedOnce() throws Exception {
+    for (AlertType type : List.of(AlertType.EXIT_APPROACH, AlertType.BEHAVIOR)) {
+      UUID alertId = openAlert(type);
+      clearInvocations(realtimePublisher);
+
+      confirm(alertId, "N-596-A", "CHECKED")
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.status").value("CLOSED"))
+          .andExpect(jsonPath("$.result").value("CHECKED"))
+          .andExpect(jsonPath("$.confirmedBy").value("N-596-A"))
+          .andExpect(jsonPath("$.closedAt").exists());
+
+      Map<String, Object> row = row(alertId);
+      assertThat(row)
+          .as(type.name())
+          .containsEntry("status", "CLOSED")
+          .containsEntry("result", "CHECKED");
+      assertThat(((java.sql.Timestamp) row.get("closed_at")).toInstant())
+          .isEqualTo(((java.sql.Timestamp) row.get("confirmed_at")).toInstant());
+
+      ArgumentCaptor<SafetyEventPayload> payload =
+          ArgumentCaptor.forClass(SafetyEventPayload.class);
+      verify(realtimePublisher, times(1))
+          .broadcast(eq(WARD), eq(SafetyMessageTypes.SAFETY_EVENT_UPDATED), payload.capture());
+      assertThat(payload.getValue().status()).isEqualTo("closed");
+      assertThat(payload.getValue().result()).isEqualTo(ConfirmResult.CHECKED);
+
+      // 같은 결과로 다시 보내면 처음 기록 그대로(재시도 안전)
+      confirm(alertId, "N-596-B", "CHECKED")
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.confirmedBy").value("N-596-A"));
+    }
+  }
+
+  /** 위험 구역 접근 경보에 낙상 결과를 보내면 409, 경보는 열린 채 그대로 */
+  @Test
+  void exitApproachRejectsFallResults() throws Exception {
+    UUID alertId = openAlert(AlertType.EXIT_APPROACH);
+    clearInvocations(realtimePublisher);
+
+    for (String result : List.of("FALL", "NOT_FALL")) {
+      confirm(alertId, "N-596-A", result)
+          .andExpect(status().isConflict())
+          .andExpect(jsonPath("$.code").value("ALERT_RESULT_NOT_ALLOWED"));
+    }
+
+    assertThat(row(alertId)).containsEntry("status", "OPEN").containsEntry("result", null);
+    verify(realtimePublisher, never()).broadcast(any(), safetyMessage(), any());
+  }
+
+  /** 낙상 계열 경보에 CHECKED 를 보내면 409. 이미 닫힌 낙상 경보여도 ALERT_NOT_OPEN 이 아니라 결과 오류로 알린다 */
+  @Test
+  void fallAlertsRejectChecked() throws Exception {
+    for (AlertType type : List.of(AlertType.FALL, AlertType.FALL_SUSPECT)) {
+      UUID alertId = openAlert(type);
+
+      confirm(alertId, "N-596-A", "CHECKED")
+          .andExpect(status().isConflict())
+          .andExpect(jsonPath("$.code").value("ALERT_RESULT_NOT_ALLOWED"));
+      assertThat(row(alertId)).as(type.name()).containsEntry("status", "OPEN");
+
+      confirm(alertId, "N-596-A", "NOT_FALL").andExpect(status().isOk());
+      confirm(alertId, "N-596-A", "CHECKED")
+          .andExpect(status().isConflict())
+          .andExpect(jsonPath("$.code").value("ALERT_RESULT_NOT_ALLOWED"));
+      assertThat(row(alertId)).as(type.name()).containsEntry("result", "NOT_FALL");
+    }
+  }
+
   @Test
   void sameResultAgainKeepsTheFirstRecordAndDoesNotAnnounceTwice() throws Exception {
     UUID alertId = openAlert();
@@ -375,11 +446,15 @@ class AlertConfirmApiTest extends AbstractIntegrationTest {
   // ---- 도우미 ----
 
   private UUID openAlert() {
+    return openAlert(AlertType.FALL);
+  }
+
+  private UUID openAlert(AlertType type) {
     return alertService
         .createAlert(
             new AlertCreateCommand(
                 EVENT_PREFIX + UUID.randomUUID(),
-                AlertType.FALL,
+                type,
                 Source.AUTO,
                 "patient-tag-01",
                 "P-0007",

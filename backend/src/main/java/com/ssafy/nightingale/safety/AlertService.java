@@ -45,7 +45,8 @@ public interface AlertService {
    *
    * <ul>
    *   <li>FALL: OPEN → CONFIRMED, 결과·확인자·시각 저장
-   *   <li>NOT_FALL: OPEN → CLOSED 를 UPDATE 한 번으로. 결과·확인자·시각과 closedAt(= 확인 시각) 저장
+   *   <li>NOT_FALL·CHECKED: OPEN → CLOSED 를 UPDATE 한 번으로. 결과·확인자·시각과 closedAt(= 확인 시각) 저장
+   *   <li>경보 종류에 맞지 않는 결과(낙상 계열에 CHECKED, 위험 구역 접근에 FALL·NOT_FALL): 409 ALERT_RESULT_NOT_ALLOWED
    *   <li>같은 결과 재확인: 상태(CONFIRMED·CLOSED)와 상관없이 처음 기록 그대로 반환, 알림 다시 안 보냄
    *   <li>커밋 후 경보 병동으로 {@code safety.event.updated} 한 번
    * </ul>

@@ -25,4 +25,15 @@ public enum AlertType {
   public static boolean isFall(AlertType type) {
     return type != null && FALL_TYPES.contains(type);
   }
+
+  /**
+   * 이 유형의 경보가 현장 확인 결과로 받는 값인지. 낙상 계열은 FALL·NOT_FALL, 그 밖(위험 구역 접근·예전 패턴 변화)은 CHECKED 만. 서로의 값을 쓰지
+   * 못하게 해 위험 구역 경보에 "낙상 아님"이, 낙상 경보에 "확인함"이 남지 않게 한다
+   */
+  public static boolean accepts(AlertType type, ConfirmResult result) {
+    if (isFall(type)) {
+      return result == ConfirmResult.FALL || result == ConfirmResult.NOT_FALL;
+    }
+    return result == ConfirmResult.CHECKED;
+  }
 }

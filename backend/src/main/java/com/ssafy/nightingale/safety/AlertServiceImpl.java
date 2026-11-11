@@ -187,7 +187,9 @@ public class AlertServiceImpl implements AlertService {
    * 조건부 갱신 후 다시 읽어 판정
    *
    * <ul>
-   *   <li>1행: 이번 요청이 확인함. FALL 은 CONFIRMED, NOT_FALL 은 같은 UPDATE 로 CLOSED
+   *   <li>먼저 경보 종류가 받는 결과인지 본다({@link AlertType#accepts}). 낙상 계열에 CHECKED, 위험 구역 접근에 FALL·NOT_FALL
+   *       이면 상태와 상관없이 409 ALERT_RESULT_NOT_ALLOWED
+   *   <li>1행: 이번 요청이 확인함. FALL 은 CONFIRMED, NOT_FALL·CHECKED 는 같은 UPDATE 로 CLOSED
    *   <li>0행 + 이미 같은 결과(CONFIRMED·CLOSED 무관): 재시도·동시 확인 → 처음 기록 반환
    *   <li>0행 + 그 외(다른 결과, 결과 없이 닫힌 경보): 409
    *   <li>확인 간호사가 경보 뒤 그 환자 곁에 있었던 방문을 함께 남김. 없으면 도착 기록 없이 확인(막지는 않음). 방문은 UPDATE 로 행을 잠근 뒤 찾는다. 같은
@@ -196,8 +198,16 @@ public class AlertServiceImpl implements AlertService {
    * </ul>
    */
   private Confirmation confirmInTransaction(UUID alertId, ConfirmResult result, String staffId) {
+    AlertType type =
+        alertRepository
+            .findById(alertId)
+            .map(Alert::getType)
+            .orElseThrow(() -> new BusinessException(ErrorCode.ALERT_NOT_FOUND));
+    if (!AlertType.accepts(type, result)) {
+      throw new BusinessException(ErrorCode.ALERT_RESULT_NOT_ALLOWED);
+    }
     Instant now = Instant.now();
-    boolean closesNow = result == ConfirmResult.NOT_FALL;
+    boolean closesNow = result != ConfirmResult.FALL;
     int updated =
         alertRepository.confirmIfOpen(
             alertId,
@@ -212,8 +222,8 @@ public class AlertServiceImpl implements AlertService {
           .findById(alertId)
           .flatMap(confirmed -> onSiteVisit(confirmed, staffId, now))
           .ifPresent(visitId -> alertRepository.linkConfirmVisit(alertId, visitId));
-      if (closesNow) {
-        // 오경보: 이 경보에 붙은 낙상 후속 기록을 같은 트랜잭션에서 지운다(차팅이 받음)
+      if (result == ConfirmResult.NOT_FALL) {
+        // 오경보: 이 경보에 붙은 낙상 후속 기록을 같은 트랜잭션에서 지운다(차팅이 받음). CHECKED 는 낙상이 아닌 경보라 후속 기록이 없다
         eventPublisher.publishEvent(new AlertDismissedEvent(alertId, staffId));
       }
     }
