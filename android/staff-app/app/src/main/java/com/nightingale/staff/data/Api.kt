@@ -51,7 +51,7 @@ interface NightingaleApi {
     suspend fun submitCapture(body: String): CaptureCreateResponse
     /** 접수 뒤 초안이 만들어졌는지. 아직이면 null. GET /api/captures/{id}/draft */
     suspend fun captureDraft(captureId: String): String?
-    /** 경보 현장 확인. result: FALL / NOT_FALL. POST /api/alerts/{id}/confirm */
+    /** 경보 현장 확인. result: 낙상 계열은 FALL / NOT_FALL, 위험 구역 접근은 CHECKED. POST /api/alerts/{id}/confirm */
     suspend fun confirmAlert(alertId: String, result: String): AlertConfirmResponse
     /** 병동 경보 전체(열린 것 + 확인·종료된 것) 최신순. GET /api/alerts. 앱을 켤 때 열린 경보·경보 내역을 채운다 */
     suspend fun alerts(): List<SafetyEvent>
