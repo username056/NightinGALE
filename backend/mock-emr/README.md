@@ -50,7 +50,7 @@ backend 폴더를 IDE 로 열면 `mock-emr` 는 안쪽의 별도 Gradle 프로�
 | MEMR-06 | GET | `/emr/nursing-records?emrPatientId=P-0003` | 환자별 간호기록 목록. 간호 일시 최신순. 키 필요 없음 |
 | MEMR-07 | GET | `/health` | `{"status":"UP"}` |
 | MEMR-08 | GET | `/api/staff?wardId=ward-3` | 병동 직원 명단(직원 ID 순). 비밀번호·loginId 는 넣지 않는다. 모르는 병동은 빈 배열 |
-| 초기화 | POST | `/admin/reset` | 받은 간호기록을 지우고 환자를 시드 값으로 되돌린다. 다음 기록 ID 는 `EMR-REC-0001`. 명세에 없는 Mock EMR 전용 |
+| 초기화 | POST | `/admin/reset` | 받은 간호기록을 지우고 환자를 시드 값으로 되돌린다. 기록 ID 번호는 처음으로 돌아가지 않고 이어진다. 명세에 없는 Mock EMR 전용 |
 | 화면 | GET | `/` | 입원 환자 명단. 줄마다 병실·침상·낙상 고위험·입원 상태를 고쳐 저장(MEMR-04). 바뀐 칸만 보낸다. '처음 상태로' 버튼(초기화) |
 | 화면 | GET | `/patients/{emrPatientId}` | 환자 정보, 수정(바뀐 칸만 보낸다), 받은 간호기록(5초마다 새로 불러옴) |
 
@@ -118,10 +118,10 @@ curl -X POST localhost:8091/admin/reset
 응답: 처음이면 `201`, 같은 `externalId` 를 다시 보내면 `200` 과 처음 기록의 값. 같은 `externalId` 를 다른 환자로 보내면 `409` `EXTERNAL_ID_CONFLICT`.
 
 ```json
-{ "recordId": "EMR-REC-0001", "createdAt": "2026-11-12T12:45:10Z" }
+{ "recordId": "EMR-REC-1001", "createdAt": "2026-11-12T12:45:10Z" }
 ```
 
-`recordId` 는 받은 순서대로 `EMR-REC-0001` 부터 붙는 문자열이다. 다시 켜도 이어서 붙고, 초기화하면 0001 부터 다시 붙는다.
+`recordId` 는 받은 순서대로 `EMR-REC-1001` 부터 붙는 문자열이다. 다시 켜도, 초기화해도 이어서 붙고 같은 ID 를 다시 주지 않는다. NightinGALE 서버는 기록 ID 하나가 초안 하나에만 붙는다고 보고, 이미 다른 초안에 붙은 ID 가 오면 저장 여부를 알 수 없다(`SEND_UNKNOWN`, `DUPLICATE_RECORD_ID`)고 끝내기 때문이다. 예전에는 초기화하면 0001 부터 다시 붙어 이 일이 실제로 났다(S15P31C101-742).
 
 ## 저장
 
