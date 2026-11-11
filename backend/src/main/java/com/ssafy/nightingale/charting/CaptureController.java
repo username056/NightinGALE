@@ -53,9 +53,12 @@ public class CaptureController {
           "권한: NURSE(다른 역할은 403). 백엔드가 발급하고 업로드를 확인한(READY) 본인 음성 자산과 STT·화자 분리를 마친 시간순 발화를 받는다. "
               + "같은 clientCaptureId 를 다시 보내면 새로 만들지 않고 처음 접수 ID 를 202 로 돌려준다(본문이 달라도 처음 접수 기준). "
               + "candidateTagIds 는 가까운 순서이고 등록되지 않은 태그도 그대로 저장한다. "
+              + "FALL_FOLLOWUP 은 낙상 경보에만 붙고, 경보당 하나다. 이미 후속 기록이 붙은 경보면 ROUNDING 으로 저장한다. "
+              + "환자 미확인 경보는 후보 태그에 경보 태그가 있어야 한다. "
               + "오류: 400 COMMON_INVALID_REQUEST·CHARTING_UTTERANCE_OUT_OF_AUDIO, 401 COMMON_UNAUTHORIZED, "
               + "403 COMMON_FORBIDDEN·CHARTING_AUDIO_NOT_OWNED, 404 CHARTING_AUDIO_NOT_FOUND·ALERT_NOT_FOUND, "
-              + "409 CHARTING_AUDIO_NOT_READY·CHARTING_AUDIO_ALREADY_USED·CHARTING_ALERT_NOT_FALL")
+              + "409 CHARTING_AUDIO_NOT_READY·CHARTING_AUDIO_ALREADY_USED·CHARTING_ALERT_NOT_FALL·"
+              + "CHARTING_ALERT_NOT_FALL_TYPE·CHARTING_ALERT_TAG_MISMATCH")
   @SecurityRequirement(name = "bearer")
   @io.swagger.v3.oas.annotations.parameters.RequestBody(
       required = true,
@@ -128,7 +131,9 @@ public class CaptureController {
               }))
   @ApiResponse(
       responseCode = "409",
-      description = "음성이 READY 가 아님, 초안 폐기로 삭제됨, 이미 다른 접수에 쓴 음성, 낙상 아님으로 확인된 경보",
+      description =
+          "음성이 READY 가 아님, 초안 폐기로 삭제됨, 이미 다른 접수에 쓴 음성, 낙상 아님으로 확인된 경보, 낙상 경보가 아님,"
+              + " 환자 미확인 경보의 태그가 후보에 없음",
       content =
           @Content(
               mediaType = PROBLEM_JSON,
@@ -144,7 +149,13 @@ public class CaptureController {
                     value = CaptureApiExamples.AUDIO_ALREADY_USED),
                 @ExampleObject(
                     name = "CHARTING_ALERT_NOT_FALL",
-                    value = CaptureApiExamples.ALERT_NOT_FALL)
+                    value = CaptureApiExamples.ALERT_NOT_FALL),
+                @ExampleObject(
+                    name = "CHARTING_ALERT_NOT_FALL_TYPE",
+                    value = CaptureApiExamples.ALERT_NOT_FALL_TYPE),
+                @ExampleObject(
+                    name = "CHARTING_ALERT_TAG_MISMATCH",
+                    value = CaptureApiExamples.ALERT_TAG_MISMATCH)
               }))
   @PostMapping
   @ResponseStatus(HttpStatus.ACCEPTED)

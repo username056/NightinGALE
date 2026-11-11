@@ -12,6 +12,7 @@ final class DraftApiExamples {
         "version": 3,
         "status": "DRAFT",
         "templateType": "ROUNDING",
+        "alertId": null,
         "confirmedAt": null,
         "confirmedBy": null,
         "copiedAt": null,

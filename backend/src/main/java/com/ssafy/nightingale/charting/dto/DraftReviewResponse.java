@@ -21,6 +21,8 @@ public record DraftReviewResponse(
     int version,
     DraftStatus status,
     TemplateType templateType,
+    @Schema(nullable = true, description = "FALL_FOLLOWUP 이면 연결된 낙상 경보 ID. ROUNDING 은 null")
+        UUID alertId,
     @Schema(nullable = true) Instant confirmedAt,
     @Schema(nullable = true) String confirmedBy,
     @Schema(nullable = true) Instant copiedAt,

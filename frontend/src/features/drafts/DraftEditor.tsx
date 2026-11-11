@@ -1,5 +1,7 @@
 // 검토 중 초안: 서버 양식의 칸(Focus·D·A·R)을 고쳐 저장하고 확정한다. 확정자는 토큰의 간호사다(서버가 정함).
 // 저장(PATCH fields)·확정 모두 version 을 보내고, version 충돌이면 onConflict 로 최신본을 다시 받는다.
+// 폐기는 초안만 지우고 경보는 그대로 둔다. 낙상 후속 기록의 "오경보로 종료"는 경보를 낙상 아님으로 닫고,
+// 서버가 같은 트랜잭션에서 그 경보의 후속 초안을 모두 폐기한다(요청 하나라 중간 상태가 없다).
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ApiError } from '../../api/client.ts'
@@ -13,6 +15,8 @@ import { draftKey } from './useDraft.ts'
 interface Props {
   draft: Draft
   onConflict(): void
+  /** discarded: 초안만 폐기, falseAlarm: 경보를 낙상 아님으로 닫고 후속 초안 폐기 */
+  onDiscarded(reason: 'discarded' | 'falseAlarm'): void
 }
 
 const VERSION_CONFLICT = 'CHARTING_DRAFT_VERSION_CONFLICT'
@@ -25,13 +29,16 @@ const WARNING_TEXT: Record<string, (name: string | null) => string> = {
 const isVersionConflict = (e: unknown) =>
   e instanceof ApiError && e.isConflict && (e.code === VERSION_CONFLICT || e.code === undefined)
 
-export function DraftEditor({ draft, onConflict }: Props) {
+export function DraftEditor({ draft, onConflict, onDiscarded }: Props) {
   const queryClient = useQueryClient()
   const [values, setValues] = useState<FieldValues>(() => initialValues(draft))
+  // 폐기는 되돌릴 수 없어 한 번 더 누르게 한다
+  const [armed, setArmed] = useState<'discard' | 'falseAlarm' | null>(null)
 
   const changed = changedFields(draft, values)
   const dirty = changed.length > 0
   const isFallFollowup = draft.templateType === 'FALL_FOLLOWUP'
+  const alertId = isFallFollowup ? draft.alertId : null
 
   // 응답은 일부 값만 오므로 저장·확정 뒤에는 초안을 다시 부른다. 서버가 pending.changed 를 보내지 않아 미처리도 같이
   const refresh = () =>
@@ -66,12 +73,32 @@ export function DraftEditor({ draft, onConflict }: Props) {
     onError,
   })
 
+  // 초안만 지운다. 경보는 바꾸지 않는다(중복·잘못 붙은 구술 정리)
+  const discard = useMutation({
+    mutationFn: () => api.discardDraft(draft.draftId, draft.version),
+    onSuccess: () => onDiscarded('discarded'),
+    onError,
+  })
+
+  // 경보를 낙상 아님으로 닫는다. 서버가 이 초안을 포함한 후속 기록을 함께 폐기한다
+  const falseAlarm = useMutation({
+    mutationFn: () => api.confirmAlert(alertId!, 'NOT_FALL'),
+    onSuccess: () => onDiscarded('falseAlarm'),
+  })
+
   const blockers = [
     ...(draft.patientMatch.status === 'REVIEW_REQUIRED' ? ['환자를 먼저 정하세요'] : []),
     ...missingFields(draft.fields, values).map((f) => `${f.label}을(를) 채우세요`),
   ]
-  const busy = save.isPending || confirm.isPending
-  const error = [save.error, confirm.error].find((e): e is Error => !!e && !isVersionConflict(e))
+  const busy = save.isPending || confirm.isPending || discard.isPending || falseAlarm.isPending
+  const error = [save.error, confirm.error, discard.error].find(
+    (e): e is Error => !!e && !isVersionConflict(e),
+  )
+  const errorMessage =
+    error?.message ??
+    (falseAlarm.error instanceof ApiError && falseAlarm.error.code === 'ALERT_NOT_OPEN'
+      ? '이미 현장에서 확인된 경보라 오경보로 종료할 수 없습니다. 기록이 필요 없으면 초안만 폐기하세요.'
+      : falseAlarm.error?.message)
 
   return (
     <form
@@ -124,8 +151,7 @@ export function DraftEditor({ draft, onConflict }: Props) {
 
       {isFallFollowup && (
         <p className={styles.hint}>
-          낙상 후속 기록은 앱에서 현장 확인을 마친 경보가 있어야 확정됩니다. 확정하면 그 경보가
-          닫힙니다.
+          확정하면 연결된 낙상 경보가 낙상 맞음으로 닫힙니다. 낙상이 아니었으면 오경보로 종료하세요.
         </p>
       )}
 
@@ -136,13 +162,53 @@ export function DraftEditor({ draft, onConflict }: Props) {
           ))}
         </ul>
       )}
-      {error && (
+      {errorMessage && (
         <p className={styles.error} role="alert">
-          {error.message}
+          {errorMessage}
         </p>
       )}
 
       <div className={styles.actions}>
+        <button
+          type="button"
+          className={styles.secondary}
+          disabled={busy}
+          onClick={() => {
+            if (armed !== 'discard') {
+              setArmed('discard')
+              return
+            }
+            setArmed(null)
+            discard.mutate()
+          }}
+        >
+          {discard.isPending
+            ? '폐기 중…'
+            : armed === 'discard'
+              ? '한 번 더 누르면 폐기'
+              : '초안 폐기'}
+        </button>
+        {alertId && (
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled={busy}
+            onClick={() => {
+              if (armed !== 'falseAlarm') {
+                setArmed('falseAlarm')
+                return
+              }
+              setArmed(null)
+              falseAlarm.mutate()
+            }}
+          >
+            {falseAlarm.isPending
+              ? '종료 중…'
+              : armed === 'falseAlarm'
+                ? '한 번 더 누르면 오경보로 종료'
+                : '오경보로 종료'}
+          </button>
+        )}
         <button
           type="button"
           className={styles.secondary}

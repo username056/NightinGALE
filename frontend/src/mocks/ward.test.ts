@@ -73,7 +73,7 @@ describe('MockWard', () => {
     expect(messages[2].payload.arrivedBy).toBe('nurse-b')
   })
 
-  test('경보에 도착하면 현장 확인(낙상 맞음)과 낙상 후속 기록 초안이 생기고, 확정하면 경보가 닫힌다', () => {
+  test('낙상 경보에 도착하면 경보는 OPEN(도착)으로 남고 후속 기록 초안이 붙으며, 확정하면 낙상 맞음으로 닫힌다', () => {
     const { ward, messages } = setup()
     const event = ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-kim' })!
     ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-kim' })
@@ -84,13 +84,19 @@ describe('MockWard', () => {
       'charting.draft.ready',
       'pending.changed',
     ])
+    // 앱에는 낙상 맞음이 없다. 도착만 남고 경보는 OPEN
     expect(ward.snapshot().openEvents.find((e) => e.id === event.id)).toMatchObject({
-      status: 'confirmed',
-      result: 'FALL',
+      status: 'open',
+      result: null,
+      arrivedBy: 'nurse-b',
     })
     const draftId = String(messages.at(-2)!.payload.draftId)
     const draft = ward.draft(draftId)!
-    expect(draft).toMatchObject({ templateType: 'FALL_FOLLOWUP', staffId: 'nurse-b' })
+    expect(draft).toMatchObject({
+      templateType: 'FALL_FOLLOWUP',
+      staffId: 'nurse-b',
+      alertId: event.id,
+    })
     // 확인 전 경보에서 빠지고 검토 대기 초안으로 온다(서버 PendingService 와 같음)
     expect(ward.pending().items.map((i) => i.kind)).not.toContain('unconfirmed_event')
     expect(ward.pending().items).toContainEqual(
@@ -103,6 +109,50 @@ describe('MockWard', () => {
     })
     ward.confirmDraft(draftId, { version: 1 }, 'nurse-b')
     expect(ward.snapshot().openEvents.map((e) => e.id)).not.toContain(event.id)
+    expect(messages.filter((m) => m.type === 'safety.event.updated').at(-1)!.payload).toMatchObject(
+      { id: event.id, status: 'closed', result: 'FALL' },
+    )
+  })
+
+  test('낙상 아님으로 확인하면 경보가 닫히고 그 경보의 후속 초안이 함께 폐기된다', () => {
+    const { ward } = setup()
+    const event = ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-kim' })!
+    ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-kim' })
+    vi.advanceTimersByTime(800)
+    const followup = ward
+      .pending()
+      .items.find((i) => i.kind === 'draft_review' && ward.draft(i.draftId)?.alertId === event.id)
+    expect(followup).toBeDefined()
+
+    expect(ward.confirmAlert(event.id, 'NOT_FALL', 'nurse-b')).toMatchObject({
+      status: 'CLOSED',
+      result: 'NOT_FALL',
+    })
+    expect(ward.snapshot().openEvents.map((e) => e.id)).not.toContain(event.id)
+    expect(ward.pending().items).not.toContainEqual(expect.objectContaining({ id: followup!.id }))
+    // 같은 결과 재요청은 그대로, 다른 결과는 409
+    expect(ward.confirmAlert(event.id, 'NOT_FALL', 'nurse-b')).toMatchObject({ result: 'NOT_FALL' })
+    expect(ward.confirmAlert(event.id, 'FALL', 'nurse-b')).toMatchObject({
+      error: { status: 409, code: 'ALERT_NOT_OPEN' },
+    })
+  })
+
+  test('초안 폐기는 초안만 지우고 경보는 그대로 둔다', () => {
+    const { ward } = setup()
+    const event = ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-kim' })!
+    ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-kim' })
+    vi.advanceTimersByTime(800)
+    const draft = ward
+      .pending()
+      .items.map((i) => (i.kind === 'draft_review' ? ward.draft(i.draftId) : undefined))
+      .find((d) => d?.alertId === event.id)!
+
+    expect(ward.discardDraft(draft.draftId, 0)).toMatchObject({ draftId: draft.draftId })
+    expect(ward.draft(draft.draftId)).toBeUndefined()
+    expect(ward.snapshot().openEvents.map((e) => e.id)).toContain(event.id)
+    expect(ward.discardDraft(draft.draftId, 0)).toMatchObject({
+      error: { status: 404, code: 'CHARTING_DRAFT_NOT_FOUND' },
+    })
   })
 
   test('version 이 다르면 409 CHARTING_DRAFT_VERSION_CONFLICT', () => {

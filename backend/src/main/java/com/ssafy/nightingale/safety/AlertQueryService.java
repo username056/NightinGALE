@@ -71,6 +71,9 @@ public class AlertQueryService {
   /**
    * 병동의 현장 확인 전(OPEN) 경보. 최신순
    *
+   * <p>앱에는 "낙상 맞음"이 없어 낙상 경보는 후속 기록을 확정할 때까지 OPEN 이다. 간호사가 도착한(arrivedAt) 낙상 경보는 대응 중이라 빼고, 그 구술은
+   * 후속 기록 초안(draft_review)으로 따로 온다
+   *
    * @throws BusinessException 없는 병동이면 {@code WARD_NOT_FOUND}
    */
   public List<OpenAlertSummary> openInWard(String wardCode) {
@@ -81,6 +84,7 @@ public class AlertQueryService {
     return alertRepository
         .findByWardIdAndStatusOrderByOccurredAtDescIdDesc(wardId, AlertStatus.OPEN)
         .stream()
+        .filter(alert -> !(AlertType.isFall(alert.getType()) && alert.getArrivedAt() != null))
         .map(
             alert ->
                 new OpenAlertSummary(

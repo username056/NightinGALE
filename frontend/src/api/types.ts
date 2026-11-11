@@ -197,6 +197,19 @@ export interface SafetyEvent {
   draftId: string | null
   /** 확인 간호사가 경보 뒤 그 환자를 방문한 기록이 있었는지. false 면 도착 기록 없이 확인, 확인 전이면 null */
   confirmedOnSite?: boolean | null
+  /** 경보를 낸 환자 태그 코드. 태그 없이 나는 경보는 null */
+  tagId?: string | null
+}
+
+/** POST /api/alerts/{id}/confirm 응답. NOT_FALL 은 바로 CLOSED 이고 서버가 그 경보의 후속 초안을 함께 폐기한다 */
+export interface AlertConfirmResult {
+  alertId: string
+  status: 'OPEN' | 'CONFIRMED' | 'CLOSED'
+  result: ConfirmResult | null
+  confirmedAt: IsoTime | null
+  confirmedBy: string | null
+  closedAt: IsoTime | null
+  confirmedOnSite: boolean | null
 }
 
 export interface Visit {
@@ -414,6 +427,8 @@ export interface Draft {
   version: number
   status: DraftStatus
   templateType: TemplateType
+  /** 낙상 후속 기록(FALL_FOLLOWUP)이면 연결된 낙상 경보. 라운딩은 null */
+  alertId: string | null
   confirmedAt: IsoTime | null
   confirmedBy: string | null
   copiedAt: IsoTime | null

@@ -17,6 +17,7 @@ export function DraftPanel({ draftId, ward }: { draftId: string; ward: WardState
   const query = useDraft(draftId)
   const queryClient = useQueryClient()
   const [notice, setNotice] = useState<string | null>(null)
+  const [discarded, setDiscarded] = useState<'discarded' | 'falseAlarm' | null>(null)
 
   // 앱이나 다른 PC 에서 먼저 고쳤다. 최신본으로 바꾸고 알린다(계획서 9절)
   const onConflict = useCallback(() => {
@@ -24,6 +25,14 @@ export function DraftPanel({ draftId, ward }: { draftId: string; ward: WardState
     void queryClient.invalidateQueries({ queryKey: draftKey(draftId) })
   }, [queryClient, draftId])
 
+  if (discarded)
+    return (
+      <p className={styles.note}>
+        {discarded === 'falseAlarm'
+          ? '오경보로 종료했습니다. 경보를 낙상 아님으로 닫고 후속 초안과 음성을 폐기했습니다.'
+          : '초안과 음성을 폐기했습니다. 경보는 그대로입니다.'}
+      </p>
+    )
   if (query.isPending) return <p className={styles.note}>초안을 불러오는 중…</p>
   if (query.isError) return <p className={styles.note}>초안을 불러오지 못했습니다</p>
 
@@ -94,7 +103,16 @@ export function DraftPanel({ draftId, ward }: { draftId: string; ward: WardState
         )}
         {draft.status === 'DRAFT' ? (
           // 저장·확정으로 version 이 바뀌면 새 값으로 다시 시작한다
-          <DraftEditor key={draft.version} draft={draft} onConflict={onConflict} />
+          <DraftEditor
+            key={draft.version}
+            draft={draft}
+            onConflict={onConflict}
+            onDiscarded={(reason) => {
+              setDiscarded(reason)
+              queryClient.removeQueries({ queryKey: draftKey(draftId) })
+              void refreshPending(queryClient)
+            }}
+          />
         ) : (
           <>
             <DarView draft={draft} />

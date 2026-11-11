@@ -74,6 +74,7 @@ class AlertServiceTest extends AbstractIntegrationTest {
                 "open",
                 null,
                 "P-0007",
+                "patient-tag-01",
                 OCCURRED_AT,
                 null,
                 "305호",

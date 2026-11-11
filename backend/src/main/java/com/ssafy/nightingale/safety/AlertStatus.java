@@ -1,6 +1,9 @@
 package com.ssafy.nightingale.safety;
 
-/** 경보 상태. FALL은 OPEN → CONFIRMED → CLOSED, NOT_FALL은 확인 요청 안에서 CLOSED까지 전환한다. */
+/**
+ * 경보 상태. 낙상은 낙상 후속 기록 초안을 대시보드에서 확정할 때 FALL 로 CLOSED(OPEN 에서 바로, 또는 현장 FALL 확인 뒤 CONFIRMED 에서).
+ * NOT_FALL 은 현장 확인 요청 안에서 CLOSED 까지 전환한다.
+ */
 public enum AlertStatus {
   OPEN,
   CONFIRMED,

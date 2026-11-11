@@ -76,6 +76,13 @@ class CaptureQueue(
     private val api: () -> NightingaleApi,
     /** UWB 주소 → 서버 장치 코드(patient-tag-01). 접수 candidateTagIds 에 들어간다 */
     private val tagCode: (String) -> String = { it },
+    /**
+     * 녹음을 붙일 열린 낙상 경보 (환자 ID, 방문 태그 코드, 녹음 종료 시각) → 경보 ID. 없으면 일반 라운딩 구술로 보낸다.
+     * 경보당 후속 기록은 하나뿐이라, 이미 붙은 경보면 서버가 라운딩으로 저장한다.
+     */
+    private val followupAlertId: (String, String?, String) -> String? = { _, _, _ -> null },
+    /** 경보 목록을 서버에서 받아 둔 상태인지. 연결이 끊겨 있으면 붙일 경보를 모르니 보낼 때까지 미룬다 */
+    private val alertsReady: () -> Boolean = { true },
 ) : ComponentCallbacks2 {
     /** 접수 뒤 서버가 초안을 만들면 (captureId, draftId) 로 알린다 */
     var onDraftReady: ((String, String) -> Unit)? = null
@@ -83,14 +90,38 @@ class CaptureQueue(
     private val modelsDir = context.getExternalFilesDir("models") ?: File(context.filesDir, "models")
     private val processor = SpeechProcessor(SpeechConfig(modelsDir), voices)
     private val engineLock = Mutex()
-    private val queue = Channel<RecordingResult>(Channel.UNLIMITED)
+    /**
+     * 큐에 넣은 녹음. 방문 태그와 붙일 경보는 녹음이 끝날 때 고정한다(처리 도중 목록이 바뀌어도 다른 경보에 붙지 않게).
+     * targetResolved=false: 그때 경보 목록이 없어(연결 끊김) 아직 못 정함. 보낼 때 정한다
+     */
+    private data class QueuedRecording(
+        val recording: RecordingResult,
+        val tagCode: String?,
+        val alertId: String?,
+        val targetResolved: Boolean,
+    )
+    private val queue = Channel<QueuedRecording>(Channel.UNLIMITED)
 
     /** 접수하지 못한 녹음. 다시 보낼 때 같은 ID 를 쓴다 */
-    private class PendingSend(val recording: RecordingResult, val result: CaptureResult, val audioSec: Double, val summary: String) {
+    private class PendingSend(
+        val recording: RecordingResult,
+        val result: CaptureResult,
+        val audioSec: Double,
+        val summary: String,
+        val tagCode: String?,
+        @Volatile var alertId: String?,
+        @Volatile var targetResolved: Boolean,
+    ) {
         val clientUploadId = UUID.randomUUID().toString()
         val clientCaptureId = UUID.randomUUID().toString()
     }
     private val pending = ConcurrentHashMap<String, PendingSend>()
+
+    /**
+     * 이 폰에서 "낙상 아님"을 누른 경보 ID → 누른 시각(ms). 그 경보에 붙을 예정이던 녹음을 처리 전·후, 접수 직전에 버린다.
+     * 녹음은 길어야 30분이라 1시간 지난 항목은 지운다
+     */
+    private val cancelledFollowups = ConcurrentHashMap<String, Long>()
 
     private val _state = MutableStateFlow<List<VisitCapture>>(emptyList())
     val state: StateFlow<List<VisitCapture>> = _state.asStateFlow()
@@ -104,14 +135,37 @@ class CaptureQueue(
     init {
         _state.value = restore()
         context.registerComponentCallbacks(this)
-        scope.launch { for (r in queue) handle(r) }
+        scope.launch { for (queued in queue) handle(queued) }
     }
 
     fun submit(r: RecordingResult) {
         _state.update { (listOf(VisitCapture(r.file.name, r.emrPatientId, r.startedAt)) + it).take(MAX_ITEMS) }
         persist()
-        queue.trySend(r)
+        // 지금은 태그를 한 번에 하나만 감시한다
+        val tag = settings.proximityTagAddress.takeIf { it.isNotBlank() }?.let(tagCode)
+        val ready = alertsReady()
+        val alertId = if (ready) followupAlertId(r.emrPatientId, tag, r.endedAt) else null
+        queue.trySend(QueuedRecording(r, tag, alertId, targetResolved = ready))
     }
+
+    /** NOT_FALL 처리된 경보의 아직 접수되지 않은 녹음을 큐·원본·화면에서 모두 없앤다. */
+    fun cancelFollowup(alertId: String) {
+        val now = System.currentTimeMillis()
+        cancelledFollowups.entries.removeIf { now - it.value > CANCELLED_TTL_MS }
+        cancelledFollowups[alertId] = now
+        pending.entries.filter { it.value.alertId == alertId }.forEach { (id, send) ->
+            pending.remove(id)
+            scope.launch { discardOriginal(send.recording) }
+            remove(id)
+        }
+    }
+
+    /** 경보 목록을 다시 받았을 때 부른다. 붙일 경보를 못 정해 미뤄 둔 녹음을 다시 보낸다 */
+    fun onAlertsReady() {
+        pending.filter { !it.value.targetResolved }.forEach { (id, p) -> scope.launch { send(id, p) } }
+    }
+
+    private fun cancelled(alertId: String?): Boolean = alertId != null && cancelledFollowups.containsKey(alertId)
 
     /** 저장해 둔 카드를 읽는다. 처리·전송 중이던 건은 원본 음성이 없어(녹음기가 지움) 이어 할 수 없다 */
     private fun restore(): List<VisitCapture> = try {
@@ -165,8 +219,14 @@ class CaptureQueue(
         return files.size
     }
 
-    private suspend fun handle(r: RecordingResult) {
+    private suspend fun handle(queued: QueuedRecording) {
+        val r = queued.recording
         val id = r.file.name
+        if (cancelled(queued.alertId)) {
+            remove(id)
+            discardOriginal(r)
+            return
+        }
         set(id) { it.copy(status = CaptureStatus.PROCESSING) }
         val t = System.currentTimeMillis()
         val done: (VisitCapture) -> VisitCapture = try {
@@ -179,6 +239,11 @@ class CaptureQueue(
             Log.i(TAG, "$id ${outcome.javaClass.simpleName} timing=${outcome.trace.timingMs} diarizer=${outcome.trace.diarizer}")
             when (outcome) {
                 is CaptureOutcome.Success -> {
+                    if (cancelled(queued.alertId)) {
+                        remove(id)
+                        discardOriginal(r)
+                        return
+                    }
                     val summary = "%.1f초 녹음을 %.1f초에 처리".format(outcome.trace.audioSec, (System.currentTimeMillis() - t) / 1000.0)
                     set(id) {
                         it.copy(
@@ -186,7 +251,10 @@ class CaptureQueue(
                             lowConfidence = outcome.result.lowConfidenceSpeakerIndexes.isNotEmpty(), message = summary,
                         )
                     }
-                    val p = PendingSend(r, outcome.result, outcome.trace.audioSec, summary)
+                    val p = PendingSend(
+                        r, outcome.result, outcome.trace.audioSec, summary,
+                        queued.tagCode, queued.alertId, queued.targetResolved,
+                    )
                     pending[id] = p
                     send(id, p)
                     return
@@ -209,6 +277,22 @@ class CaptureQueue(
 
     private suspend fun send(id: String, p: PendingSend) {
         val r = p.recording
+        if (!p.targetResolved) {
+            // 경보 목록 없이 보내면 후속 기록이어야 할 구술이 라운딩으로 나간다. 연결되면 onAlertsReady 가 다시 부른다
+            if (!alertsReady()) {
+                set(id) { it.copy(status = CaptureStatus.SEND_FAILED, message = "${p.summary} · 경보 목록을 받으면 자동으로 보냅니다") }
+                return
+            }
+            p.alertId = followupAlertId(r.emrPatientId, p.tagCode, r.endedAt)
+            p.targetResolved = true
+        }
+        // 업로드 전에 확인해 쓰이지 않을 음성을 올리지 않는다. 업로드 도중 취소된 음성은 서버가 하루 뒤 지운다
+        if (cancelled(p.alertId)) {
+            pending.remove(id)
+            remove(id)
+            discardOriginal(r)
+            return
+        }
         // 서버 업로드 허용 형식이 아니면 처리 결과만 남긴다 (시연용 wav)
         val mime = if (r.file.extension.equals("m4a", ignoreCase = true)) "audio/mp4" else null
         if (mime == null) {
@@ -220,7 +304,7 @@ class CaptureQueue(
         set(id) { it.copy(status = CaptureStatus.SENDING, message = p.summary) }
         val server = api()
         try {
-            val captureId = withContext(Dispatchers.IO) {
+            val captureId: String? = withContext(Dispatchers.IO) {
                 val checksum = sha256Base64(r.file)
                 val durationMs = audioDurationMs(p.audioSec, p.result.utterances)
                 val asset = server.createAudioUpload(AudioUploadCreateRequest(p.clientUploadId, mime, r.file.length(), checksum))
@@ -228,7 +312,14 @@ class CaptureQueue(
                     server.uploadAudio(asset.uploadUrl!!, asset.uploadHeaders.orEmpty(), r.file)
                     server.completeAudioUpload(asset.audioAssetId, AudioUploadCompleteRequest(checksum, durationMs))
                 }
+                if (cancelled(p.alertId)) return@withContext null
                 server.submitCapture(captureBody(p, asset.audioAssetId)).captureId
+            }
+            if (captureId == null) {
+                pending.remove(id)
+                remove(id)
+                discardOriginal(r)
+                return
             }
             Log.i(TAG, "$id 접수 captureId=$captureId")
             pending.remove(id)
@@ -259,10 +350,10 @@ class CaptureQueue(
     /** /api/captures 본문. 모듈이 채운 capturedAt·utterances 에 앱이 아는 값을 더한다 */
     private fun captureBody(p: PendingSend, audioAssetId: String): String = p.result.toJson()
         .put("clientCaptureId", p.clientCaptureId)
-        .put("templateType", "ROUNDING")
-        // 지금은 태그를 한 번에 하나만 감시한다
-        .put("candidateTagIds", JSONArray(listOf(settings.proximityTagAddress).filter { it.isNotBlank() }.map(tagCode)))
-        .put("alertId", JSONObject.NULL)
+        .put("templateType", if (p.alertId == null) "ROUNDING" else "FALL_FOLLOWUP")
+        // 녹음이 끝날 때의 방문 태그. 지금은 태그를 한 번에 하나만 감시한다
+        .put("candidateTagIds", JSONArray(listOfNotNull(p.tagCode)))
+        .put("alertId", p.alertId ?: JSONObject.NULL)
         .put("audio", JSONObject().put("audioAssetId", audioAssetId))
         .toString()
 
@@ -308,6 +399,11 @@ class CaptureQueue(
 
     private fun set(id: String, f: (VisitCapture) -> VisitCapture) {
         _state.update { list -> list.map { if (it.id == id) f(it) else it } }
+        persist()
+    }
+
+    private fun remove(id: String) {
+        _state.update { list -> list.filterNot { it.id == id } }
         persist()
     }
 
@@ -360,6 +456,7 @@ class CaptureQueue(
     private companion object {
         const val TAG = "CaptureQueue"
         const val MAX_ITEMS = 20
+        const val CANCELLED_TTL_MS = 60 * 60 * 1000L
         const val TEST_VISIT = "test"
     }
 }

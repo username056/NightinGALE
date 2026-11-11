@@ -329,7 +329,8 @@ public class DraftController {
       summary = "차팅 초안 확정",
       description =
           "권한: NURSE. DRAFT·현재 버전·환자 지정·필수 필드를 검사하고 확정한다. "
-              + "FALL_FOLLOWUP이면 현장 확인된 같은 환자 경보를 함께 닫는다.",
+              + "확정자는 로그인 간호사(토큰). "
+              + "FALL_FOLLOWUP이면 연결된 낙상 경보를 FALL 로 함께 닫는다(경보 확인자는 구술한 간호사).",
       security = @SecurityRequirement(name = "bearer"))
   @ApiResponse(
       responseCode = "200",
@@ -356,7 +357,9 @@ public class DraftController {
   @Operation(
       summary = "확정 전 차팅 초안 폐기",
       description =
-          "권한: NURSE. DRAFT 라운딩 초안만 폐기한다. 초안·STT·접수는 삭제하고 음성 자산 감사 행은 남긴다. "
+          "권한: NURSE. DRAFT 초안을 폐기한다(라운딩·낙상 후속 기록 모두). 연결 경보는 바꾸지 않는다. "
+              + "오경보는 경보 현장 확인 API 에 NOT_FALL 을 보낸 뒤 폐기한다. "
+              + "초안·STT·접수는 삭제하고 음성 자산 감사 행은 남긴다. "
               + "RustFS 객체는 커밋 뒤 비동기로 삭제하며 실패하면 회수 스케줄러가 재시도한다. "
               + "이미 폐기된 초안의 재호출은 404이며 앱은 삭제 완료로 처리한다.",
       security = @SecurityRequirement(name = "bearer"))
@@ -371,7 +374,7 @@ public class DraftController {
   @ApiResponse(responseCode = "401", description = "토큰 없음·만료")
   @ApiResponse(responseCode = "403", description = "NURSE가 아님")
   @ApiResponse(responseCode = "404", description = "초안 없음·이미 폐기됨")
-  @ApiResponse(responseCode = "409", description = "DRAFT 아님·버전 충돌·FALL_FOLLOWUP 폐기 불가")
+  @ApiResponse(responseCode = "409", description = "DRAFT 아님·버전 충돌")
   @PostMapping("/{draftId}/discard")
   public DraftDiscardResponse discard(
       @Parameter(hidden = true) @AuthenticationPrincipal NurseRef nurse,

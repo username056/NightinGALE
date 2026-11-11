@@ -1,7 +1,9 @@
 // 메모리 안의 가짜 서버. MSW 핸들러(REST)와 가짜 WebSocket 이 같은 상태를 본다.
 // 상태를 바꾸면 실제 서버처럼 해당 봉투를 seq 를 올려 내보낸다.
 import type {
+  AlertConfirmResult,
   AuthNurse,
+  ConfirmResult,
   DevDeviceRequest,
   DevEventRequest,
   DevMonitoringRequest,
@@ -179,7 +181,9 @@ export class MockWard {
     const items: PendingItem[] = []
     // 서버 PendingService 순서: 확인 전 경보 → 환자 미정 → 검토 대기 → 복사 필요
     for (const e of d.events) {
-      if (e.status !== 'open') continue
+      // 서버처럼 간호사가 도착한 낙상 경보는 대응 중이라 뺀다(후속 기록 초안이 검토 대기로 온다)
+      const fallArrived = (e.kind === 'fall' || e.kind === 'fall_suspected') && e.arrivedAt !== null
+      if (e.status !== 'open' || fallArrived) continue
       items.push({
         kind: 'unconfirmed_event',
         id: `pending-${e.id}`,
@@ -298,8 +302,8 @@ export class MockWard {
   }
 
   /**
-   * 확정(POST /api/drafts/{id}/confirm). 확정자는 토큰의 간호사다. 낙상 후속 기록은 현장 확인된(confirmed) 같은 환자 경보가
-   * 있어야 하고, 확정하면 그 경보를 닫는다. 확정 뒤 잠시 있다 EMR 자동 전송 결과(emrSend)로 바뀐다
+   * 확정(POST /api/drafts/{id}/confirm). 확정자는 토큰의 간호사다. 낙상 후속 기록이면 연결 경보(alertId)를 낙상 맞음(FALL)으로
+   * 닫는다(OPEN 이어도 됨, 낙상 아님이면 409). 확정 뒤 잠시 있다 EMR 자동 전송 결과(emrSend)로 바뀐다
    */
   confirmDraft(id: string, body: DraftConfirm, staffId: string): DraftConfirmResult | MockError {
     const draft = this.findDraft(id)
@@ -322,27 +326,29 @@ export class MockWard {
         `${missing.label}을(를) 채워야 확정할 수 있습니다.`,
       )
 
-    const patientId = draft.patientMatch.patientId
-    const alerts =
+    const alert =
       draft.templateType === 'FALL_FOLLOWUP'
-        ? this.data.events.filter((e) => e.emrPatientId === patientId && e.status === 'confirmed')
-        : []
-    if (draft.templateType === 'FALL_FOLLOWUP' && alerts.length === 0) {
-      return draftError(
-        409,
-        'CHARTING_ALERT_NOT_CONFIRMED',
-        '현장 확인을 마친 경보가 없습니다. 앱에서 먼저 현장 확인을 하세요.',
-      )
+        ? this.data.events.find((e) => e.id === draft.alertId)
+        : undefined
+    if (draft.templateType === 'FALL_FOLLOWUP') {
+      if (!alert) return draftError(404, 'ALERT_NOT_FOUND', '경보를 찾을 수 없습니다.')
+      if (alert.result === 'NOT_FALL')
+        return draftError(
+          409,
+          'CHARTING_ALERT_NOT_FALL',
+          '낙상 아님으로 확인된 경보에는 낙상 후처리 기록을 남길 수 없습니다.',
+        )
     }
 
     draft.status = 'CONFIRMED'
     draft.version += 1
     draft.confirmedBy = staffId
     draft.confirmedAt = this.iso()
-    for (const event of alerts) {
-      event.status = 'closed'
-      event.closedAt = this.iso()
-      this.emit('safety.event.updated', structuredClone(event))
+    if (alert && alert.status !== 'closed') {
+      alert.status = 'closed'
+      alert.result = 'FALL'
+      alert.closedAt = this.iso()
+      this.emit('safety.event.updated', structuredClone(alert))
     }
     this.emit('pending.changed', {})
 
@@ -357,6 +363,53 @@ export class MockWard {
       status: draft.status,
       confirmedAt: draft.confirmedAt,
       confirmedBy: staffId,
+    }
+  }
+
+  /** 확정 전 초안 폐기(POST /api/drafts/{id}/discard). 초안만 지우고 경보는 그대로 둔다 */
+  discardDraft(id: string, version: number): { draftId: string; discardedAt: string } | MockError {
+    const draft = this.findDraft(id)
+    if (!draft) return DRAFT_NOT_FOUND
+    if (draft.status !== 'DRAFT')
+      return draftError(409, 'CHARTING_DRAFT_NOT_EDITABLE', '확정 전 초안만 바꿀 수 있습니다.')
+    if (draft.version !== version) return versionConflict(version, draft.version)
+    this.data.drafts = this.data.drafts.filter((d) => d.draftId !== id)
+    this.emit('pending.changed', {})
+    return { draftId: id, discardedAt: this.iso() }
+  }
+
+  /**
+   * 경보 현장 확인(POST /api/alerts/{id}/confirm). FALL 은 확인됨, NOT_FALL 은 바로 종료하고 서버처럼 그 경보의 후속 초안을
+   * 함께 폐기한다. 같은 결과 재요청은 그대로, 다른 결과면 409 ALERT_NOT_OPEN
+   */
+  confirmAlert(id: string, result: ConfirmResult, staffId: string): AlertConfirmResult | MockError {
+    const event = this.data.events.find((e) => e.id === id)
+    if (!event) return draftError(404, 'ALERT_NOT_FOUND', '경보를 찾을 수 없습니다.')
+    if (event.status === 'open' && !event.result) {
+      const now = this.iso()
+      event.result = result
+      event.status = result === 'NOT_FALL' ? 'closed' : 'confirmed'
+      if (result === 'NOT_FALL') {
+        event.closedAt = now
+        const before = this.data.drafts.length
+        this.data.drafts = this.data.drafts.filter(
+          (d) => !(d.alertId === id && d.templateType === 'FALL_FOLLOWUP' && d.status === 'DRAFT'),
+        )
+        if (this.data.drafts.length !== before) this.emit('pending.changed', {})
+      }
+      this.emit('safety.event.updated', structuredClone(event))
+    } else if (event.result !== result) {
+      return draftError(409, 'ALERT_NOT_OPEN', '열린 경보가 아니라 바꿀 수 없습니다.')
+    }
+    return {
+      alertId: event.id,
+      status:
+        event.status === 'open' ? 'OPEN' : event.status === 'confirmed' ? 'CONFIRMED' : 'CLOSED',
+      result: event.result,
+      confirmedAt: event.closedAt,
+      confirmedBy: staffId,
+      closedAt: event.closedAt,
+      confirmedOnSite: null,
     }
   }
 
@@ -582,29 +635,27 @@ export class MockWard {
   }
 
   /**
-   * 도착한 간호사가 앱에서 현장 확인을 하고 구술했다고 친다(차팅 시나리오 4~5단계). 낙상 경보는 낙상 맞음(FALL)으로
-   * 확인돼 confirmed 가 되고 낙상 후속 기록 초안이 생긴다. 그 초안을 확정하면 경보가 닫힌다(서버 DraftConfirmService).
+   * 도착한 간호사가 곁에서 구술했다고 친다(차팅 시나리오 4~5단계). 앱에는 낙상 맞음 버튼이 없어 낙상 경보는 OPEN(도착함)으로
+   * 남고, 구술이 그 경보의 낙상 후속 기록 초안(alertId)으로 붙는다. 그 초안을 확정하면 경보가 낙상 맞음으로 닫힌다.
    * 이탈 접근은 목에서는 도착하면 닫고 라운딩 기록 초안을 만든다(서버의 이탈 접근 후속 흐름은 아직 보지 않음)
    */
   private fieldCheck(event: SafetyEvent, staffId: string, roomLabel: string, bedLabel: string) {
     const patientId = event.emrPatientId
     if (event.status !== 'open' || !patientId) return
     const isFall = event.kind === 'fall' || event.kind === 'fall_suspected'
-    event.confirmedOnSite = true
-    if (isFall) {
-      event.status = 'confirmed'
-      event.result = 'FALL'
-    } else {
+    if (!isFall) {
+      event.confirmedOnSite = true
       event.status = 'closed'
       event.closedAt = this.iso()
+      this.emit('safety.event.updated', structuredClone(event))
     }
-    this.emit('safety.event.updated', structuredClone(event))
 
     const draft = mockDraft({
       draftId: this.id('dr'),
       staffId,
       patientId,
       templateType: isFall ? 'FALL_FOLLOWUP' : 'ROUNDING',
+      alertId: isFall ? event.id : null,
       createdAt: this.iso(),
       utterances: [
         [

@@ -59,6 +59,8 @@ public record NightingaleProperties(
    * @param deletionBatchSize 회수 한 번에 worker 큐에 넣는 최대 객체 수
    * @param deletionWorkerThreads 객체 삭제 전용 worker 수
    * @param deletionQueueCapacity 객체 삭제 대기 큐 크기. 넘치면 DB 상태를 회수한다
+   * @param unusedAudioRetention 접수에 쓰이지 않은 음성을 남겨 두는 시간. 지나면 삭제 처리해 객체 회수 대상으로 넘긴다(업로드 뒤 앱이 녹음을
+   *     취소했거나 접수에 실패한 음성)
    */
   public record Storage(
       @DefaultValue("true") boolean enabled,
@@ -76,7 +78,8 @@ public record NightingaleProperties(
       @DefaultValue("1m") Duration deletionGrace,
       @DefaultValue("20") int deletionBatchSize,
       @DefaultValue("1") int deletionWorkerThreads,
-      @DefaultValue("100") int deletionQueueCapacity) {}
+      @DefaultValue("100") int deletionQueueCapacity,
+      @DefaultValue("24h") Duration unusedAudioRetention) {}
 
   /**
    * EMR 연동. baseUrl 은 Mock EMR(backend/mock-emr) 주소, timeout 은 연결·응답 대기 한도다.

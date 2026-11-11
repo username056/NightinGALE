@@ -99,6 +99,20 @@ final class CaptureApiExamples {
        "code": "CHARTING_ALERT_NOT_FALL"}
       """;
 
+  static final String ALERT_NOT_FALL_TYPE =
+      """
+      {"type": "about:blank", "title": "Conflict", "status": 409,
+       "detail": "낙상 경보에만 낙상 후속 기록을 남길 수 있습니다.", "instance": "/api/captures",
+       "code": "CHARTING_ALERT_NOT_FALL_TYPE"}
+      """;
+
+  static final String ALERT_TAG_MISMATCH =
+      """
+      {"type": "about:blank", "title": "Conflict", "status": 409,
+       "detail": "환자 미확인 경보의 태그가 구술 후보 태그에 없습니다.", "instance": "/api/captures",
+       "code": "CHARTING_ALERT_TAG_MISMATCH"}
+      """;
+
   static final String AUDIO_NOT_READY =
       """
       {"type": "about:blank", "title": "Conflict", "status": 409,

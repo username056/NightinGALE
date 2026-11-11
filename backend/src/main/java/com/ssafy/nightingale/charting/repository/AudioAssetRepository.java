@@ -3,6 +3,7 @@ package com.ssafy.nightingale.charting.repository;
 import com.ssafy.nightingale.charting.AudioAssetStatus;
 import com.ssafy.nightingale.charting.domain.AudioAsset;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,6 +22,36 @@ public interface AudioAssetRepository extends JpaRepository<AudioAsset, UUID> {
   List<AudioAsset>
       findByStatusAndObjectDeletedAtIsNullAndDeletedAtLessThanEqualOrderByDeletedAtAscIdAsc(
           AudioAssetStatus status, Instant deletedBefore, Pageable pageable);
+
+  /**
+   * 접수에 쓰이지 않은 채 {@code before} 전에 만든 음성을 삭제 처리한다. 객체는 삭제 회수기가 지운다
+   *
+   * <ul>
+   *   <li>대상: 앱이 업로드 뒤 녹음을 취소했거나(낙상 아님) 접수에 실패해 남은 음성, 업로드를 끝내지 못한 음성
+   *   <li>보존 시간이 하루라 접수 직전 음성과 겹칠 일은 사실상 없다. 접수는 READY 만 받으므로 겹쳐도 그 접수가 409 로 끝난다
+   * </ul>
+   *
+   * @return 삭제 처리한 행 수
+   */
+  @Transactional
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query(
+      """
+      update AudioAsset a
+         set a.status = :deleted,
+             a.deletedAt = :now,
+             a.deletedBy = :deletedBy,
+             a.updatedAt = :now
+       where a.status in :unused
+         and a.createdAt <= :before
+         and not exists (select 1 from Capture c where c.audioAssetId = a.id)
+      """)
+  int markUnusedDeleted(
+      @Param("unused") Collection<AudioAssetStatus> unused,
+      @Param("before") Instant before,
+      @Param("now") Instant now,
+      @Param("deleted") AudioAssetStatus deleted,
+      @Param("deletedBy") String deletedBy);
 
   @Modifying(clearAutomatically = true, flushAutomatically = true)
   @Query(

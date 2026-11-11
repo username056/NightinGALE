@@ -116,6 +116,12 @@ private fun AlertDetail(c: AppContainer, e: SafetyEvent, onBack: () -> Unit) {
         scope.launch {
             confirmMsg = try {
                 val r = c.store.api.confirmAlert(e.id, result)
+                // 위험 구역 접근 "확인"도 NOT_FALL 로 보내지만 낙상 판정이 아니다. 녹음은 낙상 경보의 "낙상 아님"에서만 지운다
+                if (result == "NOT_FALL" && e.kind.lowercase().startsWith("fall")) {
+                    // 녹음기는 앱에 하나뿐이다. 이 경보 환자(태그) 곁의 녹음일 때만 지운다
+                    c.cancelRecordingFor(e, "낙상 아님")
+                    c.captures.cancelFollowup(e.id)
+                }
                 // 실시간 갱신이 응답보다 먼저 올 수 있어, 누른 시점의 e 가 아니라 지금 store 값 위에 응답을 얹는다
                 val latest = c.store.state.value.let { s -> (s.openEvents + s.history).firstOrNull { it.id == e.id } } ?: e
                 c.store.putEvent(latest.copy(status = r.status.lowercase(), result = r.result ?: result, closedAt = r.closedAt ?: latest.closedAt))
@@ -150,12 +156,16 @@ private fun AlertDetail(c: AppContainer, e: SafetyEvent, onBack: () -> Unit) {
         }
         SectionTitle("현장 확인")
         if (e.result == null && e.closedAt == null) {
-            Row(Modifier.padding(horizontal = PagePadding), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (approach) {
+            if (approach) {
+                Row(Modifier.padding(horizontal = PagePadding), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrimaryButton("확인", Modifier.weight(1f), enabled = !busy) { confirm("NOT_FALL") }
-                } else {
-                    PrimaryButton("낙상 맞음", Modifier.weight(1f), enabled = !busy) { confirm("FALL") }
-                    SecondaryButton("낙상 아님", Modifier.weight(1f), enabled = !busy) { confirm("NOT_FALL") }
+                }
+            } else {
+                // 낙상 맞음 버튼 없음: 녹음이 끝나면 구술이 이 경보의 후속 기록으로 붙고, 대시보드 확정 때 FALL 로 닫힌다
+                AppCard(color = BlueLight) {
+                    Text("낙상 기록은 녹음 종료 시 이 경보에 자동 연결됩니다.", style = MaterialTheme.typography.bodyMedium, color = Gray700)
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton("낙상 아님 · 녹음 삭제", Modifier.fillMaxWidth(), enabled = !busy) { confirm("NOT_FALL") }
                 }
             }
         } else {

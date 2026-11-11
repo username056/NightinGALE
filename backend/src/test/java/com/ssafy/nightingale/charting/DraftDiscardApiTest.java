@@ -13,16 +13,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.nightingale.AbstractIntegrationTest;
+import com.ssafy.nightingale.charting.ai.FdarExtractionResult;
 import com.ssafy.nightingale.charting.dto.PendingChangedMessage;
+import com.ssafy.nightingale.charting.repository.AudioAssetRepository;
 import com.ssafy.nightingale.charting.service.DraftConfirmWriter;
 import com.ssafy.nightingale.charting.service.DraftDiscardService;
+import com.ssafy.nightingale.charting.service.DraftGenerationWriter;
+import com.ssafy.nightingale.charting.service.PatientMatch;
+import com.ssafy.nightingale.common.model.Source;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.nurse.domain.Shift;
 import com.ssafy.nightingale.nurse.service.TokenService;
+import com.ssafy.nightingale.safety.AlertCreateCommand;
+import com.ssafy.nightingale.safety.AlertService;
+import com.ssafy.nightingale.safety.AlertType;
+import com.ssafy.nightingale.safety.ConfirmResult;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,6 +61,7 @@ import tools.jackson.databind.node.ObjectNode;
 class DraftDiscardApiTest extends AbstractIntegrationTest {
 
   private static final String STAFF_PREFIX = "T618-";
+  private static final String EVENT_PREFIX = "T618-E-";
   private static final String WARD = "ward-3";
   private static final String FIXTURE = "fixtures/capture-create-request.json";
   private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -60,6 +71,9 @@ class DraftDiscardApiTest extends AbstractIntegrationTest {
   @Autowired private TokenService tokenService;
   @Autowired private DraftDiscardService discardService;
   @Autowired private DraftConfirmWriter confirmWriter;
+  @Autowired private AlertService alertService;
+  @Autowired private AudioAssetRepository audioAssetRepository;
+  @Autowired private DraftGenerationWriter generationWriter;
 
   private MockMvc mockMvc;
   private String staffId;
@@ -90,6 +104,7 @@ class DraftDiscardApiTest extends AbstractIntegrationTest {
     jdbc.update("DELETE FROM capture_candidate_tag WHERE capture_id IN (" + captures + ")");
     jdbc.update("DELETE FROM capture WHERE staff_id LIKE ?", STAFF_PREFIX + "%");
     jdbc.update("DELETE FROM audio_asset WHERE owner_staff_id LIKE ?", STAFF_PREFIX + "%");
+    jdbc.update("DELETE FROM alert WHERE event_id LIKE ?", EVENT_PREFIX + "%");
   }
 
   @Test
@@ -151,7 +166,7 @@ class DraftDiscardApiTest extends AbstractIntegrationTest {
   }
 
   @Test
-  void rejectsMissingStaleConfirmedAndFallDrafts() throws Exception {
+  void rejectsMissingStaleAndConfirmedDrafts() throws Exception {
     discard(UUID.randomUUID(), 0)
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("CHARTING_DRAFT_NOT_FOUND"));
@@ -169,11 +184,6 @@ class DraftDiscardApiTest extends AbstractIntegrationTest {
     discard(confirmed.draftId(), 0)
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("CHARTING_DRAFT_NOT_EDITABLE"));
-
-    Seed fall = seed(TemplateType.FALL_FOLLOWUP);
-    discard(fall.draftId(), 0)
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("CHARTING_DRAFT_NOT_DISCARDABLE"));
   }
 
   @Test
@@ -184,6 +194,122 @@ class DraftDiscardApiTest extends AbstractIntegrationTest {
     discard(seed.draftId(), 0)
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("CHARTING_DRAFT_NOT_FOUND"));
+  }
+
+  /** 폐기는 "이 초안이 쓸모없다"일 뿐 낙상 판정이 아니다. 경보는 그대로 두고 다음 구술이 다시 후속 기록으로 붙을 수 있다 */
+  @Test
+  void fallFollowupDiscardLeavesTheAlertUntouched() throws Exception {
+    UUID alertId = createAlert("P-618");
+    Map<String, Object> before =
+        jdbc.queryForMap(
+            "SELECT status, result, confirmed_by, version FROM alert WHERE id=?", alertId);
+    Seed seed = seed(TemplateType.FALL_FOLLOWUP, alertId);
+
+    discard(seed.draftId(), 0).andExpect(status().isOk());
+
+    assertThat(
+            jdbc.queryForMap(
+                "SELECT status, result, confirmed_by, version FROM alert WHERE id=?", alertId))
+        .isEqualTo(before);
+    assertThat(count("draft", "id", seed.draftId())).isZero();
+    assertThat(count("capture", "id", seed.captureId())).isZero();
+  }
+
+  /** 앱이 업로드 뒤 녹음을 취소했거나 접수에 실패해 남은 음성은 보존 시간이 지나면 삭제 처리돼 객체 회수 대상이 된다 */
+  @Test
+  void unusedAudioOlderThanTheCutoffIsMarkedDeleted() {
+    Timestamp twoDaysAgo = Timestamp.from(Instant.now().minus(Duration.ofDays(2)));
+    UUID unused = insertAudio("READY");
+    UUID pending = insertAudio("UPLOAD_PENDING");
+    UUID recent = insertAudio("READY");
+    Seed used = seed(TemplateType.ROUNDING);
+    jdbc.update(
+        "UPDATE audio_asset SET created_at = ? WHERE id IN (?, ?, ?)",
+        twoDaysAgo,
+        unused,
+        pending,
+        used.audioId());
+
+    Instant now = Instant.now();
+    audioAssetRepository.markUnusedDeleted(
+        List.of(AudioAssetStatus.UPLOAD_PENDING, AudioAssetStatus.READY, AudioAssetStatus.FAILED),
+        now.minus(Duration.ofHours(1)),
+        now,
+        AudioAssetStatus.DELETED,
+        "system:unused-audio");
+
+    assertThat(audioStatus(unused)).isEqualTo("DELETED");
+    assertThat(audioStatus(pending)).isEqualTo("DELETED");
+    assertThat(audioStatus(recent)).isEqualTo("READY");
+    assertThat(audioStatus(used.audioId())).isEqualTo("READY");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT deleted_by FROM audio_asset WHERE id=?", String.class, unused))
+        .isEqualTo("system:unused-audio");
+  }
+
+  /** 낙상 아님 확인은 그 경보의 후속 초안과 아직 초안이 없는 후속 접수를 같은 트랜잭션에서 지운다. 경보 행(NOT_FALL)만 남고, 다른 기록은 그대로 */
+  @Test
+  void notFallConfirmationDiscardsTheAlertsFollowups() {
+    UUID alertId = createAlert("P-618");
+    Seed withDraft = seed(TemplateType.FALL_FOLLOWUP, alertId);
+    Seed generating = seed(TemplateType.FALL_FOLLOWUP, alertId);
+    jdbc.update("DELETE FROM draft WHERE id=?", generating.draftId());
+    Seed rounding = seed(TemplateType.ROUNDING);
+
+    alertService.confirm(alertId, ConfirmResult.NOT_FALL, staffId);
+
+    assertThat(jdbc.queryForMap("SELECT status, result FROM alert WHERE id=?", alertId))
+        .containsEntry("status", "CLOSED")
+        .containsEntry("result", "NOT_FALL");
+    assertThat(count("draft", "id", withDraft.draftId())).isZero();
+    assertThat(count("capture", "id", withDraft.captureId())).isZero();
+    assertThat(count("capture", "id", generating.captureId())).isZero();
+    assertThat(audioStatus(withDraft.audioId())).isEqualTo("DELETED");
+    assertThat(audioStatus(generating.audioId())).isEqualTo("DELETED");
+    assertThat(count("draft", "id", rounding.draftId())).isEqualTo(1);
+  }
+
+  /** AI 생성 중 경보가 낙상 아님으로 닫혔으면 초안을 만들지 않고 접수를 지운다 */
+  @Test
+  void generationForADismissedFollowupDiscardsTheCaptureInsteadOfSavingADraft() {
+    UUID alertId = createAlert("P-618");
+    Seed seed = seed(TemplateType.FALL_FOLLOWUP, alertId);
+    jdbc.update("DELETE FROM draft WHERE id=?", seed.draftId());
+    // 경보만 닫힌 상태를 만든다(정리 리스너를 거치지 않음): 생성이 정리보다 늦게 저장하는 경우
+    jdbc.update(
+        "UPDATE alert SET status='CLOSED', result='NOT_FALL', confirmed_by=?, confirmed_at=now(),"
+            + " closed_at=now() WHERE id=?",
+        staffId,
+        alertId);
+
+    UUID draftId =
+        generationWriter.save(
+            seed.captureId(),
+            new PatientMatch(
+                PatientMatchStatus.MATCHED, "P-618", PatientMatchMethod.TAG_PROXIMITY, "자동 매칭"),
+            FdarExtractionResult.empty(),
+            List.of("focus", "data", "action", "response"),
+            GenerationOutcome.SUCCEEDED);
+
+    assertThat(draftId).isNull();
+    assertThat(count("capture", "id", seed.captureId())).isZero();
+    assertThat(audioStatus(seed.audioId())).isEqualTo("DELETED");
+  }
+
+  /** 경보가 이미 닫혔어도(다른 후속 기록 확정·오경보) 남은 후속 초안은 폐기할 수 있다 */
+  @Test
+  void fallFollowupOfAClosedAlertCanStillBeDiscarded() throws Exception {
+    UUID alertId = createAlert("P-618");
+    alertService.confirm(alertId, ConfirmResult.NOT_FALL, staffId);
+    Seed seed = seed(TemplateType.FALL_FOLLOWUP, alertId);
+
+    discard(seed.draftId(), 0).andExpect(status().isOk());
+
+    assertThat(jdbc.queryForMap("SELECT status, result FROM alert WHERE id=?", alertId))
+        .containsEntry("status", "CLOSED")
+        .containsEntry("result", "NOT_FALL");
+    assertThat(count("draft", "id", seed.draftId())).isZero();
   }
 
   @Test
@@ -261,6 +387,10 @@ class DraftDiscardApiTest extends AbstractIntegrationTest {
   }
 
   private Seed seed(TemplateType templateType) {
+    return seed(templateType, null);
+  }
+
+  private Seed seed(TemplateType templateType, UUID alertId) {
     UUID audioId = UUID.randomUUID();
     UUID clientCaptureId = UUID.randomUUID();
     jdbc.update(
@@ -279,8 +409,8 @@ class DraftDiscardApiTest extends AbstractIntegrationTest {
     jdbc.update(
         """
         INSERT INTO capture
-            (id, staff_id, client_capture_id, audio_asset_id, template_type, captured_at, ward_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+            (id, staff_id, client_capture_id, audio_asset_id, template_type, captured_at, ward_id, alert_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         captureId,
         staffId,
@@ -288,7 +418,8 @@ class DraftDiscardApiTest extends AbstractIntegrationTest {
         audioId,
         templateType.name(),
         Timestamp.from(Instant.now()),
-        WARD);
+        WARD,
+        alertId);
     UUID draftId = UUID.randomUUID();
     jdbc.update(
         """
@@ -302,6 +433,25 @@ class DraftDiscardApiTest extends AbstractIntegrationTest {
         draftId,
         captureId);
     return new Seed(audioId, captureId, clientCaptureId, draftId, null, null);
+  }
+
+  private UUID createAlert(String patientId) {
+    return alertService
+        .createAlert(
+            new AlertCreateCommand(
+                EVENT_PREFIX + UUID.randomUUID(),
+                AlertType.FALL,
+                Source.AUTO,
+                "patient-tag-618",
+                patientId,
+                WARD,
+                "305호",
+                2,
+                true,
+                "radar-618",
+                Instant.now(),
+                Map.of()))
+        .alertId();
   }
 
   private void insertChildren(Seed seed) {
@@ -338,6 +488,29 @@ class DraftDiscardApiTest extends AbstractIntegrationTest {
         utteranceId);
     seed.fieldId = fieldId;
     seed.utteranceId = utteranceId;
+  }
+
+  private UUID insertAudio(String status) {
+    UUID audioId = UUID.randomUUID();
+    jdbc.update(
+        """
+        INSERT INTO audio_asset
+            (id, owner_staff_id, client_upload_id, object_key, mime_type, size_bytes,
+             duration_ms, checksum, status)
+        VALUES (?, ?, ?, ?, 'audio/mp4', 1024, ?,
+                '47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=', ?)
+        """,
+        audioId,
+        staffId,
+        UUID.randomUUID(),
+        "recordings/" + audioId + ".m4a",
+        "READY".equals(status) ? 15000 : null,
+        status);
+    return audioId;
+  }
+
+  private String audioStatus(UUID audioId) {
+    return jdbc.queryForObject("SELECT status FROM audio_asset WHERE id=?", String.class, audioId);
   }
 
   private int count(String table, String column, UUID id) {

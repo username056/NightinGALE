@@ -140,13 +140,14 @@ test('다른 곳에서 먼저 고쳤으면 최신본을 다시 불러오고 알�
   await waitFor(() => expect(field(panel, /Focus/)).toHaveValue('피부 손상 위험'))
 })
 
-test('낙상 경보는 앱 현장 확인 뒤 후속 기록 초안으로 오고, 확정하면 경보가 닫힌다', async () => {
+/** 낙상 의심 → 간호사 도착 → 구술이 후속 기록 초안으로 붙는다. 그 초안을 연다 */
+async function openFollowupDraft() {
   renderApp('/wards/1', { signedIn: true })
   await screen.findByText('실시간')
-  ctx.ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-park' })
+  const event = ctx.ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-park' })!
 
   const list = await screen.findByRole('list', { name: '미처리 목록' })
-  // 현장 확인 전 경보는 웹에서 열지 않는다(현장 확인은 앱이 한다)
+  // 현장 확인 전 경보는 웹에서 열지 않는다(현장 대응은 앱이 한다)
   expect(await within(list).findByRole('button', { name: /낙상 의심 · 박OO/ })).toBeDisabled()
 
   ctx.ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-park' })
@@ -155,17 +156,61 @@ test('낙상 경보는 앱 현장 확인 뒤 후속 기록 초안으로 오고, 
     { name: /박OO · 305호 1번 침상/ },
     { timeout: 3000 },
   )
+  // 도착하면 대응 중이라 확인 전 경보에서 빠진다
+  expect(within(list).queryByRole('button', { name: /낙상 의심 · 박OO/ })).not.toBeInTheDocument()
   fireEvent.click(item)
 
   const panel = await screen.findByRole('region', { name: '간호기록 초안' })
   const source = await within(panel).findByRole('complementary', { name: '서버가 정한 값' })
+  return { panel, source, eventId: event.id }
+}
+
+const isOpen = (eventId: string) => ctx.ward.snapshot().openEvents.some((e) => e.id === eventId)
+
+test('낙상 경보는 도착 뒤 구술이 후속 기록 초안으로 오고, 확정하면 경보가 낙상 맞음으로 닫힌다', async () => {
+  const { panel, source, eventId } = await openFollowupDraft()
   expect(source).toHaveTextContent('낙상 후속 기록')
   expect(source).toHaveTextContent('간호사 B')
   expect(within(panel).queryByRole('radiogroup')).not.toBeInTheDocument()
+  // 앱에 낙상 맞음이 없어 확정 전까지 경보는 OPEN
+  expect(isOpen(eventId)).toBe(true)
 
   fireEvent.change(field(panel, /R \(Response\)/), { target: { value: '안정됨.' } })
   fireEvent.click(within(panel).getByRole('button', { name: '저장하고 확정' }))
 
-  expect(await screen.findByText('열린 경보 없음')).toBeInTheDocument()
+  await waitFor(() => expect(isOpen(eventId)).toBe(false))
   expect(await within(panel).findByText('EMR 저장됨', {}, SEND_TIMEOUT)).toBeInTheDocument()
+})
+
+test('오경보로 종료하면 경보를 낙상 아님으로 닫고 후속 초안이 함께 폐기된다', async () => {
+  const { panel, eventId } = await openFollowupDraft()
+
+  fireEvent.click(within(panel).getByRole('button', { name: '오경보로 종료' }))
+  // 되돌릴 수 없어 한 번 더 누른다
+  fireEvent.click(within(panel).getByRole('button', { name: '한 번 더 누르면 오경보로 종료' }))
+
+  expect(await within(panel).findByText(/낙상 아님으로 닫고/)).toBeInTheDocument()
+  expect(isOpen(eventId)).toBe(false)
+  const list = screen.getByRole('list', { name: '미처리 목록' })
+  await waitFor(() =>
+    expect(
+      within(list).queryByRole('button', { name: /박OO · 305호 1번 침상/ }),
+    ).not.toBeInTheDocument(),
+  )
+})
+
+test('초안 폐기는 초안만 지우고 경보는 그대로 둔다', async () => {
+  const { panel, eventId } = await openFollowupDraft()
+
+  fireEvent.click(within(panel).getByRole('button', { name: '초안 폐기' }))
+  fireEvent.click(within(panel).getByRole('button', { name: '한 번 더 누르면 폐기' }))
+
+  expect(await within(panel).findByText(/경보는 그대로입니다/)).toBeInTheDocument()
+  expect(isOpen(eventId)).toBe(true)
+})
+
+test('라운딩 기록에는 오경보로 종료가 없다', async () => {
+  const { panel } = await openSeedDraft()
+  expect(within(panel).queryByRole('button', { name: '오경보로 종료' })).not.toBeInTheDocument()
+  expect(within(panel).getByRole('button', { name: '초안 폐기' })).toBeEnabled()
 })

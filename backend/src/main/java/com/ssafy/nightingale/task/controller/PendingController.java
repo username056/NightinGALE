@@ -26,7 +26,7 @@ public class PendingController {
   @Operation(
       summary = "병동 미처리 목록",
       description =
-          "권한: NURSE, 토큰의 병동과 같은 병동만(다르면 403). 항목 kind: unconfirmed_event(현장 확인 전 경보), "
+          "권한: NURSE, 토큰의 병동과 같은 병동만(다르면 403). 항목 kind: unconfirmed_event(현장 확인 전 경보. 간호사가 도착한 낙상 경보는 대응 중이라 뺀다), "
               + "binding_needed(환자 미정 초안, 접수 간호사 병동 기준), draft_review(확정 전 초안), "
               + "uncopied_record(자동 전송 실패가 확실해 수동 복사가 필요한 초안). "
               + "저장 여부를 모르는 SEND_UNKNOWN 초안은 넣지 않고 환자별 초안 목록의 다시 보내기로 처리한다. "

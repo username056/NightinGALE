@@ -1,5 +1,6 @@
 package com.ssafy.nightingale.safety;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -69,5 +70,17 @@ public interface AlertService {
    */
   void onVisitStarted(String emrPatientId, String staffId, UUID visitId);
 
-  CloseOutcome closeForFollowup(UUID alertId, String draftPatientId);
+  /** 낙상 후속 기록 접수 전에 경보 행을 잠근다. 부르는 쪽(접수 저장) 트랜잭션에 묶인다. 같은 경보에 동시에 들어온 접수는 먼저 커밋한 쪽 뒤에 판단한다 */
+  Optional<AlertView> lockForFollowup(UUID alertId);
+
+  /**
+   * 대시보드에서 낙상 후속 기록 초안을 확정할 때 낙상 경보를 FALL 로 닫는다(부르는 쪽 트랜잭션에 묶임)
+   *
+   * <ul>
+   *   <li>확인자·확인 시각이 비어 있으면 구술한 간호사({@code followupStaffId})와 구술 시각({@code followupAt})으로 채운다
+   *   <li>현장 확인 근거가 없으면 그 간호사의 경보 뒤 방문을 찾아 잇는다
+   * </ul>
+   */
+  CloseOutcome closeForFollowup(
+      UUID alertId, String draftPatientId, String followupStaffId, Instant followupAt);
 }

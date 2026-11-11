@@ -17,6 +17,13 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class AudioObjectDeletionStore {
 
+  /** 접수 전 상태. 접수에 쓰였으면 Capture 가 있어 대상에서 빠진다 */
+  private static final List<AudioAssetStatus> UNUSED =
+      List.of(AudioAssetStatus.UPLOAD_PENDING, AudioAssetStatus.READY, AudioAssetStatus.FAILED);
+
+  /** 사람이 아닌 정리 작업이 지웠다는 감사 표시 */
+  static final String UNUSED_DELETED_BY = "system:unused-audio";
+
   private final AudioAssetRepository repository;
 
   @Transactional(readOnly = true)
@@ -36,6 +43,13 @@ class AudioObjectDeletionStore {
         .stream()
         .map(AudioAsset::getId)
         .toList();
+  }
+
+  /** 접수에 쓰이지 않은 채 {@code before} 전에 만든 음성을 삭제 처리한다. 다음 회수에서 객체가 지워진다 */
+  @Transactional
+  public int markUnusedDeleted(Instant before, Instant now) {
+    return repository.markUnusedDeleted(
+        UNUSED, before, now, AudioAssetStatus.DELETED, UNUSED_DELETED_BY);
   }
 
   @Transactional
