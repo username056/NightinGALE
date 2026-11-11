@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  시스템 시작 화면(안드로이드 12+) 아이콘. 시스템은 288dp 칸 가운데에 그리고 지름 192dp 원 밖을 잘라 낸다.
+  초록 십자가를 100dp 로 그려(사방 32.6% 비움) 원 안에 다 들어가게 한다.
+  SplashScreen.kt 의 십자가(splash_cross.xml, 100dp, 화면 정중앙)와 크기·위치가 같아 넘어갈 때 튀지 않는다.
+  splash_cross.xml 크기를 바꾸면 inset 도 (288 - 크기) / 2 / 288 로 같이 바꾼다
+-->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/splash_cross"
+    android:inset="32.6%" />

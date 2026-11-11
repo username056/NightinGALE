@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.NightinGALEStaff" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.NightinGALEStaff" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- 안드로이드 12+ 시스템 시작 화면: 앱 대기화면(SplashScreen.kt)과 같은 흰 배경·같은 초록 십자가. 앱이 뜨기 전 빈 화면 대신 보인다 -->
+        <item name="android:windowSplashScreenBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+    </style>
 </resources>
