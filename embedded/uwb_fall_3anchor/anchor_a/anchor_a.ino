@@ -3,6 +3,9 @@
 //        100ms(10Hz), 슬롯 10개. 태그·앵커 B·C 와 같아야 한다(UWB_INTERVAL_MS, UWB_SLOTS)
 //   A 거리는 전처럼 FD-01 의 uwb 필드로 간다(서버에는 anchor=GATEWAY_ID 로 찍힌다. ng-relay 는 A 로 바꿔 보인다)
 //   BLE·HTTPS·링버퍼는 그대로. USE_UWB 기본 1
+//   mmWave(11/11, USE_MMWAVE 기본 1): C4001(DFRobot SEN0609, 24GHz)을 Serial1(D13 RX ← 센서 TX, D14 TX → 센서 RX, 5V·GND, 9600)로 읽어
+//        사람(움직임) 있음/없음이 바뀌면 POST /api/internal/mmwave 로 보낸다(바뀌지 않아도 3초마다). 서버는 가속도 낙상 뒤 있음 → 없음이
+//        와야 경보를 만든다. 센서 모드·임계값은 센서에 저장된 값을 쓴다(거리·속도 모드, setThrFactor 85, setRange 0.6 4)
 //
 // Portenta C33 + UWB Shield 낙상 게이트웨이(B 방식): Stella 가속도를 BLE 로 받아 Wi-Fi HTTPS 로 서버(FD-01)에 직접 보낸다.
 // 노트북 ng-relay 가 하던 일(시각 계산, 묶음 전송, ackSeq 까지 지우기, 실패 시 다시 보내기)을 보드가 한다.
@@ -21,6 +24,7 @@
 // 시리얼 출력은 c33_anchor_fall 과 같다(ng-collect·ng-monitor 로 그대로 기록할 수 있다)
 //   U,rx_ms,status,distance / A,seq,t_us,rx_ms,ax_g,ay_g,az_g / T,rx_ms,vdd_mv,reset,boot_id / # ...
 //   # net ...  전송 상태(5초마다)
+//   # mmw ...  mmWave 상태(5초마다), M,rx_ms,0|1  mmWave 있음/없음이 바뀐 순간
 //   [coex] ... 공존 계층 통계(5초마다). timeout·err 0, heap_min 이 줄지 않으면 정상
 #include <WiFiC3.h>
 #include <WiFiSSLClient.h>
@@ -32,6 +36,9 @@
 
 #ifndef USE_UWB
 #define USE_UWB 1
+#endif
+#ifndef USE_MMWAVE
+#define USE_MMWAVE 1
 #endif
 
 // ───── UWB 앵커 A (계획서 4.2) ─────
@@ -64,6 +71,8 @@
 #define GATEWAY_ID "c33-02"
 #define TAG_ID "patient-tag-01"
 #define PLACEMENT "chest_left"
+#define MMWAVE_PATH "/api/internal/mmwave"
+#define MMWAVE_ID "a-c4001"
 
 const uint32_t POST_INTERVAL_MS = 500;
 const uint32_t RETRY_DELAY_MS = 1000;
@@ -265,6 +274,82 @@ void startUwb() {
   Serial.println((int)result, HEX);
   g_sess = &session;
   g_lastOkMs = millis();
+}
+#endif
+
+// ───── mmWave C4001 (loop 가 읽고 https 태스크가 보낸다) ─────
+#if USE_MMWAVE
+// 대상 없음(0)이 이만큼 이어져야 "없음" 으로 바꾼다(0.1초짜리 0 은 잡음). 바뀐 시각은 0 이 시작된 때
+#ifndef MMW_ABSENT_MS
+#define MMW_ABSENT_MS 1000
+#endif
+const uint32_t MMW_REPORT_MS = 3000;   // 바뀜이 없어도 이 간격으로 지금 상태를 보낸다(서버가 처음 상태를 알게)
+const uint32_t MMW_SILENT_MS = 3000;   // 센서 줄이 이만큼 없으면 상태를 모름으로 되돌린다(선 빠짐 등)
+struct MmwChange { uint32_t ms; uint8_t present; };
+const uint32_t MC_N = 16;
+static MmwChange mc[MC_N];
+static volatile uint32_t mcHead = 0, mcTail = 0;
+static volatile int8_t g_mmState = -1;          // -1 모름, 0 없음, 1 있음 (loop 가 쓰고 https 태스크가 읽는다)
+static volatile uint32_t g_mmPostOk = 0, g_mmPostFail = 0;
+static uint32_t g_mmLastTry = 0;  // https 태스크만 쓴다
+static bool g_mmLastOk = true;
+static uint32_t mmLines = 0, mmBad = 0, mmChanges = 0, mmLastLineAt = 0, mmZeroSince = 0;
+static char mmLine[96];
+static uint8_t mmLen = 0;
+
+static void mmPush(uint32_t ms, uint8_t present) {
+  if (mcHead - mcTail >= MC_N) return;  // 차면 버린다(3초마다 지금 상태를 다시 보내므로 상태는 맞춰진다)
+  mc[mcHead % MC_N] = {ms, present};
+  __DMB();
+  mcHead = mcHead + 1;
+  mmChanges++;
+  Serial.print("M,");
+  Serial.print(ms);
+  Serial.print(',');
+  Serial.println(present);
+}
+
+// 센서 줄 하나: $DFDMD,대상수,... (거리·속도 모드) 또는 $DFHPD,0|1,... (존재 모드). 대상이 있으면 1
+static void mmTarget(bool target, uint32_t now) {
+  if (target) {
+    mmZeroSince = 0;
+    if (g_mmState != 1) {
+      if (g_mmState == 0) mmPush(now, 1);  // 모름 → 있음은 바뀜이 아니다(서버는 지금 상태로 안다)
+      g_mmState = 1;
+    }
+    return;
+  }
+  if (!mmZeroSince) mmZeroSince = now;
+  if (g_mmState != 0 && now - mmZeroSince >= MMW_ABSENT_MS) {
+    if (g_mmState == 1) mmPush(mmZeroSince, 0);
+    g_mmState = 0;
+  }
+}
+
+static void readMmwave() {
+  uint32_t now = millis();
+  while (Serial1.available()) {
+    char c = Serial1.read();
+    if (c != '\n') {
+      if (c != '\r' && mmLen + 1 < sizeof(mmLine)) mmLine[mmLen++] = c;
+      continue;
+    }
+    mmLine[mmLen] = 0;
+    mmLen = 0;
+    int n = -1;
+    if (sscanf(mmLine, "$DFDMD,%d", &n) == 1 || sscanf(mmLine, "$DFHPD,%d", &n) == 1) {
+      mmLines++;
+      mmLastLineAt = now;
+      mmTarget(n > 0, now);
+    } else if (mmLine[0] == '$') {
+      mmBad++;
+    }
+  }
+  if (g_mmState != -1 && mmLastLineAt && now - mmLastLineAt > MMW_SILENT_MS) {
+    Serial.println("# mmw silent -> unknown");
+    g_mmState = -1;
+    mmZeroSince = 0;
+  }
 }
 #endif
 
@@ -678,6 +763,60 @@ static void postRangesOnce() {
 }
 #endif
 
+#if USE_MMWAVE
+// mmWave 상태 보고. 바뀜이 쌓였거나 MMW_REPORT_MS 가 지났으면 보낸다. 상태를 모르면(센서 줄 없음) 보내지 않는다
+static void postMmwaveOnce() {
+  int8_t st = g_mmState;
+  uint32_t h = mcHead;
+  __DMB();
+  uint32_t u = mcTail;
+  uint32_t now = millis();
+  if (st < 0 && u == h) return;
+  // 바뀜이 있으면 바로, 없으면 3초마다. 실패했으면(서버 재배포 등) 바뀜이 있어도 1초 쉬고 다시(가속도 전송을 막지 않게)
+  uint32_t gap = u == h ? MMW_REPORT_MS : (g_mmLastOk ? 0 : 1000);
+  if (g_mmLastTry && now - g_mmLastTry < gap) return;
+  g_mmLastTry = now;
+  g_mmLastOk = false;
+  // 지금 상태: 모르면 마지막 바뀜의 상태
+  bool present = st >= 0 ? st == 1 : mc[(h - 1) % MC_N].present;
+  int n = snprintf(body, sizeof(body),
+                   "{\"gatewayId\":\"" GATEWAY_ID "\",\"sensorId\":\"" MMWAVE_ID "\",\"present\":%s,\"changes\":[",
+                   present ? "true" : "false");
+  for (uint8_t k = 0; u != h; u++, k++) {
+    const MmwChange &c = mc[u % MC_N];
+    n += snprintf(body + n, sizeof(body) - n, "%s{\"ageMs\":%lu,\"present\":%s}", k ? "," : "",
+                  (unsigned long)(now - c.ms), c.present ? "true" : "false");
+  }
+  n += snprintf(body + n, sizeof(body) - n, "]}");
+  if (!ensureConnected()) {
+    g_mmPostFail = g_mmPostFail + 1;
+    return;
+  }
+  char header[256];
+  int headerLen = snprintf(header, sizeof(header),
+                           "POST " MMWAVE_PATH " HTTP/1.1\r\nHost: " HOST "\r\nContent-Type: application/json\r\n"
+                           "X-Service-Key: %s\r\nConnection: keep-alive\r\nContent-Length: %u\r\n\r\n",
+                           SECRET_GATEWAY_KEY, (unsigned int)n);
+  g_step = "write-mmwave";
+  bool written = client.write((const uint8_t *)header, headerLen) == (size_t)headerLen &&
+                 client.write((const uint8_t *)body, n) == (size_t)n;
+  int status = -1;
+  bool keepAlive = false;
+  if (written) {
+    g_step = "read-mmwave";
+    status = readResponse(keepAlive);
+  }
+  if (status <= 0 || !keepAlive) client.stop();
+  if (status != 200) {
+    g_mmPostFail = g_mmPostFail + 1;
+    return;
+  }
+  g_mmPostOk = g_mmPostOk + 1;
+  g_mmLastOk = true;
+  mcTail = u;
+}
+#endif
+
 // Wi-Fi 상태·신호는 https 태스크만 묻는다. loop() 가 WiFi.* 를 부르면 TLS 연결 중 lwIP·ESP 버스를 기다리며
 // 2.6초 멈춰 그동안의 BLE 알림을 놓쳤다(2026-11-05, TLS 재연결마다 130샘플 누락)
 static volatile int g_wifiStatus = 0;
@@ -690,6 +829,9 @@ static void httpsTask(void *) {
     g_wifiStatus = WiFi.status();
     if (g_wifiStatus == WL_CONNECTED) {
       g_rssi = WiFi.RSSI();
+#if USE_MMWAVE
+      postMmwaveOnce();  // 낙상 확인이 늦지 않게 가속도보다 먼저(작은 요청)
+#endif
       while (postOnce()) {}  // 밀린 만큼 이어서 보낸다
 #if USE_UWB
       // 가속도가 끊긴 동안(태그 BLE 끊김)에는 A 거리만 따로 보낸다. 가속도가 오면 전처럼 FD-01 에 실린다
@@ -772,6 +914,22 @@ void printStats() {
     Serial.print("# net last TLS error: ");
     Serial.println(g_lastErr);
   }
+#if USE_MMWAVE
+  Serial.print("# mmw state=");
+  Serial.print(g_mmState);
+  Serial.print(" lines=");
+  Serial.print(mmLines);
+  Serial.print(" bad=");
+  Serial.print(mmBad);
+  Serial.print(" changes=");
+  Serial.print(mmChanges);
+  Serial.print(" queued=");
+  Serial.print(mcHead - mcTail);
+  Serial.print(" post_ok=");
+  Serial.print(g_mmPostOk);
+  Serial.print(" post_fail=");
+  Serial.println(g_mmPostFail);
+#endif
   UWBWiFiCoex.printStats(Serial);
 }
 
@@ -780,7 +938,12 @@ void setup() {
   uint32_t t = millis();
   while (!Serial && millis() - t < 3000) delay(10);
   Serial.print("# anchor_a USE_UWB=");
-  Serial.println(USE_UWB);
+  Serial.print(USE_UWB);
+  Serial.print(" USE_MMWAVE=");
+  Serial.println(USE_MMWAVE);
+#if USE_MMWAVE
+  Serial1.begin(9600);  // C4001. 모드·설정은 센서에 저장된 값 그대로(보내지 않는다)
+#endif
   UWBWiFiCoex.printBootReport(Serial);
 
   client.setCACert(ISRG_ROOTS);
@@ -835,6 +998,9 @@ void loop() {
 #if USE_UWB
   printRanges();
   uwbWatchdog();
+#endif
+#if USE_MMWAVE
+  readMmwave();
 #endif
 
   if (linked) {
