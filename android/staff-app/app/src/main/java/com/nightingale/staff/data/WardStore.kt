@@ -28,6 +28,11 @@ data class WardState(
     val visits: List<Visit> = emptyList(),                   // 오늘 본 방문(스냅샷 + visit.changed + 앱이 직접 연 방문)
     val drafts: Map<String, Draft> = emptyMap(),             // draftId → 초안
     val pending: List<PendingItem> = emptyList(),
+    /**
+     * 열린 경보 목록을 이번 연결에서 서버 목록(GET /api/alerts)으로 받아 믿을 수 있는지. 연결을 다시 시작하면 false,
+     * 목록을 정상으로 받으면 true, 목록 조회가 실패하면 false(화면 목록은 그대로 둠). false 면 구술을 경보에 붙이지 않고 미룬다
+     */
+    val alertsFresh: Boolean = false,
 ) {
     fun patient(emrPatientId: String?): Patient? = patients.firstOrNull { it.emrPatientId == emrPatientId }
     fun zoneLabel(zoneId: String?): String? = layout?.zones?.firstOrNull { it.id == zoneId }?.label
@@ -71,12 +76,24 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
         job = scope.launch {
             while (true) {
                 try {
-                    _state.update { it.copy(connection = "스냅샷 받는 중", error = null) }
+                    // 끊긴 사이 경보가 닫혔을 수 있어, 이번 연결에서 목록을 다시 받기 전까지 들고 있던 경보로 구술을 붙이지 않는다
+                    _state.update { it.copy(connection = "스냅샷 받는 중", error = null, alertsFresh = false) }
                     loadSnapshot()
                     loadPending()
                     loadTodayDrafts()
                     _state.update { it.copy(connection = "실시간 연결됨", error = null) }
-                    api.messages(wardId).collect { apply(it) }
+                    // 경보 목록 조회만 실패했으면 연결은 유지하고 목록만 다시 받아 본다(받을 때까지 미룬 구술은 그대로 대기)
+                    val alertRetry = launch {
+                        while (true) {
+                            delay(ALERT_RETRY_MS)
+                            if (!_state.value.alertsFresh) loadAlerts()
+                        }
+                    }
+                    try {
+                        api.messages(wardId).collect { apply(it) }
+                    } finally {
+                        alertRetry.cancel()
+                    }
                     _state.update { it.copy(connection = "연결 끊김") }
                 } catch (e: SocketClosedException) {
                     if (e.code == 4401) {
@@ -106,7 +123,7 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
 
     fun disconnect(reason: String = "연결 안 됨") {
         job?.cancel(); job = null
-        _state.update { it.copy(connection = reason, error = null) }
+        _state.update { it.copy(connection = reason, error = null, alertsFresh = false) }
     }
 
     private suspend fun loadSnapshot() {
@@ -122,17 +139,15 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
         loadAlerts()
     }
 
-    /** 서버 경보 목록(S15P31C101-605)으로 열린 경보와 경보 내역을 채운다. 목록 API가 없는 서버면 그대로 둔다 */
+    /**
+     * 서버 경보 목록(S15P31C101-605)으로 열린 경보와 경보 내역을 채운다. 규칙은 [AlertListSync.reconcile].
+     * 정상 응답이면 빈 목록이어도 그대로 반영해(열린 경보 없음) 믿을 수 있는 목록으로 표시하고, 조회 실패일 때만 들고 있던 목록을 둔다
+     */
     suspend fun loadAlerts() {
-        val all = try { api.alerts() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "alerts", e); return }
-        if (all.isEmpty()) return
+        val all = try { api.alerts() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "alerts", e); null }
         _state.update { s ->
-            val open = all.filter { it.status == "open" && it.closedAt == null && it.result == null }
-            val done = all.filter { it !in open }
-            s.copy(
-                openEvents = open.sortedByDescending { it.occurredAt },
-                history = (done + s.history).distinctBy { it.id }.sortedByDescending { it.occurredAt }.take(50),
-            )
+            val r = AlertListSync.reconcile(AlertLists(s.openEvents, s.history), all)
+            s.copy(openEvents = r.lists.open, history = r.lists.history, alertsFresh = r.fresh)
         }
     }
 
@@ -223,5 +238,8 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
         return m.values.sortedBy { it.startedAt }
     }
 
-    private companion object { const val TAG = "WardStore" }
+    private companion object {
+        const val TAG = "WardStore"
+        const val ALERT_RETRY_MS = 10_000L
+    }
 }
