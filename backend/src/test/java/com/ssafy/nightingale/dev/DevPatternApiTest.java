@@ -2,10 +2,12 @@ package com.ssafy.nightingale.dev;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -26,7 +28,6 @@ import com.ssafy.nightingale.pattern.dto.PatternQuality;
 import com.ssafy.nightingale.pattern.service.PatternStates;
 import com.ssafy.nightingale.realtime.MessageTypes;
 import com.ssafy.nightingale.safety.SafetyMessageTypes;
-import com.ssafy.nightingale.safety.dto.SafetyEventPayload;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -44,9 +45,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 /**
- * 개발용 판정 입구(BHV-02·03). 넣은 판정이 EMR 명단으로 찾은 환자 병동에 {@code pattern.detected}(replay true)로 나가고 스냅샷
- * {@code patterns} 에 실리는지, 건별 결과와 모양 검사를 본다. 키 검사는 위치 입구와 같은 {@code /api/internal/dev/**} 규칙이라
- * {@code InternalApiSecurityTest} 가 덮는다.
+ * 개발용 판정 입구(BHV-03). 넣은 판정이 EMR 명단으로 찾은 환자 병동에 {@code pattern.detected}(replay true)로 나가고 스냅샷
+ * {@code patterns} 에 실리는지, 변화(change)여도 경보는 없는지, 건별 결과와 모양 검사를 본다. 키 검사는 위치 입구와 같은 {@code
+ * /api/internal/dev/**} 규칙이라 {@code InternalApiSecurityTest} 가 덮는다.
  */
 class DevPatternApiTest extends AbstractIntegrationTest {
 
@@ -76,8 +77,6 @@ class DevPatternApiTest extends AbstractIntegrationTest {
   @AfterEach
   void tearDown() {
     patternStates.clear();
-    // 경보는 DB 에 남으므로 이 테스트 환자의 것만 지운다
-    jdbcTemplate.update("DELETE FROM alert WHERE emr_patient_id = ?", patient);
   }
 
   @Test
@@ -98,31 +97,16 @@ class DevPatternApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.results[0].emrPatientId").value(patient))
         .andExpect(jsonPath("$.results[0].item").value("gait_speed"))
         .andExpect(jsonPath("$.results[0].outcome").value("PUBLISHED"))
-        .andExpect(jsonPath("$.results[0].alert").value("CREATED"));
+        .andExpect(jsonPath("$.results[0].alert").doesNotExist());
 
-    // change 라 경보도 생긴다: 웹 배너 문구는 카드와 같은 summary
+    // change 여도 경보는 만들지 않는다(경보는 위험 구역 접근만). 카드 문구만 나간다
     then(realtimePublisher)
-        .should()
-        .broadcast(
-            eq(ward),
-            eq(SafetyMessageTypes.SAFETY_EVENT_CREATED),
-            argThat(
-                p ->
-                    p instanceof SafetyEventPayload e
-                        && "pattern_change".equals(e.kind())
-                        && patient.equals(e.emrPatientId())
-                        && "305호".equals(e.roomLabel())
-                        && "보행 속도 0.92 → 0.71 m/s, 3일째".equals(e.evidence())));
+        .should(never())
+        .broadcast(eq(ward), eq(SafetyMessageTypes.SAFETY_EVENT_CREATED), any());
     assertThat(
-            jdbcTemplate.queryForList(
-                "SELECT type, source, event_id FROM alert WHERE emr_patient_id = ?", patient))
-        .singleElement()
-        .satisfies(
-            row -> {
-              assertThat(row.get("type")).isEqualTo("BEHAVIOR");
-              assertThat(row.get("source")).isEqualTo("REPLAY");
-              assertThat((String) row.get("event_id")).startsWith("behavior-replay:");
-            });
+            jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM alert WHERE emr_patient_id = ?", Integer.class, patient))
+        .isZero();
 
     then(realtimePublisher)
         .should()
@@ -153,35 +137,7 @@ class DevPatternApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.patterns[0].quality").value("ok"))
         .andExpect(jsonPath("$.patterns[0].summary").value("보행 속도 0.92 → 0.71 m/s, 3일째"))
         .andExpect(jsonPath("$.patterns[0].replay").value(true))
-        .andExpect(jsonPath("$.openEvents.length()").value(1))
-        .andExpect(jsonPath("$.openEvents[0].kind").value("pattern_change"))
-        .andExpect(jsonPath("$.openEvents[0].status").value("open"))
-        .andExpect(jsonPath("$.openEvents[0].evidence").value("보행 속도 0.92 → 0.71 m/s, 3일째"));
-  }
-
-  /** 같은 판정 ID 로 다시 넣으면 카드 문구는 다시 나가지만 경보는 하나뿐이다. 판정 ID 를 바꾸면(리허설 다시) 새 경보 */
-  @Test
-  void theSameFindingIdRaisesTheAlertOnlyOnce() throws Exception {
-    String once = finding(patient).replace("{", "{\"findingId\": \"rehearsal-1\", ");
-
-    mockMvc
-        .perform(postJson(once))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.results[0].alert").value("CREATED"));
-    mockMvc
-        .perform(postJson(once))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.results[0].outcome").value("PUBLISHED"))
-        .andExpect(jsonPath("$.results[0].alert").value("DUPLICATE"));
-    mockMvc
-        .perform(postJson(once.replace("rehearsal-1", "rehearsal-2")))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.results[0].alert").value("CREATED"));
-
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM alert WHERE emr_patient_id = ?", Integer.class, patient))
-        .isEqualTo(2);
+        .andExpect(jsonPath("$.openEvents.length()").value(0));
   }
 
   @Test
@@ -204,14 +160,7 @@ class DevPatternApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.received").value(2))
         .andExpect(jsonPath("$.published").value(1))
         .andExpect(jsonPath("$.results[0].outcome").value("PUBLISHED"))
-        .andExpect(jsonPath("$.results[0].alert").value("NONE"))
-        .andExpect(jsonPath("$.results[1].outcome").value("DROPPED_UNKNOWN_PATIENT"))
-        .andExpect(jsonPath("$.results[1].alert").value("NONE"));
-    assertThat(
-            jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM alert WHERE emr_patient_id = ?", Integer.class, patient))
-        .as("주의(watch)는 경보가 아니다")
-        .isZero();
+        .andExpect(jsonPath("$.results[1].outcome").value("DROPPED_UNKNOWN_PATIENT"));
 
     assertThat(patternStates.byWard(ward))
         .singleElement()
