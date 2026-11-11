@@ -20,7 +20,8 @@ public class ResetController {
   @Operation(
       summary = "처음 상태로",
       description =
-          "받은 간호기록을 모두 지우고 환자를 시드 값으로 되돌린다. 다음 기록 ID 는 EMR-REC-0001 부터 다시 붙는다. "
+          "받은 간호기록을 모두 지우고 환자를 시드 값으로 되돌린다. 기록 ID 번호는 처음으로 돌아가지 않고 이어진다"
+              + "(지운 기록의 ID 를 다른 기록에 다시 주지 않아, NightinGALE 서버가 이미 가진 기록 ID 와 겹치지 않는다). "
               + "명단 화면의 '처음 상태로' 버튼이 부른다")
   @PostMapping("/admin/reset")
   public ResponseEntity<Void> reset() {

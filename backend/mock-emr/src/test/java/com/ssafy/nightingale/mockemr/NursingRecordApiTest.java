@@ -40,7 +40,7 @@ class NursingRecordApiTest {
     mockMvc
         .perform(save(KEY, record("DRAFT-1", "P-0003", "2026-11-12T12:44:00Z")))
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.recordId").value("EMR-REC-0001"))
+        .andExpect(jsonPath("$.recordId").value("EMR-REC-1001"))
         .andExpect(jsonPath("$.createdAt").isNotEmpty());
   }
 
@@ -53,7 +53,7 @@ class NursingRecordApiTest {
     mockMvc
         .perform(save(KEY, record("DRAFT-1", "P-0003", "2026-11-12T13:00:00Z")))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.recordId").value("EMR-REC-0001"));
+        .andExpect(jsonPath("$.recordId").value("EMR-REC-1001"));
 
     mockMvc
         .perform(list("P-0003"))
@@ -84,7 +84,7 @@ class NursingRecordApiTest {
     mockMvc
         .perform(list("P-0003"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$[*].recordId", contains("EMR-REC-0002", "EMR-REC-0001")))
+        .andExpect(jsonPath("$[*].recordId", contains("EMR-REC-1002", "EMR-REC-1001")))
         .andExpect(jsonPath("$[0].fields[*].key", contains("focus", "data", "action", "response")))
         .andExpect(jsonPath("$[0].fields[0].value").value("낙상"))
         .andExpect(jsonPath("$[0].templateType").value("FALL_FOLLOWUP"))

@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-/** 처음 상태로(POST /admin/reset). 받은 기록이 지워지고 환자가 시드 값으로 돌아가며, 기록 ID 도 처음부터 다시 붙는다. */
+/** 처음 상태로(POST /admin/reset). 받은 기록이 지워지고 환자가 시드 값으로 돌아간다. 기록 ID 번호는 이어진다. */
 @SpringBootTest(properties = "mock-emr.api-key=" + ResetApiTest.KEY)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class ResetApiTest {
@@ -56,18 +56,23 @@ class ResetApiTest {
         .andExpect(jsonPath("$.updatedAt").value("2026-10-28T00:00:00Z"));
   }
 
+  /**
+   * 초기화해도 기록 ID 번호는 처음으로 돌아가지 않는다. 지운 기록의 ID 를 다른 기록에 다시 주면, 그 ID 를 이미 다른 초안에 붙여 둔 NightinGALE 서버가
+   * 저장 여부를 알 수 없게 된다(S15P31C101-742)
+   */
   @Test
-  void recordIdStartsOverAfterReset() throws Exception {
-    mockMvc.perform(save("DRAFT-1")).andExpect(jsonPath("$.recordId").value("EMR-REC-0001"));
-    mockMvc.perform(save("DRAFT-2")).andExpect(jsonPath("$.recordId").value("EMR-REC-0002"));
+  void recordIdContinuesAfterResetAndIsNeverReused() throws Exception {
+    mockMvc.perform(save("DRAFT-1")).andExpect(jsonPath("$.recordId").value("EMR-REC-1001"));
+    mockMvc.perform(save("DRAFT-2")).andExpect(jsonPath("$.recordId").value("EMR-REC-1002"));
 
     mockMvc.perform(post("/admin/reset")).andExpect(status().isNoContent());
 
-    // 지운 기록의 externalId 도 처음 받는 것으로 본다
+    // 지운 기록의 externalId 도 처음 받는 것으로 보지만, 번호는 이어서 새로 붙는다
     mockMvc
         .perform(save("DRAFT-2"))
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.recordId").value("EMR-REC-0001"));
+        .andExpect(jsonPath("$.recordId").value("EMR-REC-1003"));
+    mockMvc.perform(save("DRAFT-3")).andExpect(jsonPath("$.recordId").value("EMR-REC-1004"));
   }
 
   private static RequestBuilder save(String externalId) {

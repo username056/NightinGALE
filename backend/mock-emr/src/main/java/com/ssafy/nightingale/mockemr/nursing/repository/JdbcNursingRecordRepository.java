@@ -14,7 +14,11 @@ import org.springframework.stereotype.Repository;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
-/** 받은 간호기록을 DB(H2)에 둔다. 기록 ID 는 받은 순서대로 EMR-REC-0001 부터 붙이고, 칸 목록은 받은 순서 그대로 JSON 으로 둔다. */
+/**
+ * 받은 간호기록을 DB(H2)에 둔다. 기록 ID 는 받은 순서대로 시퀀스({@code nursing_record_no}, EMR-REC-1001 부터)로 붙이고, 칸 목록은
+ * 받은 순서 그대로 JSON 으로 둔다. 초기화로 기록을 지워도 번호는 이어진다. 실제 EMR 처럼 한 번 준 기록 ID 를 다른 기록에 다시 주지 않아야 받는 쪽(서버)이
+ * 기록 ID 로 저장 여부를 믿을 수 있다.
+ */
 @Repository
 public class JdbcNursingRecordRepository implements NursingRecordRepository {
 
@@ -29,8 +33,8 @@ public class JdbcNursingRecordRepository implements NursingRecordRepository {
     this.objectMapper = objectMapper;
   }
 
-  // 같은 externalId 가 동시에 와도 한 번만 저장되고 번호가 비지 않게 저장은 한 번에 하나씩 한다.
-  // 트랜잭션 없이 문장마다 바로 저장되므로 다음 저장은 앞에서 붙인 번호를 본다.
+  // 같은 externalId 가 동시에 와도 한 번만 저장되게 저장은 한 번에 하나씩 한다.
+  // 번호는 시퀀스에서 받아 초기화(deleteAll)와 상관없이 이어진다. 저장이 실패하면 그 번호는 비어도 된다(다시 쓰지만 않으면 된다).
   @Override
   public synchronized Saved saveIfAbsent(
       String externalId, Function<String, NursingRecord> create) {
@@ -44,10 +48,7 @@ public class JdbcNursingRecordRepository implements NursingRecordRepository {
       return new Saved(existing.get(), false);
     }
     long number =
-        jdbcClient
-            .sql("SELECT COALESCE(MAX(record_no), 0) + 1 FROM nursing_record")
-            .query(Long.class)
-            .single();
+        jdbcClient.sql("SELECT NEXT VALUE FOR nursing_record_no").query(Long.class).single();
     NursingRecord record = create.apply(RECORD_ID.formatted(number));
     jdbcClient
         .sql(

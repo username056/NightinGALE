@@ -17,7 +17,7 @@ public interface NursingRecordRepository {
   /** 환자의 기록. 간호 일시 최신순. */
   List<NursingRecord> findByPatient(String emrPatientId);
 
-  /** 받은 기록을 모두 지운다(초기화). 다음 기록 ID 는 다시 EMR-REC-0001 이다. */
+  /** 받은 기록을 모두 지운다(초기화). 기록 ID 번호는 처음으로 돌아가지 않고 이어진다(지운 기록의 ID 를 다시 주지 않는다). */
   void deleteAll();
 
   /**

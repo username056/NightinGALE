@@ -39,9 +39,9 @@ class PersistenceTest {
       NursingRecordService records = app.getBean(NursingRecordService.class);
       assertThat(records.listByPatient("P-0003"))
           .extracting(NursingRecordResponse::recordId)
-          .containsExactly("EMR-REC-0001");
+          .containsExactly("EMR-REC-1001");
       // 번호는 이어서 붙는다
-      assertThat(records.save(record("DRAFT-2")).record().recordId()).isEqualTo("EMR-REC-0002");
+      assertThat(records.save(record("DRAFT-2")).record().recordId()).isEqualTo("EMR-REC-1002");
     }
   }
 
