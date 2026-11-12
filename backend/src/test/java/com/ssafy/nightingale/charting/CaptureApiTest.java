@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ssafy.nightingale.AbstractIntegrationTest;
 import com.ssafy.nightingale.charting.CaptureEventRecorder.AcceptedCaptures;
+import com.ssafy.nightingale.charting.domain.AudioAsset;
 import com.ssafy.nightingale.charting.domain.Capture;
 import com.ssafy.nightingale.charting.domain.CaptureCandidateTag;
 import com.ssafy.nightingale.charting.domain.Utterance;
@@ -407,6 +408,32 @@ class CaptureApiTest extends AbstractIntegrationTest {
   }
 
   @Test
+  void unusedExpiredAudioTellsTheAppItMayReuploadWithANewId() throws Exception {
+    UUID expired = readyAudio(staffId);
+    jdbcTemplate.update(
+        "UPDATE audio_asset SET status = 'DELETED', deleted_at = now(), deleted_by = ? WHERE id = ?",
+        AudioAsset.UNUSED_DELETED_BY,
+        expired);
+
+    postCapture(request(expired), nurseToken)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CHARTING_AUDIO_EXPIRED"));
+  }
+
+  @Test
+  void discardedAudioCannotBeRecreatedByTheApp() throws Exception {
+    UUID discarded = readyAudio(staffId);
+    jdbcTemplate.update(
+        "UPDATE audio_asset SET status = 'DELETED', deleted_at = now(), deleted_by = ? WHERE id = ?",
+        staffId,
+        discarded);
+
+    postCapture(request(discarded), nurseToken)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CHARTING_AUDIO_DELETED"));
+  }
+
+  @Test
   void utteranceBeyondTheAudioIsRejectedAndNothingIsStored() throws Exception {
     ObjectNode body =
         request(insertAudio(UUID.randomUUID(), staffId, "READY", FIXTURE_LAST_END_MS - 1));
@@ -539,6 +566,7 @@ class CaptureApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath(responses + "['404']." + problem + "CHARTING_AUDIO_NOT_FOUND").exists())
         .andExpect(jsonPath(responses + "['404']." + problem + "ALERT_NOT_FOUND").exists())
         .andExpect(jsonPath(responses + "['409']." + problem + "CHARTING_AUDIO_NOT_READY").exists())
+        .andExpect(jsonPath(responses + "['409']." + problem + "CHARTING_AUDIO_EXPIRED").exists())
         .andExpect(jsonPath(responses + "['409']." + problem + "CHARTING_AUDIO_DELETED").exists())
         .andExpect(jsonPath(responses + "['409']." + problem + "CHARTING_ALERT_NOT_FALL").exists())
         .andExpect(

@@ -24,6 +24,9 @@ import org.hibernate.annotations.UpdateTimestamp;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AudioAsset {
 
+  /** 접수에 쓰이지 않은 채 보존 기간이 지나 시스템 정리기가 삭제한 자산의 감사 주체. */
+  public static final String UNUSED_DELETED_BY = "system:unused-audio";
+
   @Id
   @GeneratedValue(strategy = GenerationType.UUID)
   private UUID id;
@@ -95,5 +98,10 @@ public class AudioAsset {
     this.status = AudioAssetStatus.DELETED;
     this.deletedAt = deletedAt;
     this.deletedBy = deletedBy;
+  }
+
+  /** 사용자 폐기와 달리 로컬 원본을 새 업로드 ID로 복구할 수 있는 보존 기간 만료인지. */
+  public boolean isUnusedExpired() {
+    return status == AudioAssetStatus.DELETED && UNUSED_DELETED_BY.equals(deletedBy);
   }
 }

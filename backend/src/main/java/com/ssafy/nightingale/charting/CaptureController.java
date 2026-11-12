@@ -57,7 +57,8 @@ public class CaptureController {
               + "환자 미확인 경보는 후보 태그에 경보 태그가 있어야 한다. "
               + "오류: 400 COMMON_INVALID_REQUEST·CHARTING_UTTERANCE_OUT_OF_AUDIO, 401 COMMON_UNAUTHORIZED, "
               + "403 COMMON_FORBIDDEN·CHARTING_AUDIO_NOT_OWNED, 404 CHARTING_AUDIO_NOT_FOUND·ALERT_NOT_FOUND, "
-              + "409 CHARTING_AUDIO_NOT_READY·CHARTING_AUDIO_ALREADY_USED·CHARTING_ALERT_NOT_FALL·"
+              + "409 CHARTING_AUDIO_NOT_READY·CHARTING_AUDIO_EXPIRED·CHARTING_AUDIO_DELETED·"
+              + "CHARTING_AUDIO_ALREADY_USED·CHARTING_ALERT_NOT_FALL·"
               + "CHARTING_ALERT_NOT_FALL_TYPE·CHARTING_ALERT_TAG_MISMATCH")
   @SecurityRequirement(name = "bearer")
   @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -141,6 +142,9 @@ public class CaptureController {
                 @ExampleObject(
                     name = "CHARTING_AUDIO_NOT_READY",
                     value = CaptureApiExamples.AUDIO_NOT_READY),
+                @ExampleObject(
+                    name = "CHARTING_AUDIO_EXPIRED",
+                    value = CaptureApiExamples.AUDIO_EXPIRED),
                 @ExampleObject(
                     name = "CHARTING_AUDIO_DELETED",
                     value = CaptureApiExamples.AUDIO_DELETED),

@@ -284,6 +284,23 @@ class AudioAssetServiceTest {
   }
 
   @Test
+  void unusedExpiredUploadHasASeparateRecoverableCode() {
+    AudioAsset expired = asset(AudioAssetStatus.DELETED);
+    ReflectionTestUtils.setField(expired, "deletedBy", AudioAsset.UNUSED_DELETED_BY);
+    given(repository.findByOwnerStaffIdAndClientUploadId(STAFF_ID, CLIENT_UPLOAD_ID))
+        .willReturn(Optional.of(expired));
+    given(repository.findById(ASSET_ID)).willReturn(Optional.of(expired));
+
+    assertError(
+        () -> service.issueUpload(STAFF_ID, createRequest(SIZE)), ErrorCode.CHARTING_AUDIO_EXPIRED);
+    assertError(
+        () -> service.complete(STAFF_ID, ASSET_ID, completeRequest(null)),
+        ErrorCode.CHARTING_AUDIO_EXPIRED);
+    verify(storage, never()).canPresignUpload();
+    verify(storage, never()).head(anyString());
+  }
+
+  @Test
   void pendingReissueWithoutPublicEndpointIsUnavailable() {
     given(repository.findByOwnerStaffIdAndClientUploadId(STAFF_ID, CLIENT_UPLOAD_ID))
         .willReturn(Optional.of(asset(AudioAssetStatus.UPLOAD_PENDING)));

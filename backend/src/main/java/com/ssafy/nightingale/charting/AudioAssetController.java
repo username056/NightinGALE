@@ -62,7 +62,8 @@ public class AudioAssetController {
               + "(재발급 직후 다른 complete 가 끝나도 PENDING·새 URL 이 올 수 있으며, 같은 파일을 다시 올려도 결과는 같다). "
               + "오류: 400 COMMON_INVALID_REQUEST, 401 COMMON_UNAUTHORIZED, 403 COMMON_FORBIDDEN, "
               + "409 CHARTING_AUDIO_UPLOAD_ID_REUSED(같은 ID 에 다른 파일 정보)·CHARTING_AUDIO_FAILED(새 ID 로 다시)·"
-              + "CHARTING_AUDIO_DELETED(초안 폐기로 삭제된 음성), "
+              + "CHARTING_AUDIO_EXPIRED(24시간 미접수 만료·새 ID로 다시)·"
+              + "CHARTING_AUDIO_DELETED(초안 폐기로 삭제·재생성 금지), "
               + "503 CHARTING_STORAGE_UNAVAILABLE")
   @SecurityRequirement(name = "bearer")
   @ApiResponse(responseCode = "200", description = "발급 또는 기존 자산")
@@ -84,7 +85,8 @@ public class AudioAssetController {
               + "오류: 404 CHARTING_AUDIO_NOT_FOUND, 403 CHARTING_AUDIO_NOT_OWNED, "
               + "409 CHARTING_AUDIO_NOT_UPLOADED(아직 업로드 전, 잠시 뒤 재시도)·CHARTING_AUDIO_UPLOAD_MISMATCH·"
               + "CHARTING_AUDIO_FAILED(새 clientUploadId 로 처음부터)·"
-              + "CHARTING_AUDIO_DELETED(초안 폐기로 삭제된 음성), "
+              + "CHARTING_AUDIO_EXPIRED(24시간 미접수 만료·새 ID로 다시)·"
+              + "CHARTING_AUDIO_DELETED(초안 폐기로 삭제·재생성 금지), "
               + "503 CHARTING_STORAGE_UNAVAILABLE(재시도)")
   @SecurityRequirement(name = "bearer")
   @ApiResponse(responseCode = "200", description = "READY")
