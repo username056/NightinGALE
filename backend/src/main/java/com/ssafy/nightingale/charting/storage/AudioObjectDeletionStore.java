@@ -22,8 +22,6 @@ class AudioObjectDeletionStore {
       List.of(AudioAssetStatus.UPLOAD_PENDING, AudioAssetStatus.READY, AudioAssetStatus.FAILED);
 
   /** 사람이 아닌 정리 작업이 지웠다는 감사 표시 */
-  static final String UNUSED_DELETED_BY = "system:unused-audio";
-
   private final AudioAssetRepository repository;
 
   @Transactional(readOnly = true)
@@ -49,7 +47,7 @@ class AudioObjectDeletionStore {
   @Transactional
   public int markUnusedDeleted(Instant before, Instant now) {
     return repository.markUnusedDeleted(
-        UNUSED, before, now, AudioAssetStatus.DELETED, UNUSED_DELETED_BY);
+        UNUSED, before, now, AudioAssetStatus.DELETED, AudioAsset.UNUSED_DELETED_BY);
   }
 
   @Transactional

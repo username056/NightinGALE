@@ -127,6 +127,13 @@ final class CaptureApiExamples {
        "instance": "/api/captures", "code": "CHARTING_AUDIO_DELETED"}
       """;
 
+  static final String AUDIO_EXPIRED =
+      """
+      {"type": "about:blank", "title": "Conflict", "status": 409,
+       "detail": "접수되지 않은 음성의 보존 기간이 지나 삭제되었습니다. 새 업로드 ID 로 다시 올려 주세요.",
+       "instance": "/api/captures", "code": "CHARTING_AUDIO_EXPIRED"}
+      """;
+
   static final String AUDIO_ALREADY_USED =
       """
       {"type": "about:blank", "title": "Conflict", "status": 409,

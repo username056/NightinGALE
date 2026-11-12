@@ -129,7 +129,10 @@ public class CaptureWriteService {
       throw new BusinessException(ErrorCode.CHARTING_AUDIO_NOT_OWNED);
     }
     if (audio.getStatus() == AudioAssetStatus.DELETED) {
-      throw new BusinessException(ErrorCode.CHARTING_AUDIO_DELETED);
+      throw new BusinessException(
+          audio.isUnusedExpired()
+              ? ErrorCode.CHARTING_AUDIO_EXPIRED
+              : ErrorCode.CHARTING_AUDIO_DELETED);
     }
     // READY 면 길이가 있다(ck_audio_asset_ready_duration). null 은 방어용으로 READY 아님과 같이 본다
     if (audio.getStatus() != AudioAssetStatus.READY || audio.getDurationMs() == null) {
