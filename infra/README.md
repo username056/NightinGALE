@@ -292,6 +292,37 @@ docker exec nightingale-mosquitto-1 sh -c 'mosquitto_pub -h 127.0.0.1 -u positio
 | 발행했는데 백엔드가 못 받는다 | 계정·토픽 권한을 본다. `positioning` 계정으로 `nightingale/positions` 에만 발행할 수 있다. 백엔드 로그에 `위치 버림(...)`(형식 오류, 장치 테이블에 없는 태그, 병동 없는 태그. 같은 대상은 한 번만) 이나 `MQTT position message ignored (JSON 아님)` 이 있으면 받기는 했지만 버린 것이다 |
 | 배포가 「설정 확인」에서 멈춘다 | `.env` 에 `MQTT_*_PASSWORD` 가 없다. `bash <소스>/infra/server/init-env.sh` 로 채운다 |
 
+## 시연 입구 (이상행동 판정 등)
+
+개발·시연용 API(`/api/internal/dev/**`)는 운영에서 기본으로 꺼져 있다(`NIGHTINGALE_DEV_ENABLED=false`). 켜면 새벽 2시 이상행동 판정을 기다리지 않고 웹 환자 카드의 이상 패턴을 바로 만들 수 있다(S15P31C101-745). 재생 위치·가짜 경보·Mock EMR 조작 입구도 같이 열린다.
+
+- Nginx 는 `/api/internal/` 을 밖에 열지 않는다(센서 입구 3개만 예외). PC 의 Swagger·curl 로 부르면 404 다. 서버에 SSH 로 들어가 `127.0.0.1:8080` 으로 부른다.
+- 서비스 키는 `REPLAY_SERVICE_KEY` 다. 켰는데 이 키가 비어 있으면 백엔드가 뜨지 않는다(`REPLAY 서비스 키가 설정되지 않았습니다`). 끈 상태에서는 비어 있어도 된다.
+- 시연으로 만든 하루 기록·판정은 운영 DB 에 남는다. 판정에는 재생(REPLAY) 표시가 붙는다.
+
+켜기(서버 안에서. 키는 화면에 나오지 않는다):
+
+```bash
+ENV_FILE=/srv/nightingale/.env
+sed -i '/^REPLAY_SERVICE_KEY=$/d' "$ENV_FILE"                     # 빈 줄이 있으면 지운다
+grep -q '^REPLAY_SERVICE_KEY=' "$ENV_FILE" || echo "REPLAY_SERVICE_KEY=$(openssl rand -hex 32)" >> "$ENV_FILE"
+sed -i 's/^NIGHTINGALE_DEV_ENABLED=.*/NIGHTINGALE_DEV_ENABLED=true/' "$ENV_FILE"
+```
+
+그다음 백엔드를 새로 만든다. GitLab 의 dev 최신 파이프라인에서 `deploy-backend` 를 다시 실행(Retry)하면 된다. 배포가 서버 `.env` 를 다시 읽고, 기동에 실패하면 이전 이미지로 되돌린다. `/srv/nightingale/src` 의 compose 로 직접 `up -d backend` 할 때는 그 소스가 이 변경 뒤 것인지 먼저 본다. 옛 compose 는 `REPLAY_SERVICE_KEY` 를 넘기지 않아 백엔드가 뜨지 않는다.
+
+켜졌는지 확인하고 부르기(서버 안에서):
+
+```bash
+curl -s http://127.0.0.1:8080/v3/api-docs | grep -o '/api/internal/dev/behavior/[a-z-]*' | sort -u   # scenario·run·daily-mobility 가 나오면 켜진 것
+KEY=$(grep '^REPLAY_SERVICE_KEY=' /srv/nightingale/.env | cut -d= -f2-)
+# 정상 10일 + 11일째부터 걸음이 느려지는 14일 기록을 넣고 바로 판정한다. 웹 환자 카드에 이상 패턴이 뜬다
+curl -s -X POST http://127.0.0.1:8080/api/internal/dev/behavior/scenario -H "X-Service-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"tagId":"patient-tag-01","emrPatientId":"P-0003","days":14,"declineFromDay":11}'
+```
+
+끄기: `.env` 의 `NIGHTINGALE_DEV_ENABLED=false` 로 되돌리고 같은 방법으로 백엔드를 새로 만든다. 키는 남겨 둬도 된다(끈 상태에서는 쓰이지 않는다).
+
 ## Nginx 설정을 바꿀 때
 
 CI 는 Nginx 설정을 배포하지 않는다. `nginx/` 를 바꿔 머지했으면 팀에 미리 알리고 서버에서 직접 적용한다. 소스는 2단계 1, 2 로 올린다.

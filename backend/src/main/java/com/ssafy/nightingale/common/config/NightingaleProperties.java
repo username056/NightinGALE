@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -23,7 +24,9 @@ public record NightingaleProperties(
    * 보안. permitAll 이 true 면 사용자 체인의 요청을 인증 없이 허용한다(개발용). 토큰이 오면 검증은 한다. 서비스 키 체인({@code
    * /api/internal/**})은 이 값과 상관없이 항상 키를 검사한다.
    *
-   * @param serviceKeys 서비스 ID → 서비스 키. 서비스 ID 는 {@code ServiceIds} 와 같다
+   * @param serviceKeys 서비스 ID → 서비스 키. 서비스 ID 는 {@code ServiceIds} 와 같다. 값이 빈 키는 설정하지 않은 것으로 보고 뺀다.
+   *     운영 compose 는 시연용 REPLAY 키를 비어 있어도 넘기기 때문이다. 그 서비스를 허용하는 내부 API 규칙이 있으면 SecurityConfig 가
+   *     "서비스 키가 설정되지 않았습니다"로 기동을 막는다(S15P31C101-745)
    * @param jwt 사람(간호사) 로그인 토큰
    */
   public record Security(
@@ -32,7 +35,12 @@ public record NightingaleProperties(
       @DefaultValue Jwt jwt) {
 
     public Security {
-      serviceKeys = serviceKeys == null ? Map.of() : Map.copyOf(serviceKeys);
+      serviceKeys =
+          serviceKeys == null
+              ? Map.of()
+              : serviceKeys.entrySet().stream()
+                  .filter(entry -> entry.getValue() != null && !entry.getValue().isBlank())
+                  .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
   }
 
