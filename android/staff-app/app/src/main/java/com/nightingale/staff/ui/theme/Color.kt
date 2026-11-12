@@ -22,6 +22,10 @@ val Gray50 = Color(0xFFF6F8FA)
 val White = Color(0xFFFFFFFF)
 val PageBackground = Color(0xFFFFFFFF)   // 화면 바탕. 카드는 Gray50으로 구분한다
 
+// 아주 연한 회색 바탕 위에 흰 상자를 얹어 구역을 나누는 화면(지도)용
+val SectionBackground = Color(0xFFF2F3F5)  // 연한 회색 바탕
+val CardBorder = Color(0xFFD3D8DF)         // 흰 상자 테두리. 바탕 위에서 상자가 또렷이 보이게
+
 // 하단 탭: 선택은 아이콘 모양(꽉 참/비어 있음)과 색으로 표시한다. 누르는 동안 회색 배경은 AppRoot의 TabPressRipple
 val TabSelected = Color(0xFF222222)        // 선택된 탭의 아이콘·글자
 val TabIcon = Color(0xFF333333)            // 선택 안 된 탭의 아이콘

@@ -74,12 +74,12 @@ val PagePadding = 20.dp
 val CardShape = RoundedCornerShape(18.dp)
 val PillShape = RoundedCornerShape(999.dp)
 
-/** 화면 맨 위 큰 제목. 오른쪽에 상태 칩 등을 둘 수 있다 */
+/** 화면 맨 위 큰 제목(색 [titleColor]). 오른쪽에 상태 칩 등을 둘 수 있다 */
 @Composable
-fun ScreenHeader(title: String, subtitle: String? = null, trailing: (@Composable () -> Unit)? = null) {
+fun ScreenHeader(title: String, subtitle: String? = null, titleColor: Color = Gray900, trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(horizontal = PagePadding).padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.headlineMedium, color = Gray900)
+            Text(title, style = MaterialTheme.typography.headlineMedium, color = titleColor)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Gray500, modifier = Modifier.padding(top = 2.dp))
         }
         trailing?.invoke()

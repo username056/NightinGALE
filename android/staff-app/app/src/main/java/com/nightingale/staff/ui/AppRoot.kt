@@ -58,6 +58,7 @@ import com.nightingale.staff.ui.theme.Gray500
 import com.nightingale.staff.ui.theme.Gray700
 import com.nightingale.staff.ui.theme.Red
 import com.nightingale.staff.ui.theme.RedLight
+import com.nightingale.staff.ui.theme.SectionBackground
 import com.nightingale.staff.ui.theme.TabIcon
 import com.nightingale.staff.ui.theme.TabLabel
 import com.nightingale.staff.ui.theme.TabSelected
@@ -65,7 +66,7 @@ import com.nightingale.staff.ui.theme.White
 
 /** icon은 선택됐을 때(꽉 찬 모양), outlineIcon은 선택 안 됐을 때(비어 있는 모양) */
 enum class Tab(val label: String, val icon: Int, val outlineIcon: Int) {
-    MAP("지도", R.drawable.ic_map, R.drawable.ic_map_outline),
+    MAP("홈", R.drawable.ic_house, R.drawable.ic_house_outline),   // 첫 화면(지도·환자 목록). 탭 이름은 홈
     ALERTS("경보", R.drawable.ic_bell, R.drawable.ic_bell_outline),
     DRAFTS("대화 기록", R.drawable.ic_list, R.drawable.ic_list_outline),
     SETTINGS("설정", R.drawable.ic_settings, R.drawable.ic_settings_outline),
@@ -90,7 +91,8 @@ fun AppRoot(c: AppContainer) {
     LaunchedEffect(Unit) { c.store.newEvents.collect { banner = it } }
 
     Scaffold(
-        containerColor = PageBackground,
+        // 홈 탭은 연한 회색 바탕. 위 상태 표시줄 뒤도 같은 회색으로 맞춘다
+        containerColor = if (tab == Tab.MAP) SectionBackground else PageBackground,
         bottomBar = {
             Column {
                 HorizontalDivider(color = Gray200)

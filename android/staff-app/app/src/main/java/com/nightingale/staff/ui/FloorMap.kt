@@ -41,6 +41,9 @@ import com.nightingale.staff.ui.theme.Gray100
 import com.nightingale.staff.ui.theme.Gray200
 import com.nightingale.staff.ui.theme.Gray500
 import com.nightingale.staff.ui.theme.Gray700
+import com.nightingale.staff.ui.theme.Gray300
+import com.nightingale.staff.ui.theme.Gray900
+import com.nightingale.staff.ui.theme.Red
 import com.nightingale.staff.ui.theme.RedLight
 import com.nightingale.staff.ui.theme.White
 import org.json.JSONArray
@@ -247,6 +250,9 @@ private val PageFill = PageBackground
 private val GlassColor = Color(0xFF9DBCE8)
 private val LabelColor = Gray700
 private val AnchorColor = Gray500
+private val LabelText = Gray900         // 핀 이름표 글자
+private val LabelBorder = Gray300       // 핀 이름표 테두리
+private val AlertColor = Red            // 이 색 핀은 경보 중(MapScreen 이 정한다): 이름표를 채우고 둘레에 원
 
 private fun fillFor(kind: String): Color = when (kind) {
     "stair", "exit" -> StairFill
@@ -381,25 +387,44 @@ fun FloorMapView(
             drawText(layout, topLeft = Offset(p.x - layout.size.width / 2f, p.y - layout.size.height / 2f))
         }
 
-        // ---- 마커(폰·태그 위치) ----
-        val markerStyle = TextStyle(fontFamily = Pretendard, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+        // ---- 마커(폰·태그 위치): 물방울 핀. 핀 끝이 실제 위치 ----
+        val markerStyle = TextStyle(fontFamily = Pretendard, fontSize = 11.sp, color = LabelText, fontWeight = FontWeight.Bold)
+        val headR = 9.dp.toPx()        // 핀 머리 반지름
+        val tipGap = headR * 2.1f      // 핀 끝 ~ 머리 가운데
         for (m in markers) {
             val p = toScreen(m.x, m.y)
             m.link?.let { drawLine(m.color.copy(alpha = 0.6f), p, toScreen(it.x, it.y), 2.dp.toPx()) }
-            drawCircle(m.color.copy(alpha = 0.25f), 16.dp.toPx(), p)
-            drawCircle(m.color, 7.dp.toPx(), p)
-            drawCircle(Color.White, 7.dp.toPx(), p, style = Stroke(2.dp.toPx()))
-            // 이름표: 점 위에 둥근 배경 + 흰 글자
-            val layout = textMeasurer.measure(m.label, markerStyle)
-            val padX = 6.dp.toPx()
+            val alert = m.color == AlertColor
+            if (alert) drawCircle(m.color.copy(alpha = 0.22f), 20.dp.toPx(), p)   // 경보 중이면 둘레에 옅은 원
+            val head = Offset(p.x, p.y - tipGap)
+            val pin = pinPath(p, head, headR)
+            drawPath(pin, m.color)
+            drawPath(pin, Color.White, style = Stroke(1.5.dp.toPx()))
+            drawCircle(Color.White, headR * 0.42f, head)
+            // 이름표: 핀 위에 흰 둥근 바탕 + 진한 글자. 경보 중이면 핀 색 바탕 + 흰 글자
+            val layout = textMeasurer.measure(m.label, if (alert) markerStyle.copy(color = Color.White) else markerStyle)
+            val padX = 8.dp.toPx()
             val padY = 3.dp.toPx()
             val bw = layout.size.width + padX * 2
             val bh = layout.size.height + padY * 2
-            val top = p.y - 12.dp.toPx() - bh
-            drawRoundRect(m.color, Offset(p.x - bw / 2f, top), Size(bw, bh), CornerRadius(bh / 2f))
+            val top = head.y - headR - 5.dp.toPx() - bh
+            val radius = CornerRadius(bh / 2f)
+            drawRoundRect(if (alert) m.color else Color.White, Offset(p.x - bw / 2f, top), Size(bw, bh), radius)
+            if (!alert) drawRoundRect(LabelBorder, Offset(p.x - bw / 2f, top), Size(bw, bh), radius, style = Stroke(1.dp.toPx()))
             drawText(layout, topLeft = Offset(p.x - layout.size.width / 2f, top + padY))
         }
     }
+}
+
+/**
+ * 물방울 핀: 끝(tip)에서 머리 원(head, r)에 그은 두 접선 + 위쪽 원호.
+ * 접점은 머리 가운데에서 끝 방향(아래, 90°) ± acos(r / d) 자리. 원호는 왼쪽 접점에서 위를 돌아 오른쪽 접점까지
+ */
+private fun pinPath(tip: Offset, head: Offset, r: Float): Path = Path().apply {
+    val phi = Math.toDegrees(kotlin.math.acos((r / (tip.y - head.y)).toDouble())).toFloat()
+    moveTo(tip.x, tip.y)
+    arcTo(Rect(head, r), 90f + phi, 360f - 2 * phi, false)
+    close()
 }
 
 private fun polygonPath(points: List<Offset>): Path = Path().apply {
