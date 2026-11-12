@@ -37,7 +37,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 병동 목록과 배치 등록·조회·설정값 변경. 기본 배치(ward-3, 공통 도면 lab-2026-11-09-v4)는 V13 마이그레이션이 넣는다.
+ * 병동 목록과 배치 등록·조회·설정값 변경. 기본 배치(ward-3, 공통 도면 lab-2026-11-09-v4)는 V13 마이그레이션이 넣고, 병실 이름(221호·222호)은
+ * V17 이 바꾼다.
  *
  * <p>DB 를 다른 테스트와 같이 쓰므로 등록하는 테스트는 병동을 새로 만들어 쓴다. 등록·설정값 변경은 그 병동 수간호사 토큰으로 부른다.
  */
@@ -95,8 +96,10 @@ class LayoutApiTest extends AbstractIntegrationTest {
                     "lounge",
                     "stairs",
                     "toilet")))
-        .andExpect(jsonPath("$.zones[1].label").value("305호"))
-        .andExpect(jsonPath("$.zones[1].roomName").value("305호"))
+        .andExpect(jsonPath("$.zones[0].label").value("222호"))
+        .andExpect(jsonPath("$.zones[0].roomName").value("222호"))
+        .andExpect(jsonPath("$.zones[1].label").value("221호"))
+        .andExpect(jsonPath("$.zones[1].roomName").value("221호"))
         .andExpect(jsonPath("$.plan.walls", hasSize(17)))
         .andExpect(jsonPath("$.plan.openings[2].kind").value("double"))
         .andExpect(jsonPath("$.mapTransform.rotDeg").value(180.0))

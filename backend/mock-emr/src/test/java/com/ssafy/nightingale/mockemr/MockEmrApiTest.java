@@ -104,8 +104,8 @@ class MockEmrApiTest {
         .perform(get("/api/patients").param("wardId", "ward-3"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$", hasSize(4)))
-        .andExpect(jsonPath("$[*].emrPatientId", contains("P-0003", "P-0004", "P-0002", "P-0001")))
-        .andExpect(jsonPath("$[0].roomName").value("303호"))
+        .andExpect(jsonPath("$[*].emrPatientId", contains("P-0002", "P-0001", "P-0003", "P-0004")))
+        .andExpect(jsonPath("$[0].roomName").value("221호"))
         .andExpect(jsonPath("$[0].bedNo").value(1))
         .andExpect(jsonPath("$[0].wardId").value("ward-3"));
   }
@@ -114,8 +114,8 @@ class MockEmrApiTest {
   void listWritesDatesAsIsoStrings() throws Exception {
     mockMvc
         .perform(get("/api/patients").param("wardId", "ward-3"))
-        .andExpect(jsonPath("$[0].birthDate").value("1941-03-02"))
-        .andExpect(jsonPath("$[0].admittedAt").value("2026-10-01"))
+        .andExpect(jsonPath("$[0].birthDate").value("1944-11-02"))
+        .andExpect(jsonPath("$[0].admittedAt").value("2026-08-20"))
         .andExpect(jsonPath("$[0].updatedAt").value("2026-10-28T00:00:00Z"))
         .andExpect(jsonPath("$[0].status").value("ADMITTED"));
   }

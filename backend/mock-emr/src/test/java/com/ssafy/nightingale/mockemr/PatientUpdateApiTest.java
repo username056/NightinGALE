@@ -41,7 +41,7 @@ class PatientUpdateApiTest {
         .perform(patch("P-0001", "{\"bedNo\":3}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.bedNo").value(3))
-        .andExpect(jsonPath("$.roomName").value("305호"))
+        .andExpect(jsonPath("$.roomName").value("221호"))
         .andExpect(jsonPath("$.fallHighRisk").value(true))
         .andExpect(jsonPath("$.status").value("ADMITTED"))
         .andExpect(jsonPath("$.updatedAt").value(not(SEED_UPDATED_AT)));
@@ -75,7 +75,7 @@ class PatientUpdateApiTest {
   @Test
   void sameValuesKeepUpdatedAt() throws Exception {
     mockMvc
-        .perform(patch("P-0003", "{\"roomName\":\"303호\",\"bedNo\":1}"))
+        .perform(patch("P-0003", "{\"roomName\":\"222호\",\"bedNo\":1}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.updatedAt").value(SEED_UPDATED_AT));
   }
