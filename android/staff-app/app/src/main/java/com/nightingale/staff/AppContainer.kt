@@ -66,6 +66,12 @@ class AppContainer private constructor(context: Context) {
     val link = TagLink(appContext)
     /** 웹·위치 서버와 같은 공통 도면(frontend/src/mocks/data/lab-layout.json 복사본). 서버 좌표(m)가 그대로 찍힌다 */
     val map: FloorMap = FloorMapLoader.load(appContext, "lab-layout.json")
+    /** 병동 고르기에 따른 지도. 2병동은 위 공통 도면(환자·위치가 있는 병동), 1·3병동은 화면 시연용으로 무작위 생성한 도면(앵커 없음) */
+    val wardMaps: Map<String, FloorMap> = mapOf(
+        "1병동" to FloorMapLoader.load(appContext, "ward1-layout.json"),
+        "2병동" to map,
+        "3병동" to FloorMapLoader.load(appContext, "ward3-layout.json"),
+    )
 
     init {
         // 새 경보 → 소리·진동 (앱이 켜져 있을 때만. 푸시는 2차)

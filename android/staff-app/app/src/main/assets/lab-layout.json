@@ -1,5 +1,5 @@
 {
-  "_comment": "실험실 도면. 웹(labLayout.ts)과 ng-relay(--layout, 벽 통과 검사)가 같이 읽는다. 지도 좌표 m, y 위로. 양옆 날개(휴게실·비상계단, 화장실)는 room_ver1.png 비율로 잡은 대략값",
+  "_comment": "실험실 도면. 웹(labLayout.ts)과 ng-relay(--layout, 벽 통과 검사)가 같이 읽는다. 지도 좌표 m, y 위로. 양옆 날개(휴게실·비상계단, 화장실)는 room_ver1.png 비율로 잡은 대략값. 앱 복사본만 방 이름이 다르다(room-303 → 222호, room-101 → 221호, 앱 2병동 환자 목록과 맞춤). 다시 복사하면 이 두 이름을 다시 고친다",
   "configVersion": "lab-2026-11-09-v4",
   "mapTransform": {
     "_comment": "앵커 좌표 → 지도 좌표: X = tx + cos(rot)x − sin(rot)y, Y = ty + sin(rot)x + cos(rot)y",
@@ -17,7 +17,7 @@
     {
       "id": "room-303",
       "kind": "room",
-      "label": "303호",
+      "label": "222호",
       "polygon": [
         [0, 0],
         [7.3, 0],
@@ -28,7 +28,7 @@
     {
       "id": "room-101",
       "kind": "room",
-      "label": "305호",
+      "label": "221호",
       "polygon": [
         [7.3, 0],
         [14.6, 0],

@@ -43,28 +43,37 @@ class FakeApi(
         Patient("P-0003", "이말순", "room-222", "222호", "1번 침상", true, "33:35"),
         Patient("P-0004", "최용갑", "room-223", "223호", "1번 침상", false, null),
     )
-    // 좌표계: 221호 왼쪽 아래 꼭짓점이 원점(0, 0), x 오른쪽, y 위로, 단위 m. 지도 map_ward.json의 originUnit·yUp과 같다
+    // 좌표계: 앱 2병동 지도(assets/lab-layout.json, 공통 도면)와 같다. 단위 m, x 오른쪽, y 위로.
+    // 221호 = 도면 오른쪽 병실(room-101 자리), 222호 = 왼쪽 병실(room-303 자리). 223호는 지도에 없는 방이라 좌표가 지도 밖이다
     private val layout = WardLayout(
-        configVersion = "ssafy-2f-01", unit = "m", bounds = listOf(-7.6, -16.0, 20.0, 10.6),
+        configVersion = "lab-2026-11-09-v4", unit = "m", bounds = listOf(-4.9, 0.0, 19.5, 13.6),
         zones = listOf(
-            Zone("room-221", "room", "221호", listOf(listOf(0.0, 0.0), listOf(20.0, 0.0), listOf(20.0, 10.6), listOf(0.0, 10.6))),
-            Zone("room-222", "room", "222호", listOf(listOf(3.2, -8.8), listOf(10.4, -8.8), listOf(10.4, -3.2), listOf(3.2, -3.2))),
+            Zone("room-221", "room", "221호", listOf(listOf(7.3, 0.0), listOf(14.6, 0.0), listOf(14.6, 8.1), listOf(7.3, 8.1))),
+            Zone("room-222", "room", "222호", listOf(listOf(0.0, 0.0), listOf(7.3, 0.0), listOf(7.3, 8.1), listOf(0.0, 8.1))),
             Zone("room-223", "room", "223호", listOf(listOf(3.2, -16.0), listOf(10.4, -16.0), listOf(10.4, -8.8), listOf(3.2, -8.8))),
-            Zone("corridor", "corridor", "복도", listOf(listOf(-7.6, -3.2), listOf(20.0, -3.2), listOf(20.0, 0.0), listOf(-7.6, 0.0))),
+            Zone("corridor", "corridor", "복도", listOf(listOf(0.0, 8.1), listOf(19.5, 8.1), listOf(19.5, 10.6), listOf(0.0, 10.6))),
         ),
-        anchors = listOf(Anchor("anchor-A", 0.4, 10.2), Anchor("anchor-B", 19.6, 10.2), Anchor("anchor-C", 10.0, 0.4)),
+        // 공통 도면 앵커 실측값을 mapTransform(tx 14.3, ty 7.75, 180°)으로 옮긴 자리
+        anchors = listOf(Anchor("anchor-A", 14.3, 7.75), Anchor("anchor-B", 10.2, 8.09), Anchor("anchor-C", 11.5, 0.0)),
         beds = listOf(
-            Bed("bed-221-1", "room-221", "1번 침상", 4.4, 6.6, 1.0),
-            Bed("bed-221-2", "room-221", "2번 침상", 14.4, 6.6, 1.0),
-            Bed("bed-222-1", "room-222", "1번 침상", 6.4, -5.9, 1.0),
+            Bed("bed-221-1", "room-221", "1번 침상", 9.2, 4.0, 1.0),
+            Bed("bed-221-2", "room-221", "2번 침상", 12.7, 4.0, 1.0),
+            Bed("bed-222-1", "room-222", "1번 침상", 3.6, 4.0, 1.0),
             Bed("bed-223-1", "room-223", "1번 침상", 6.4, -12.4, 1.0),
         ),
     )
     private val positions = mutableMapOf(
-        "33:33" to doubleArrayOf(4.4, 6.1),
-        "33:34" to doubleArrayOf(14.4, 5.6),
-        "33:35" to doubleArrayOf(6.4, -6.4),
-        "nurse1" to doubleArrayOf(-4.6, -1.4),
+        "33:33" to doubleArrayOf(9.2, 4.6),
+        "33:34" to doubleArrayOf(12.7, 4.6),
+        "33:35" to doubleArrayOf(3.6, 4.6),
+        "nurse1" to doubleArrayOf(4.0, 9.35),
+    )
+    /** 위치가 흔들려도 벗어나지 않는 상자 [minX, minY, maxX, maxY](m). 환자는 자기 병실(벽에서 0.6m 안쪽), 간호사는 복도 */
+    private val roam = mapOf(
+        "33:33" to doubleArrayOf(7.9, 0.6, 14.0, 7.5),
+        "33:34" to doubleArrayOf(7.9, 0.6, 14.0, 7.5),
+        "33:35" to doubleArrayOf(0.6, 0.6, 6.7, 7.5),
+        "nurse1" to doubleArrayOf(0.5, 8.6, 19.0, 10.1),
     )
     private val events = mutableListOf<SafetyEvent>()
     /** 경보 확인자·확인 시각(staffId to ISO 시각). 앱 SafetyEvent 에는 없는 값이라 따로 둔다 */
@@ -92,8 +101,9 @@ class FakeApi(
             while (true) {
                 delay(1000)
                 for ((id, xy) in positions) {
-                    xy[0] = (xy[0] + Random.nextDouble(-0.3, 0.3)).coerceIn(-7.1, 19.5)
-                    xy[1] = (xy[1] + Random.nextDouble(-0.3, 0.3)).coerceIn(-15.5, 10.1)
+                    val box = roam.getValue(id)
+                    xy[0] = (xy[0] + Random.nextDouble(-0.3, 0.3)).coerceIn(box[0], box[2])
+                    xy[1] = (xy[1] + Random.nextDouble(-0.3, 0.3)).coerceIn(box[1], box[3])
                     val isNurse = id == "nurse1"
                     emit(
                         "position.updated",

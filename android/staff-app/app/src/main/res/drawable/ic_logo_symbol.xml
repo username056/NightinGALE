@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  로고 기호(십자 테두리 + 심전도 선) 완성 모양. 555x524 비율, 55.5 x 52.4dp.
+  조각(ic_logo_symbol_cross / _line)을 겹쳐 그린다. 앱 아이콘(ic_launcher_foreground)이 쓴다
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/ic_logo_symbol_cross" />
+    <item android:drawable="@drawable/ic_logo_symbol_line" />
+</layer-list>
