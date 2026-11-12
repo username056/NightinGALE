@@ -19,6 +19,9 @@ nightingale:
     service-keys:
       "[FALL_AI]": ${FALL_AI_SERVICE_KEY}
       "[GATEWAY]": ${GATEWAY_SERVICE_KEY}
+      # 시연 입구(nightingale.dev.enabled=true 일 때 /api/internal/dev/**)용. 선택이라 비어도 된다 → 빈 키는 설정 안 한 것으로 본다.
+      #   시연 입구를 켰는데 비어 있으면 기동 실패(S15P31C101-745)
+      "[REPLAY]": ${REPLAY_SERVICE_KEY:}
   storage:
     endpoint: ${S3_ENDPOINT}
     # 외부 공개 저장소 주소. 인프라와 합의 전이라 기본값을 비워 둠 → 비어 있으면 업로드 URL 발급만 503, 기동은 정상
