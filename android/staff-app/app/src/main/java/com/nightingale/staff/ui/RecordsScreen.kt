@@ -96,7 +96,7 @@ private fun CaptureCard(v: VisitCapture, patientName: String, draft: Draft?, onO
             when (v.status) {
                 CaptureStatus.DONE, CaptureStatus.SENT -> Pill(v.status.label, GreenLight, Green)
                 CaptureStatus.WAITING, CaptureStatus.PROCESSING, CaptureStatus.SENDING -> Pill(v.status.label, BlueLight, Blue)
-                CaptureStatus.NO_SPEECH -> Pill(v.status.label, Gray100, Gray700)
+                CaptureStatus.CANCELLED, CaptureStatus.NO_SPEECH -> Pill(v.status.label, Gray100, Gray700)
                 CaptureStatus.MODEL_MISSING, CaptureStatus.FAILED, CaptureStatus.SEND_FAILED -> Pill(v.status.label, RedLight, Red)
             }
         },

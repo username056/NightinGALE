@@ -266,7 +266,7 @@ class FakeApi(
     // 음성은 어디에도 보내지 않는다. READY 로 답해 앱이 파일 올리기를 건너뛴다. 같은 clientUploadId 는 같은 자산(AudioAssetService)
     override suspend fun createAudioUpload(body: AudioUploadCreateRequest): AudioUploadCreateResponse {
         audioByClientUploadId[body.clientUploadId]?.let { id ->
-            if (audioAssets[id] == DELETED) throw ApiException(409, "삭제된 음성 (CHARTING_AUDIO_DELETED)")
+            if (audioAssets[id] == DELETED) throw ApiException(409, "CHARTING_AUDIO_DELETED", "삭제된 음성 (CHARTING_AUDIO_DELETED)")
             return AudioUploadCreateResponse(id, READY)
         }
         val id = UUID.randomUUID().toString()
@@ -301,8 +301,8 @@ class FakeApi(
         val audioAssetId = o.get("audio")?.takeIf { it.isJsonObject }?.asJsonObject?.str("audioAssetId")
         if (audioAssetId != null) {
             // 가짜 서버는 앱을 다시 켜면 비어서 처음 보는 음성 ID 는 받아 준다(실서버는 404)
-            if (audioAssets[audioAssetId] == DELETED) throw ApiException(409, "삭제된 음성 (CHARTING_AUDIO_DELETED)")
-            if (captures.values.any { it.audioAssetId == audioAssetId }) throw ApiException(409, "이미 접수에 쓴 음성 (CHARTING_AUDIO_ALREADY_USED)")
+            if (audioAssets[audioAssetId] == DELETED) throw ApiException(409, "CHARTING_AUDIO_DELETED", "삭제된 음성 (CHARTING_AUDIO_DELETED)")
+            if (captures.values.any { it.audioAssetId == audioAssetId }) throw ApiException(409, "CHARTING_AUDIO_ALREADY_USED", "이미 접수에 쓴 음성 (CHARTING_AUDIO_ALREADY_USED)")
         }
         val followup = alertId != null && attachFollowup(alertId, tags)
         val c = FakeCapture(
@@ -318,10 +318,10 @@ class FakeApi(
     /** 낙상 후속 기록 대상 경보 검사(CaptureWriteService.attachFollowup). 이 접수를 후속 기록으로 붙일지 */
     private fun attachFollowup(alertId: String, candidateTagIds: List<String>): Boolean {
         val e = events.firstOrNull { it.id == alertId } ?: throw ApiException(404, "경보 없음 (ALERT_NOT_FOUND)")
-        if (!isFallKind(e.kind)) throw ApiException(409, "낙상 경보가 아님 (CHARTING_ALERT_NOT_FALL_TYPE)")
-        if (e.result == NOT_FALL) throw ApiException(409, "낙상 아님으로 확인된 경보 (CHARTING_ALERT_NOT_FALL)")
+        if (!isFallKind(e.kind)) throw ApiException(409, "CHARTING_ALERT_NOT_FALL_TYPE", "낙상 경보가 아님 (CHARTING_ALERT_NOT_FALL_TYPE)")
+        if (e.result == NOT_FALL) throw ApiException(409, "CHARTING_ALERT_NOT_FALL", "낙상 아님으로 확인된 경보 (CHARTING_ALERT_NOT_FALL)")
         if (e.emrPatientId.isBlank() && (e.tagId == null || e.tagId !in candidateTagIds)) {
-            throw ApiException(409, "경보 태그가 후보 태그에 없음 (CHARTING_ALERT_TAG_MISMATCH)")
+            throw ApiException(409, "CHARTING_ALERT_TAG_MISMATCH", "경보 태그가 후보 태그에 없음 (CHARTING_ALERT_TAG_MISMATCH)")
         }
         return captures.values.none { it.alertId == alertId && it.templateType == FALL_FOLLOWUP }
     }

@@ -21,6 +21,13 @@ class CaptureRestoreTest {
     private fun card(id: String, status: CaptureStatus, captureId: String? = null) =
         VisitCapture(id = id, emrPatientId = "P-1", startedAt = "2026-11-11T01:00:00Z", status = status, captureId = captureId)
 
+    @Test fun cancelledCardStaysVisibleAndIsNotResumed() {
+        val plan = CaptureRestore.plan(listOf(card("a.m4a", CaptureStatus.CANCELLED)), emptyList()) { true }
+
+        assertEquals(CaptureStatus.CANCELLED, plan.cards.single().status)
+        assertTrue(plan.resume.isEmpty())
+    }
+
     @Test fun unsentRecordingIsResumedWithItsSavedIds() {
         val rec = record("a.m4a", alertId = "alert-1")
         val plan = CaptureRestore.plan(listOf(card("a.m4a", CaptureStatus.SEND_FAILED)), listOf(rec)) { true }

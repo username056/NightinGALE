@@ -41,9 +41,9 @@
 
 | 요청 | 재시도 방법 |
 | --- | --- |
-| 업로드 URL 발급 | 같은 `clientUploadId`와 같은 파일 정보로 호출한다. PENDING이면 새 URL, READY면 기존 상태를 받는다. |
-| 업로드 완료 | 같은 요청을 다시 보낼 수 있다. 업로드 전 `409`와 저장소 `503`은 재시도하고, 검증 실패는 새 `clientUploadId`로 시작한다. |
-| 구술 접수 | 같은 직원이 같은 `clientCaptureId`로 재전송하면 최초 `captureId`를 받는다. 음성·ID를 새로 만들지 않는다. |
+| 업로드 URL 발급 | 일반 재시도는 같은 `clientUploadId`와 같은 파일 정보로 호출한다. PENDING이면 새 URL, READY면 기존 상태를 받는다. `CHARTING_AUDIO_EXPIRED`·`CHARTING_AUDIO_FAILED`·`CHARTING_AUDIO_UPLOAD_ID_REUSED`는 새 `clientUploadId`로 다시 올리고, 초안 폐기인 `CHARTING_AUDIO_DELETED`는 다시 만들지 않는다. |
+| 업로드 완료 | 같은 요청을 다시 보낼 수 있다. 업로드 전 `409`와 저장소 `503`은 재시도한다. `CHARTING_AUDIO_FAILED`·24시간 미접수 만료(`CHARTING_AUDIO_EXPIRED`)만 새 `clientUploadId`로 시작한다. 초안 폐기(`CHARTING_AUDIO_DELETED`)는 다시 만들지 않는다. |
+| 구술 접수 | 같은 직원이 같은 `clientCaptureId`로 재전송하면 최초 `captureId`를 받는다. `CHARTING_AUDIO_EXPIRED`이면 `clientCaptureId`는 유지하고 새 `clientUploadId`로 음성을 다시 올린 뒤 접수한다. `CHARTING_AUDIO_DELETED`이면 폐기된 기록이 되살아나지 않도록 중단한다. |
 | 초안 수정·확정·폐기 | 최신 `version`을 사용한다. `409`면 초안을 다시 조회한 뒤 사용자에게 충돌을 알린다. |
 | EMR 자동 전송 | 서버가 재시도한다. `SEND_UNKNOWN`만 `/resend`할 수 있으며 같은 `externalId`를 유지한다. `SEND_FAILED`는 수동 복사 대상이다. |
 | 직접 간호기록 | `503`이면 내용을 바꾸지 않고 같은 `clientRecordId`로 재전송한다. 새 ID를 사용하면 중복될 수 있다. |
