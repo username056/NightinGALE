@@ -61,9 +61,23 @@ object FollowupAlertMatcher {
         .maxByOrNull { parse(it.occurredAt) ?: Instant.EPOCH }
         ?.id
 
-    /** "낙상 아님"을 누른 경보로 지울 녹음인지. 낙상 계열 경보이고 같은 대상(환자·태그)일 때만 */
+    /** NOT_FALL로 지울 진행 중 녹음인지. 낙상 계열 경보이고 같은 환자·태그일 때만이다. */
     fun cancelsRecording(e: SafetyEvent, recordingPatientId: String?, tag: String?): Boolean =
         isFallKind(e.kind) && sameTarget(e, recordingPatientId, tag)
+
+    /** 재연결 때 받은 과거 NOT_FALL이 새 방문 녹음을 지우지 않도록 종료 시각도 확인한다. */
+    fun cancelsActiveRecording(
+        e: SafetyEvent,
+        recordingPatientId: String?,
+        tag: String?,
+        recordingStartedAtMs: Long?,
+        tolerance: Duration = CLOCK_TOLERANCE,
+    ): Boolean {
+        if (!cancelsRecording(e, recordingPatientId, tag)) return false
+        val began = recordingStartedAtMs ?: return true
+        val closed = parse(e.closedAt)?.toEpochMilli() ?: return true
+        return closed >= began - tolerance.toMillis()
+    }
 
     private fun parse(s: String?): Instant? = s?.let { runCatching { Instant.parse(it) }.getOrNull() }
 }

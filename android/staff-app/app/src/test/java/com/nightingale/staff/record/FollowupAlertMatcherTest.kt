@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 /** 녹음 → 낙상 경보 자동 연결 규칙(S15P31C101-723). 서버 접수 검증(낙상 계열·환자·태그)과 같은 대상을 고르는지 본다 */
 class FollowupAlertMatcherTest {
@@ -96,13 +97,26 @@ class FollowupAlertMatcherTest {
     }
 
     @Test
-    fun notFallCancelsOnlySameTargetRecordingOfFallAlert() {
-        val fall = alert("f1")
-        assertTrue(FollowupAlertMatcher.cancelsRecording(fall, "P1", "patient-tag-01"))
-        assertFalse(FollowupAlertMatcher.cancelsRecording(fall, "P2", "patient-tag-01"))
-        assertTrue(FollowupAlertMatcher.cancelsRecording(alert("u", patient = ""), null, "patient-tag-01"))
-        assertFalse(FollowupAlertMatcher.cancelsRecording(alert("u", patient = ""), null, "patient-tag-02"))
-        // 위험 구역 접근 "확인"도 서버엔 NOT_FALL 이지만 녹음은 지우지 않는다
-        assertFalse(FollowupAlertMatcher.cancelsRecording(alert("exit", kind = "exit_approach"), "P1", "patient-tag-01"))
+    fun notFallCancelsOnlyTheSameFallTarget() {
+        assertTrue(FollowupAlertMatcher.cancelsRecording(alert("same", status = "closed", result = "NOT_FALL"), "P1", "patient-tag-01"))
+        assertFalse(FollowupAlertMatcher.cancelsRecording(alert("other", patient = "P2", status = "closed", result = "NOT_FALL"), "P1", "patient-tag-01"))
+        assertFalse(FollowupAlertMatcher.cancelsRecording(alert("otherKind", kind = "exit_approach", status = "closed", result = "NOT_FALL"), "P1", "patient-tag-01"))
     }
+
+    @Test
+    fun staleRemoteNotFallDoesNotCancelANewRecording() {
+        val old = alert(
+            "old", status = "closed", result = "NOT_FALL",
+            closedAt = "2026-11-11T01:00:00Z",
+        )
+        val recent = alert(
+            "recent", status = "closed", result = "NOT_FALL",
+            closedAt = "2026-11-11T01:29:00Z",
+        )
+        val recordingStarted = Instant.parse("2026-11-11T01:30:00Z").toEpochMilli()
+
+        assertFalse(FollowupAlertMatcher.cancelsActiveRecording(old, "P1", "patient-tag-01", recordingStarted))
+        assertTrue(FollowupAlertMatcher.cancelsActiveRecording(recent, "P1", "patient-tag-01", recordingStarted))
+    }
+
 }

@@ -40,7 +40,7 @@ import kotlin.math.ceil
 
 enum class CaptureStatus(val label: String) {
     WAITING("대기"), PROCESSING("처리 중"), DONE("완료"), SENDING("전송 중"), SENT("접수됨"), SEND_FAILED("전송 실패"),
-    NO_SPEECH("말소리 없음"), MODEL_MISSING("모델 없음"), FAILED("실패"),
+    CANCELLED("취소됨"), NO_SPEECH("말소리 없음"), MODEL_MISSING("모델 없음"), FAILED("실패"),
 }
 
 /** 방문 녹음 한 건의 음성 처리 상태. 대화 기록 탭 카드. 폰(captures.json)에 저장해 앱을 껐다 켜도 남는다 */
@@ -111,7 +111,7 @@ class CaptureQueue(
         val tagCode: String?,
         @Volatile var alertId: String?,
         @Volatile var targetResolved: Boolean,
-        val clientUploadId: String = UUID.randomUUID().toString(),
+        @Volatile var clientUploadId: String = UUID.randomUUID().toString(),
         val clientCaptureId: String = UUID.randomUUID().toString(),
     ) {
         fun toRecord(id: String) = PendingSendRecord(
@@ -170,7 +170,7 @@ class CaptureQueue(
         queue.trySend(QueuedRecording(r, tag, alertId, targetResolved = ready))
     }
 
-    /** NOT_FALL 처리된 경보의 아직 접수되지 않은 녹음을 큐·원본·화면에서 모두 없앤다. */
+    /** NOT_FALL 처리된 경보의 아직 접수되지 않은 녹음·원본을 버리고 화면에는 취소 사유를 남긴다. */
     fun cancelFollowup(alertId: String) {
         val now = System.currentTimeMillis()
         cancelledFollowups.entries.removeIf { now - it.value > CANCELLED_TTL_MS }
@@ -178,7 +178,7 @@ class CaptureQueue(
         pending.entries.filter { it.value.alertId == alertId }.forEach { (id, send) ->
             dropPending(id)
             scope.launch { discardOriginal(send.recording) }
-            remove(id)
+            set(id) { it.copy(status = CaptureStatus.CANCELLED, message = "${send.summary} · 낙상 아님으로 취소됨") }
         }
     }
 
@@ -224,11 +224,23 @@ class CaptureQueue(
 
     /** 미전송 목록을 파일에 쓴다. 쓰는 순간의 pending 을 그대로 써 늦게 쓴 쪽이 최신이다 */
     private fun persistPending() {
-        scope.launch(Dispatchers.IO) {
-            pendingLock.withLock {
-                try {
-                    pendingStore.save(pending.entries.map { (id, p) -> p.toRecord(id) })
-                } catch (e: Exception) { Log.w(TAG, "pending-sends.json 저장 실패", e) }
+        scope.launch {
+            try {
+                persistPendingNow()
+            } catch (_: Exception) {
+                // 다음 상태 변경 때 다시 저장한다. root launch 밖으로 예외를 보내 앱을 종료하지 않는다.
+            }
+        }
+    }
+
+    /** 업로드 ID 교체는 다음 네트워크 요청 전에 디스크에도 확정해야 앱 종료 뒤 삭제된 ID로 돌아가지 않는다. */
+    private suspend fun persistPendingNow() = withContext(Dispatchers.IO) {
+        pendingLock.withLock {
+            try {
+                pendingStore.save(pending.entries.map { (id, p) -> p.toRecord(id) })
+            } catch (e: Exception) {
+                Log.w(TAG, "pending-sends.json 저장 실패", e)
+                throw e
             }
         }
     }
@@ -304,7 +316,7 @@ class CaptureQueue(
         val r = queued.recording
         val id = r.file.name
         if (cancelled(queued.alertId)) {
-            remove(id)
+            set(id) { it.copy(status = CaptureStatus.CANCELLED, message = "낙상 아님으로 취소됨") }
             discardOriginal(r)
             return
         }
@@ -321,7 +333,7 @@ class CaptureQueue(
             when (outcome) {
                 is CaptureOutcome.Success -> {
                     if (cancelled(queued.alertId)) {
-                        remove(id)
+                        set(id) { it.copy(status = CaptureStatus.CANCELLED, message = "낙상 아님으로 취소됨") }
                         discardOriginal(r)
                         return
                     }
@@ -382,9 +394,7 @@ class CaptureQueue(
         }
         // 업로드 전에 확인해 쓰이지 않을 음성을 올리지 않는다. 업로드 도중 취소된 음성은 서버가 하루 뒤 지운다
         if (cancelled(p.alertId)) {
-            dropPending(id)
-            remove(id)
-            discardOriginal(r)
+            discardCancelled(id, p)
             return
         }
         // 서버 업로드 허용 형식이 아니면 처리 결과만 남긴다 (시연용 wav)
@@ -397,35 +407,103 @@ class CaptureQueue(
         }
         set(id) { it.copy(status = CaptureStatus.SENDING, message = p.summary) }
         val server = api()
-        try {
-            val captureId: String? = withContext(Dispatchers.IO) {
-                val checksum = sha256Base64(r.file)
-                val durationMs = p.audioDurationMs
-                val asset = server.createAudioUpload(AudioUploadCreateRequest(p.clientUploadId, mime, r.file.length(), checksum))
-                if (asset.status != "READY") {
-                    server.uploadAudio(asset.uploadUrl!!, asset.uploadHeaders.orEmpty(), r.file)
-                    server.completeAudioUpload(asset.audioAssetId, AudioUploadCompleteRequest(checksum, durationMs))
+        var audioIdReset = false
+        var changedToRounding = false
+        while (true) {
+            try {
+                val captureId: String? = withContext(Dispatchers.IO) {
+                    val checksum = sha256Base64(r.file)
+                    val durationMs = p.audioDurationMs
+                    val asset = server.createAudioUpload(AudioUploadCreateRequest(p.clientUploadId, mime, r.file.length(), checksum))
+                    if (asset.status != "READY") {
+                        server.uploadAudio(asset.uploadUrl!!, asset.uploadHeaders.orEmpty(), r.file)
+                        server.completeAudioUpload(asset.audioAssetId, AudioUploadCompleteRequest(checksum, durationMs))
+                    }
+                    if (cancelled(p.alertId)) return@withContext null
+                    server.submitCapture(captureBody(p, asset.audioAssetId)).captureId
                 }
-                if (cancelled(p.alertId)) return@withContext null
-                server.submitCapture(captureBody(p, asset.audioAssetId)).captureId
-            }
-            if (captureId == null) {
+                if (captureId == null) {
+                    discardCancelled(id, p)
+                    return
+                }
+                Log.i(TAG, "$id 접수 captureId=$captureId")
+                // 카드를 접수됨으로 먼저 남긴다. 그 사이 꺼지면 다음 시작 때 카드를 보고 미전송 기록·원본만 지운다
+                set(id) { it.copy(status = CaptureStatus.SENT, captureId = captureId, message = "${p.summary} · 접수됨") }
                 dropPending(id)
-                remove(id)
+                scope.launch { pollDraft(id, captureId, p.summary) }
                 discardOriginal(r)
                 return
+            } catch (e: Exception) {
+                Log.w(TAG, "$id 전송 실패", e)
+                when (captureFailureAction(e)) {
+                    CaptureFailureAction.CANCEL -> {
+                        discardCancelled(id, p)
+                        return
+                    }
+                    CaptureFailureAction.RESET_AUDIO -> {
+                        // 원격 NOT_FALL 신호가 먼저 pending을 지웠다면 새 음성을 만들지 않는다.
+                        if (pending[id] !== p || cancelled(p.alertId)) {
+                            discardCancelled(id, p)
+                            return
+                        }
+                        if (!audioIdReset) {
+                            audioIdReset = true
+                            p.clientUploadId = UUID.randomUUID().toString()
+                            try {
+                                persistPendingNow()
+                            } catch (saveError: Exception) {
+                                set(id) {
+                                    it.copy(
+                                        status = CaptureStatus.SEND_FAILED,
+                                        message = "${p.summary} · 새 업로드 ID 저장 실패: ${saveError.message.orEmpty()}",
+                                    )
+                                }
+                                return
+                            }
+                            Log.i(TAG, "$id 삭제/실패 음성 자산을 새 clientUploadId로 재업로드")
+                            continue
+                        }
+                    }
+                    CaptureFailureAction.ROUNDING -> {
+                        if (!changedToRounding && p.alertId != null) {
+                            changedToRounding = true
+                            p.alertId = null
+                            p.targetResolved = true
+                            try {
+                                persistPendingNow()
+                            } catch (saveError: Exception) {
+                                set(id) {
+                                    it.copy(
+                                        status = CaptureStatus.SEND_FAILED,
+                                        message = "${p.summary} · 라운딩 전환 저장 실패: ${saveError.message.orEmpty()}",
+                                    )
+                                }
+                                return
+                            }
+                            Log.i(TAG, "$id 경보 연결 불일치로 일반 라운딩 기록으로 전환")
+                            continue
+                        }
+                    }
+                    CaptureFailureAction.TERMINAL -> {
+                        dropPending(id)
+                        val why = e.message.orEmpty()
+                        set(id) { it.copy(status = CaptureStatus.FAILED, message = "${p.summary} · $why") }
+                        discardOriginal(r)
+                        return
+                    }
+                    CaptureFailureAction.RETRY -> Unit
+                }
+                val why = if (e is ApiException && e.code == 401) "로그인이 필요합니다" else e.message.orEmpty()
+                set(id) { it.copy(status = CaptureStatus.SEND_FAILED, message = "${p.summary} · $why") }
+                return
             }
-            Log.i(TAG, "$id 접수 captureId=$captureId")
-            // 카드를 접수됨으로 먼저 남긴다. 그 사이 꺼지면 다음 시작 때 카드를 보고 미전송 기록·원본만 지운다
-            set(id) { it.copy(status = CaptureStatus.SENT, captureId = captureId, message = "${p.summary} · 접수됨") }
-            dropPending(id)
-            scope.launch { pollDraft(id, captureId, p.summary) }
-            discardOriginal(r)
-        } catch (e: Exception) {
-            Log.w(TAG, "$id 전송 실패", e)
-            val why = if (e is ApiException && e.code == 401) "로그인이 필요합니다" else e.message.orEmpty()
-            set(id) { it.copy(status = CaptureStatus.SEND_FAILED, message = "${p.summary} · $why") }
         }
+    }
+
+    private suspend fun discardCancelled(id: String, p: PendingSend) {
+        dropPending(id)
+        set(id) { it.copy(status = CaptureStatus.CANCELLED, message = "${p.summary} · 서버에서 취소·폐기됨") }
+        discardOriginal(p.recording)
     }
 
     /** 접수 뒤 초안은 서버가 비동기로 만든다(알림 없음). 1초마다 최대 30번 물어 draftId 가 오면 알린다 */
@@ -547,5 +625,23 @@ class CaptureQueue(
         const val MAX_ITEMS = 20
         const val CANCELLED_TTL_MS = 60 * 60 * 1000L
         const val TEST_VISIT = "test"
+    }
+}
+
+internal enum class CaptureFailureAction { CANCEL, RESET_AUDIO, ROUNDING, TERMINAL, RETRY }
+
+/** HTTP 409 하나로 뭉개지 않고 서버 업무 코드에 따라 재시도 수명을 결정한다. */
+internal fun captureFailureAction(error: Exception): CaptureFailureAction {
+    if (error !is ApiException) return CaptureFailureAction.RETRY
+    return when (error.errorCode) {
+        "CHARTING_ALERT_NOT_FALL", "CHARTING_AUDIO_DELETED" -> CaptureFailureAction.CANCEL
+        "CHARTING_AUDIO_EXPIRED", "CHARTING_AUDIO_FAILED", "CHARTING_AUDIO_UPLOAD_ID_REUSED" -> CaptureFailureAction.RESET_AUDIO
+        "CHARTING_ALERT_NOT_FALL_TYPE", "CHARTING_ALERT_TAG_MISMATCH" -> CaptureFailureAction.ROUNDING
+        "CHARTING_AUDIO_NOT_FOUND",
+        "CHARTING_AUDIO_NOT_OWNED",
+        "CHARTING_AUDIO_ALREADY_USED",
+        "CHARTING_AUDIO_UPLOAD_MISMATCH",
+        "CHARTING_UTTERANCE_OUT_OF_AUDIO" -> CaptureFailureAction.TERMINAL
+        else -> CaptureFailureAction.RETRY
     }
 }

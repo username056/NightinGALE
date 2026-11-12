@@ -116,9 +116,8 @@ private fun AlertDetail(c: AppContainer, e: SafetyEvent, onBack: () -> Unit) {
         scope.launch {
             confirmMsg = try {
                 val r = c.store.api.confirmAlert(e.id, result)
-                // 녹음은 낙상 경보의 "낙상 아님"(NOT_FALL)에서만 지운다. 위험 구역 접근 "확인"(CHECKED)은 녹음과 상관없다
+                // 종료 시점과 무관하게 같은 대상의 진행 중 녹음과 이미 묶인 후속 대기를 함께 지운다.
                 if (result == "NOT_FALL" && e.kind.lowercase().startsWith("fall")) {
-                    // 녹음기는 앱에 하나뿐이다. 이 경보 환자(태그) 곁의 녹음일 때만 지운다
                     c.cancelRecordingFor(e, "낙상 아님")
                     c.captures.cancelFollowup(e.id)
                 }

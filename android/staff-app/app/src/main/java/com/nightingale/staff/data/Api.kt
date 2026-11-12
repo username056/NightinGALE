@@ -20,8 +20,26 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
-/** 서버 호출 실패. code는 HTTP 상태(네트워크 오류면 -1, 서버에 아직 없는 기능이면 501). 409면 초안 동시 수정 충돌 */
-class ApiException(val code: Int, message: String) : Exception(message)
+/**
+ * 서버 호출 실패.
+ * @param code HTTP 상태(네트워크 오류면 -1, 서버에 아직 없는 기능이면 501)
+ * @param errorCode ProblemDetail의 업무 오류 코드. 예: CHARTING_AUDIO_DELETED
+ */
+class ApiException(val code: Int, val errorCode: String?, message: String) : Exception(message) {
+    constructor(code: Int, message: String) : this(code, null, message)
+}
+
+internal data class ApiProblem(val errorCode: String?, val message: String)
+
+/** RFC 9457 ProblemDetail을 화면 문구와 분기 가능한 업무 코드로 나눈다. 예전/비정상 응답도 HTTP 문구로 안전하게 남긴다. */
+internal fun parseApiProblem(httpStatus: Int, body: String): ApiProblem = try {
+    val o = gson.fromJson(body, com.google.gson.JsonObject::class.java)
+    val detail = o?.get("detail")?.takeUnless { it.isJsonNull }?.asString
+    val errorCode = o?.get("code")?.takeUnless { it.isJsonNull }?.asString
+    ApiProblem(errorCode, detail?.let { it + (errorCode?.let { code -> " ($code)" } ?: "") } ?: "HTTP $httpStatus: ${body.take(200)}")
+} catch (_: Exception) {
+    ApiProblem(null, "HTTP $httpStatus: ${body.take(200)}")
+}
 
 /** WebSocket이 끊긴 이유. 4401이면 토큰 만료 → 같은 토큰으로 재연결하지 말고 다시 로그인 */
 class SocketClosedException(val code: Int, reason: String) : Exception("WebSocket closed $code $reason")
@@ -94,7 +112,10 @@ class RemoteApi(private val baseUrl: String, private val token: String?, private
         }
         res.use {
             val body = it.body?.string().orEmpty()
-            if (!it.isSuccessful) throw ApiException(it.code, problemMessage(it.code, body))
+            if (!it.isSuccessful) {
+                val problem = parseApiProblem(it.code, body)
+                throw ApiException(it.code, problem.errorCode, problem.message)
+            }
             when (T::class) {
                 Unit::class -> Unit as T
                 String::class -> body as T          // 배열 응답은 호출한 쪽이 직접 변환한다(getList)
@@ -102,14 +123,6 @@ class RemoteApi(private val baseUrl: String, private val token: String?, private
             }
         }
     }
-
-    /** 서버 오류는 ProblemDetail {detail, code}. detail을 보여 주고 없으면 상태 코드 */
-    private fun problemMessage(code: Int, body: String): String = try {
-        val o = gson.fromJson(body, com.google.gson.JsonObject::class.java)
-        val detail = o?.get("detail")?.asString
-        val c = o?.get("code")?.asString
-        if (detail != null) "$detail" + (c?.let { " ($it)" } ?: "") else "HTTP $code: ${body.take(200)}"
-    } catch (_: Exception) { "HTTP $code: ${body.take(200)}" }
 
     private suspend inline fun <reified T> get(path: String): T = call(req(path).get().build())
     private suspend inline fun <reified T> post(path: String, body: Any?): T =

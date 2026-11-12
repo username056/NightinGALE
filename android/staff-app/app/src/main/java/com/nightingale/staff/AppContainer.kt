@@ -76,6 +76,15 @@ class AppContainer private constructor(context: Context) {
     init {
         // 새 경보 → 소리·진동 (앱이 켜져 있을 때만. 푸시는 2차)
         scope.launch { store.newEvents.collect { notify(it) } }
+        // 웹·다른 폰에서 오경보로 닫아도 이 폰의 같은 대상 녹음과 이미 묶인 후속 대기를 함께 정리한다.
+        scope.launch {
+            store.eventUpdates.collect { e ->
+                if (e.result == "NOT_FALL" && FollowupAlertMatcher.isFallKind(e.kind)) {
+                    cancelRecordingFromRemoteNotFall(e)
+                    captures.cancelFollowup(e.id)
+                }
+            }
+        }
         // 다시 연결돼 이번 연결의 경보 목록을 받으면 붙일 경보를 못 정해 미뤄 둔 녹음을 보낸다
         scope.launch {
             store.state.map { alertsReady(it) }.distinctUntilChanged().collect { if (it) captures.onAlertsReady() }
@@ -130,9 +139,15 @@ class AppContainer private constructor(context: Context) {
         return FollowupAlertMatcher.followupAlertFor(s.openEvents + s.history, patientId, tag, endedAt)
     }
 
-    /** "낙상 아님"을 누른 낙상 경보와 같은 대상(환자·태그)의 녹음만 지운다. 다른 환자 녹음·낙상 외 경보는 그대로 둔다 */
+    /** 이 폰에서 누른 NOT_FALL은 같은 대상의 진행 중 녹음도 즉시 폐기한다. */
     fun cancelRecordingFor(e: SafetyEvent, reason: String): Boolean =
         recorder.cancel(reason) { rec -> FollowupAlertMatcher.cancelsRecording(e, rec.emrPatientId, currentTagCode()) }
+
+    /** 재연결 목록의 오래된 NOT_FALL은 새 방문 녹음을 지우지 않도록 종료 시각까지 확인한다. */
+    private fun cancelRecordingFromRemoteNotFall(e: SafetyEvent): Boolean =
+        recorder.cancel("다른 기기에서 낙상 아님") { rec ->
+            FollowupAlertMatcher.cancelsActiveRecording(e, rec.emrPatientId, currentTagCode(), rec.startedAtMs)
+        }
 
     /** 실서버인데 토큰이 없으면 연결을 시도하지 않고 로그인을 기다린다 */
     fun reconnect() {

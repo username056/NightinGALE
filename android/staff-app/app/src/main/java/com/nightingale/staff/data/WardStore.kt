@@ -4,13 +4,16 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -65,6 +68,10 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
     /** 새 경보가 올 때마다 흘려보낸다. 소리·진동·배너용 */
     private val _newEvents = MutableSharedFlow<SafetyEvent>(extraBufferCapacity = 16)
     val newEvents: SharedFlow<SafetyEvent> = _newEvents.asSharedFlow()
+
+    /** 경보 상태가 바뀔 때마다 흘려보낸다. 다른 폰·웹의 NOT_FALL을 녹음 큐에도 반영하는 용도다. */
+    private val eventUpdateChannel = Channel<SafetyEvent>(Channel.UNLIMITED)
+    val eventUpdates: Flow<SafetyEvent> = eventUpdateChannel.receiveAsFlow()
 
     private var job: Job? = null
     private var wardId: String = ""
@@ -145,10 +152,15 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
      */
     suspend fun loadAlerts() {
         val all = try { api.alerts() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "alerts", e); null }
+        val previous = (_state.value.openEvents + _state.value.history).associateBy { it.id }
         _state.update { s ->
             val r = AlertListSync.reconcile(AlertLists(s.openEvents, s.history), all)
             s.copy(openEvents = r.lists.open, history = r.lists.history, alertsFresh = r.fresh)
         }
+        // WebSocket을 놓친 채 재연결해도 새로 확인된 NOT_FALL을 취소 신호로 보낸다.
+        all.orEmpty()
+            .filter { it.result == "NOT_FALL" && previous[it.id]?.result != "NOT_FALL" }
+            .forEach { eventUpdateChannel.trySend(it) }
     }
 
     suspend fun loadPending() {
@@ -220,12 +232,15 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
     }
     fun putVisit(v: Visit) = _state.update { it.copy(visits = upsert(it.visits, v) { x -> x.id }) }
     /** 경보 갱신. 현장 확인(낙상 맞음/아님)이 끝났거나 닫히면 열린 목록에서 빼고 경보 내역으로 옮긴다(하단 배지도 같이 줄어든다) */
-    fun putEvent(e: SafetyEvent) = _state.update { s ->
-        val closed = e.closedAt != null || e.status == "closed" || e.status == "confirmed" || e.result != null
-        if (closed) s.copy(
-            openEvents = s.openEvents.filter { it.id != e.id },
-            history = upsert(s.history, e) { x -> x.id }.sortedByDescending { it.occurredAt }.take(50),
-        ) else s.copy(openEvents = upsert(s.openEvents, e) { x -> x.id })
+    fun putEvent(e: SafetyEvent) {
+        _state.update { s ->
+            val closed = e.closedAt != null || e.status == "closed" || e.status == "confirmed" || e.result != null
+            if (closed) s.copy(
+                openEvents = s.openEvents.filter { it.id != e.id },
+                history = upsert(s.history, e) { x -> x.id }.sortedByDescending { it.occurredAt }.take(50),
+            ) else s.copy(openEvents = upsert(s.openEvents, e) { x -> x.id })
+        }
+        eventUpdateChannel.trySend(e)
     }
 
     private fun <T> upsert(list: List<T>, item: T, key: (T) -> String): List<T> {
