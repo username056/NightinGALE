@@ -173,7 +173,7 @@ object FloorMapLoader {
                 },
             )
         }
-        // 앵커 실측 좌표(앵커 좌표계) → 도면 좌표 → 지도 단위. 웹은 안 그리지만 앱에서는 설치 확인용으로 작게 표시한다
+        // 앵커 실측 좌표(앵커 좌표계) → 도면 좌표 → 지도 단위. 웹처럼 앱도 지도에 그리지 않는다(값만 읽어 둔다)
         val anchors = o.optJSONObject("anchorsMeasured")?.let { am ->
             val tr = o.optJSONObject("mapTransform")
             val tx = tr?.optDouble("tx", 0.0) ?: 0.0; val ty = tr?.optDouble("ty", 0.0) ?: 0.0; val rot = tr?.optDouble("rotDeg", 0.0) ?: 0.0
@@ -249,7 +249,6 @@ private val UtilityFill = Gray100
 private val PageFill = PageBackground
 private val GlassColor = Color(0xFF9DBCE8)
 private val LabelColor = Gray700
-private val AnchorColor = Gray500
 private val LabelText = Gray900         // 핀 이름표 글자
 private val LabelBorder = Gray300       // 핀 이름표 테두리
 private val AlertColor = Red            // 이 색 핀은 경보 중(MapScreen 이 정한다): 이름표를 채우고 둘레에 원
@@ -263,7 +262,7 @@ private fun fillFor(kind: String): Color = when (kind) {
 }
 
 /**
- * 지도 화면. 구역·벽·문(또는 옛 형식의 방)과 앵커를 그리고, markers(폰·태그 위치)를 그 위에 올린다.
+ * 지도 화면. 구역·벽·문(또는 옛 형식의 방)을 그리고, markers(폰·태그 위치)를 그 위에 올린다. 앵커 자리는 그리지 않는다.
  * 확대·축소·이동 상태는 이 Composable 안에서만 쓰므로 remember로 들고 있다.
  */
 @Composable
@@ -293,7 +292,9 @@ fun FloorMapView(
         modifier
             .fillMaxSize()
             .clipToBounds()
-            .onSizeChanged { viewSize = it; if (scale == 0f) reset() }
+            // 처음 크기를 알게 될 때, 그리고 크기가 바뀔 때(폴드를 펼치거나 접을 때) 전체 보기로 다시 맞춘다.
+            // 바뀐 크기에 예전 배율을 그대로 쓰면 펼친 화면에서 지도가 작게 한쪽에 남는다
+            .onSizeChanged { if (it != viewSize || scale == 0f) { viewSize = it; reset() } }
             .pointerInput(map) {
                 detectTransformGestures { centroid, pan, zoom, _ ->
                     val fit = fitScale()
@@ -319,7 +320,8 @@ fun FloorMapView(
         fun toScreen(o: Offset) = toScreen(o.x, o.y)
         fun toScreen(r: Rect) = Rect(toScreen(r.left, r.top), toScreen(r.right, r.bottom))
 
-        val labelStyle = TextStyle(fontFamily = Pretendard, fontSize = 12.sp, color = LabelColor, textAlign = TextAlign.Center, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+        // 구역 이름(호실·복도·화장실 등) 9sp. 12sp 는 환자 이름표·도면 선과 겹쳐 보여 줄였다
+        val labelStyle = TextStyle(fontFamily = Pretendard, fontSize = 9.sp, color = LabelColor, textAlign = TextAlign.Center, lineHeight = 11.sp, fontWeight = FontWeight.Medium)
         val outer = toScreen(map.outer)
 
         if (map.zones.isNotEmpty()) {
@@ -330,13 +332,6 @@ fun FloorMapView(
                 val path = polygonPath(z.polygon.map { toScreen(it) })
                 drawPath(path, fillFor(z.kind))
                 drawPath(path, WallColor.copy(alpha = 0.35f), style = zoneLine)
-                // 이름은 구역 위쪽에 둔다. 가운데는 환자 마커가 서는 자리라 겹친다(305호에 태그가 있으면 이름이 가려짐)
-                val r = toScreen(z.bounds)
-                val layout = textMeasurer.measure(z.label, labelStyle)
-                if (layout.size.width + 6.dp.toPx() <= r.width && layout.size.height + 4.dp.toPx() <= r.height) {
-                    val top = if (r.height > layout.size.height * 4) r.top + 10.dp.toPx() else r.center.y - layout.size.height / 2f
-                    drawText(layout, topLeft = Offset(r.center.x - layout.size.width / 2f, top))
-                }
             }
             map.plan?.let { plan ->
                 for (solid in plan.solids) {
@@ -355,6 +350,27 @@ fun FloorMapView(
                     }
                 }
                 for (d in plan.openings) drawOpening(d, s, ::toScreen)
+            }
+            // 구역 이름은 벽·창·문을 다 그린 뒤, 그 선들과 겹치지 않는 자리에 놓는다.
+            // 세로는 위 → 아래 → 가운데(가운데는 환자 마커가 서는 자리라 마지막), 가로는 가운데 → 왼쪽 → 오른쪽 순으로 찾는다
+            // (처치실처럼 문이 칸 가운데를 쓸고 가면 옆으로 비킨다). 빈 자리가 없으면(간호사실처럼 좁은 칸에 큰 문)
+            // 위 가운데에 두되 글자 뒤에 칸 바탕색을 깔아 선이 글자를 가로지르지 않게 한다
+            val obstacles = map.plan?.let { planObstacles(it, s, ::toScreen) }.orEmpty()
+            val gap = 2.dp.toPx()
+            for (z in map.zones) {
+                val r = toScreen(z.bounds)
+                val layout = textMeasurer.measure(z.label, labelStyle)
+                val w = layout.size.width.toFloat(); val h = layout.size.height.toFloat()
+                if (w + 6.dp.toPx() > r.width || h + 4.dp.toPx() > r.height) continue
+                val pad = 6.dp.toPx()
+                val tops = listOf(r.top + pad, r.bottom - pad - h, r.center.y - h / 2f).filter { it >= r.top && it + h <= r.bottom }
+                val lefts = listOf(r.center.x - w / 2f, r.left + pad, r.right - pad - w).filter { it >= r.left && it + w <= r.right }
+                val spots = tops.flatMap { t -> lefts.map { l -> Offset(l, t) } }
+                fun box(o: Offset) = Rect(o.x - gap, o.y - gap, o.x + w + gap, o.y + h + gap)
+                val clear = spots.firstOrNull { o -> obstacles.none { it.hits(box(o)) } }
+                val spot = clear ?: spots.firstOrNull() ?: continue
+                if (clear == null) drawRoundRect(fillFor(z.kind), box(spot).topLeft, box(spot).size, CornerRadius(gap))
+                drawText(layout, topLeft = spot)
             }
         } else {
             // ---- 옛 형식: 바닥(복도)과 사각형 방 ----
@@ -375,16 +391,6 @@ fun FloorMapView(
                 }
             }
             drawRect(WallColor, outer.topLeft, outer.size, style = Stroke(width = 2.dp.toPx()))
-        }
-
-        // ---- 앵커(고정) ----
-        val smallStyle = TextStyle(fontFamily = Pretendard, fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        for (a in map.anchors) {
-            val p = toScreen(a.x, a.y)
-            val half = 7.dp.toPx()
-            drawRect(AnchorColor, Offset(p.x - half, p.y - half), Size(half * 2, half * 2))
-            val layout = textMeasurer.measure(a.id, smallStyle)
-            drawText(layout, topLeft = Offset(p.x - layout.size.width / 2f, p.y - layout.size.height / 2f))
         }
 
         // ---- 마커(폰·태그 위치): 물방울 핀. 핀 끝이 실제 위치 ----
@@ -477,6 +483,43 @@ private fun DrawScope.drawOpening(d: PlanOpening, s: Float, toScreen: (Offset) -
         }
         drawPath(arc, WallColor, style = Stroke(width = 0.8.dp.toPx()))
     }
+}
+
+/** 지도 글자가 피해야 하는 도면 선(화면 좌표). 선분은 굵기의 절반만큼, 문 열림 자리는 사각형으로 */
+private sealed interface Obstacle {
+    fun hits(box: Rect): Boolean
+    data class Segment(val a: Offset, val b: Offset, val halfWidth: Float) : Obstacle {
+        override fun hits(box: Rect): Boolean = segmentHitsRect(a, b, box.inflate(halfWidth))
+    }
+    data class Area(val rect: Rect) : Obstacle {
+        override fun hits(box: Rect): Boolean = rect.overlaps(box)
+    }
+}
+
+/** 벽·창(선분)과 문(트인 구간 + 여닫이 문짝이 쓸고 가는 자리)을 화면 좌표 장애물로 */
+private fun DrawScope.planObstacles(plan: MapPlan, s: Float, toScreen: (Offset) -> Offset): List<Obstacle> {
+    val out = mutableListOf<Obstacle>()
+    for (w in plan.walls + plan.windows) out += Obstacle.Segment(toScreen(w.a), toScreen(w.b), max(w.thickness * s, 1.5.dp.toPx()) / 2f)
+    for (d in plan.openings) {
+        val n = normal(d.a, d.b, d.side)
+        val l = hypot((d.b - d.a).x, (d.b - d.a).y)
+        val pts = listOf(d.a, d.b, d.a + n * l, d.b + n * l).map(toScreen)
+        out += Obstacle.Area(Rect(pts.minOf { it.x }, pts.minOf { it.y }, pts.maxOf { it.x }, pts.maxOf { it.y }))
+    }
+    return out
+}
+
+/** 선분 a-b 가 사각형과 닿는지(끝점이 안에 있거나 네 변 중 하나와 교차) */
+private fun segmentHitsRect(a: Offset, b: Offset, r: Rect): Boolean {
+    if (r.contains(a) || r.contains(b)) return true
+    val c = listOf(r.topLeft, r.topRight, r.bottomRight, r.bottomLeft)
+    return (0 until 4).any { i -> segmentsCross(a, b, c[i], c[(i + 1) % 4]) }
+}
+
+private fun segmentsCross(p1: Offset, p2: Offset, p3: Offset, p4: Offset): Boolean {
+    fun cross(o: Offset, a: Offset, b: Offset) = (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+    val d1 = cross(p3, p4, p1); val d2 = cross(p3, p4, p2); val d3 = cross(p1, p2, p3); val d4 = cross(p1, p2, p4)
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
 }
 
 /** 승강기 칸의 X 표시 (안내도와 같은 기호) */

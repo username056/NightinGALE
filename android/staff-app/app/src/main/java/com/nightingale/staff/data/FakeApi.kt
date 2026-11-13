@@ -124,13 +124,20 @@ class FakeApi(
         x >= xs.min() && x <= xs.max() && y >= ys.min() && y <= ys.max()
     }?.id
 
-    /** 시연: 낙상 의심 경보 발생. kind 를 바꾸면 이탈 접근(exit_approach)·패턴 변화(pattern_change) 경보도 낸다 */
+    /**
+     * 시연: 낙상 의심 경보 발생. kind 를 바꾸면 이탈 접근(exit_approach)·패턴 변화(pattern_change) 경보도 낸다.
+     * 근거는 종류에 맞춘다. 위험 구역 접근은 서버 ApproachAlertWriter.summaryOf 와 같은 모양("… 출입문 2.1 m 접근")
+     */
     fun triggerEvent(emrPatientId: String, kind: String = "fall_suspected"): SafetyEvent {
         val p = patients.first { it.emrPatientId == emrPatientId }
+        val evidence = when (kind) {
+            "exit_approach" -> "관계자 외 출입 금지 출입문 2.1 m 접근"
+            else -> "가속도 급변 후 저움직임"
+        }
         val e = SafetyEvent(
             id = "evt-" + UUID.randomUUID().toString().take(8), kind = kind, emrPatientId = p.emrPatientId,
             occurredAt = now(), zoneId = p.zoneId, roomLabel = p.roomLabel, bedLabel = p.bedLabel,
-            evidence = "가속도 급변 후 저움직임 (score 0.91)", receivedCount = 1, deliveryFailed = false,
+            evidence = evidence, receivedCount = 1, deliveryFailed = false,
             arrivedBy = null, arrivedAt = null, closedAt = null, draftId = null, tagId = p.tagId,
         )
         events += e

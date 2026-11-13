@@ -55,14 +55,15 @@ private const val LineStart = 0.2f
  * 시스템 시작 화면(splash_icon.xml)은 십자와 연한 빈 선만 같은 자리·크기로 보여 주고, 여기서 이어받아
  * 심전도 선을 왼쪽부터 그라데이션 색으로 채운다(앞머리는 부드럽게 번진다). 다 차면 잠깐 머문 뒤
  * 흰 배경과 로고가 함께 투명해지면서 아래에 그려 둔 지도 화면이 드러난다.
- * 차오름 0.9 + 머묾 0.25 + 투명해짐 0.5초. 앞의 시스템 시작 화면 시간은 기기마다 달라 따로다. 끝나면 [onFinished]
+ * 차오름 0.9 + 머묾 0.25 + 투명해짐 0.5초. 앞의 시스템 시작 화면 시간은 기기마다 달라 따로다. 다 차오르면 [onFilled], 끝나면 [onFinished]
  */
 @Composable
-fun SplashScreen(onFinished: () -> Unit) {
+fun SplashScreen(onFilled: () -> Unit = {}, onFinished: () -> Unit) {
     val alpha = remember { Animatable(1f) }
     val fill = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         fill.animateTo(1f, tween(FillMillis, easing = FastOutSlowInEasing))
+        onFilled()   // 다 차오르면 아래에 지도 화면을 만들기 시작한다(MainActivity). 머무는 동안 그려진다
         delay(HoldMillis.toLong())
         // 천천히 비치기 시작해 점점 빨리 사라진다
         alpha.animateTo(0f, tween(FadeMillis, easing = FastOutLinearInEasing))

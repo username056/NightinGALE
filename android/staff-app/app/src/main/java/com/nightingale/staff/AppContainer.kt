@@ -1,5 +1,8 @@
 package com.nightingale.staff
 
+import org.json.JSONObject
+import com.nightingale.staff.ui.WardLayouts
+import com.nightingale.staff.ui.zoneLabelOf
 import android.content.Context
 import android.media.RingtoneManager
 import android.os.VibrationEffect
@@ -64,13 +67,22 @@ class AppContainer private constructor(context: Context) {
         { alertsReady() },
     )
     val link = TagLink(appContext)
-    /** 웹·위치 서버와 같은 공통 도면(frontend/src/mocks/data/lab-layout.json 복사본). 서버 좌표(m)가 그대로 찍힌다 */
-    val map: FloorMap = FloorMapLoader.load(appContext, "lab-layout.json")
-    /** 병동 고르기에 따른 지도. 2병동은 위 공통 도면(환자·위치가 있는 병동), 1·3병동은 화면 시연용으로 무작위 생성한 도면(앵커 없음) */
+    /** 웹·위치 서버와 같은 공통 도면(frontend/src/mocks/data/lab-layout.json 복사본)에 웹처럼 동쪽 병실·간호사실을 붙인 2병동 지도. 서버 좌표(m)가 그대로 찍힌다 */
+    private val labLayout = WardLayouts.extend(JSONObject(appContext.assets.open("lab-layout.json").bufferedReader().readText()))
+    val map: FloorMap = FloorMapLoader.fromCommon(labLayout)
+    /**
+     * 병동 고르기에 따른 지도(웹 건물 구성과 같은 2·3·4병동). 2병동은 위 지도(환자·위치가 있는 병동),
+     * 3·4병동은 같은 지도에 병실 이름만 층 번호로 바꾼 시연용 병동(목 환자는 ui/WardLayouts.kt DemoWards)
+     */
+    /**
+     * 구역 코드(room-101 등) → 이름(221호). 서버 도면에서 먼저 찾고(가짜 서버만 도면을 준다), 없으면 앱 내장 2병동 지도에서 찾는다.
+     * 진짜 서버는 도면을 주지 않아 코드가 그대로 보였다. 홈 지도도 내장 지도로 그리므로 지도에 적힌 이름과 같다
+     */
+    fun zoneLabel(st: WardState, zoneId: String?): String? = zoneLabelOf(st, map, zoneId)
     val wardMaps: Map<String, FloorMap> = mapOf(
-        "1병동" to FloorMapLoader.load(appContext, "ward1-layout.json"),
         "2병동" to map,
-        "3병동" to FloorMapLoader.load(appContext, "ward3-layout.json"),
+        "3병동" to FloorMapLoader.fromCommon(WardLayouts.relabelForFloor(labLayout, 3)),
+        "4병동" to FloorMapLoader.fromCommon(WardLayouts.relabelForFloor(labLayout, 4)),
     )
 
     init {

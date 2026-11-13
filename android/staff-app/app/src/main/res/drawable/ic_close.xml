@@ -1,0 +1,12 @@
+<!-- 닫기(X). 알림 상세 시트 오른쪽 위. 대각선 두 줄, 선 굵기 2.6(기본 머티리얼 X 약 2.0보다 조금 두껍게), 끝은 둥글게 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:pathData="M6.3,6.3L17.7,17.7M17.7,6.3L6.3,17.7" />
+</vector>

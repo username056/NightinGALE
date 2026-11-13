@@ -75,8 +75,9 @@ fun SettingsScreen(c: AppContainer) {
     var enrolled by remember { mutableStateOf(c.captures.isEnrolled()) }
     var enrollMsg by remember { mutableStateOf("") }
     var demoMsg by remember { mutableStateOf("") }
-    var loginId by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    // 시연용 계정(mock-emr 시드의 nurse01 / demo1234, 가짜 값)을 디버그 빌드에서만 미리 채워 로그인만 누르면 되게 한다. release 빌드는 빈칸
+    var loginId by remember { mutableStateOf(if (s.isDebugBuild) "nurse01" else "") }
+    var password by remember { mutableStateOf(if (s.isDebugBuild) "demo1234" else "") }
     var loginMsg by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -85,8 +86,9 @@ fun SettingsScreen(c: AppContainer) {
         }
         st.error?.let { Text(it, color = Red, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = PagePadding)) }
 
-        SectionTitle("서버")
+        // 구역 이름은 홈 '지도'처럼 흰 상자 안 맨 위에 둔다. 첫 상자 윗선이 홈 지도 상자 윗선과 같은 자리에 온다
         AppCard {
+            CardHeading("서버")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("앱 안의 가짜 서버", style = MaterialTheme.typography.titleSmall, color = Gray900)
@@ -122,6 +124,8 @@ fun SettingsScreen(c: AppContainer) {
                     scope.launch {
                         loginMsg = try {
                             c.login(loginId.trim(), password)
+                            // 로그인 칸은 가짜 서버 스위치를 끈 때만 보인다. 로그인하면 진짜 서버로 저장해, '저장하고 연결'을 따로 안 눌러도 진짜 서버로 붙는다
+                            s.useFake = false
                             password = ""
                             token = s.token; staffId = s.staffId; staffName = s.staffName; wardId = s.wardId
                             c.reconnect()
@@ -133,8 +137,8 @@ fun SettingsScreen(c: AppContainer) {
             }
         }
 
-        SectionTitle("UWB 근접 방문")
         AppCard {
+            CardHeading("UWB 근접 방문")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("앱 켜면 자동 시작", style = MaterialTheme.typography.titleSmall, color = Gray900)
@@ -210,8 +214,8 @@ fun SettingsScreen(c: AppContainer) {
         }
 
         if (s.isDebugBuild) {
-            SectionTitle("개발용")
             AppCard {
+                CardHeading("개발용")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("방문 녹음 원본 보관 (개발용)", style = MaterialTheme.typography.titleSmall, color = Gray900)
@@ -242,8 +246,8 @@ fun SettingsScreen(c: AppContainer) {
             }
         }
 
-        SectionTitle("간호사 음성 등록")
         AppCard {
+            CardHeading("간호사 음성 등록")
             Text(if (enrolled) "${s.staffId} 등록됨" else "등록 안 됨. 화자를 추정하고 낮은 신뢰로 표시합니다", style = MaterialTheme.typography.titleSmall, color = Gray900)
             Text("조용한 곳에서 10~20초 문장을 읽어 주세요. 음성은 지우고 특징값만 이 폰에 저장합니다", style = MaterialTheme.typography.bodySmall, color = Gray500)
             Spacer(Modifier.height(10.dp))
@@ -275,14 +279,16 @@ fun SettingsScreen(c: AppContainer) {
         }
 
         if (useFake) {
-            SectionTitle("시연 (가짜 서버)")
             AppCard(color = BlueLight) {
-                Text("경보를 발생시켜 알림·배너·경보 탭을 확인합니다. 방문은 근접 감시로 시작되고, 종료 3초 뒤 초안이 옵니다.", style = MaterialTheme.typography.bodySmall, color = Gray700)
+                CardHeading("시연 (가짜 서버)")
+                Text("낙상 의심·위험 구역 접근 알림을 발생시켜 소리·배너·알림 탭을 확인합니다. 방문은 근접 감시로 시작되고, 종료 3초 뒤 초안이 옵니다.", style = MaterialTheme.typography.bodySmall, color = Gray700)
                 Spacer(Modifier.height(6.dp))
+                // 환자마다 이름 아래에 경보 버튼 두 개(한 줄에 다 넣으면 좁다). 위험 구역 접근은 서버가 내는 낙상 외 유일한 경보
                 st.patients.forEach { p ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${p.name} · ${p.roomLabel} ${p.bedLabel}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Gray900)
-                        TextButton(onClick = { c.fake.triggerEvent(p.emrPatientId) }) { Text("낙상 의심 경보", color = Red) }
+                    Text("${p.name} · ${p.roomLabel} ${p.bedLabel}", style = MaterialTheme.typography.bodyMedium, color = Gray900, modifier = Modifier.padding(top = 6.dp))
+                    Row {
+                        TextButton(onClick = { c.fake.triggerEvent(p.emrPatientId) }) { Text("낙상 의심 알림", color = Red) }
+                        TextButton(onClick = { c.fake.triggerEvent(p.emrPatientId, "exit_approach") }) { Text("위험 구역 접근 알림", color = Red) }
                     }
                 }
             }
