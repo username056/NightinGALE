@@ -3,6 +3,7 @@ package com.ssafy.nightingale;
 import com.ssafy.nightingale.charting.service.CaptureService;
 import com.ssafy.nightingale.charting.service.DraftQueryService;
 import com.ssafy.nightingale.charting.service.DraftService;
+import com.ssafy.nightingale.charting.service.EmrNursingRecordQueryService;
 import com.ssafy.nightingale.emr.client.EmrStaffClient;
 import com.ssafy.nightingale.safety.AlertQueryService;
 import com.ssafy.nightingale.safety.AlertService;
@@ -29,5 +30,6 @@ public abstract class AbstractProductionSecurityTest {
   @MockitoBean protected DraftService draftService;
   @MockitoBean protected DraftQueryService draftQueryService;
   @MockitoBean protected EmrStaffClient emrStaffClient;
+  @MockitoBean protected EmrNursingRecordQueryService emrNursingRecordQueryService;
   @MockitoBean protected PendingService pendingService;
 }

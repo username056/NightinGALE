@@ -137,7 +137,7 @@ const MockEmr = (() => {
 
     // 받은 간호기록을 지우고 환자를 시드 값으로 되돌린다. 되돌릴 수 없어 한 번 더 묻는다
     document.getElementById('reset').addEventListener('click', async () => {
-      if (!confirm('받은 간호기록을 모두 지우고 환자 정보를 처음 값으로 되돌립니다. 계속할까요?')) {
+      if (!confirm('받은 간호기록을 모두 지우고 환자 정보와 시드 간호기록을 처음 값으로 되돌립니다. 계속할까요?')) {
         return;
       }
       try {
@@ -152,7 +152,7 @@ const MockEmr = (() => {
     await load();
   }
 
-  // 환자 화면(BASE + patients/{환자 ID}). 정보·수정·받은 간호기록
+  // 환자 화면(BASE + patients/{환자 ID}). 정보·수정·간호기록(받은 기록과 시드 기록, 출처로 구분)
   async function patientPage() {
     const emrPatientId = decodeURIComponent(location.pathname.split('/').pop());
     const info = document.getElementById('info');
@@ -222,7 +222,7 @@ const MockEmr = (() => {
         const list = await api('GET', `${BASE}emr/nursing-records?emrPatientId=${encodeURIComponent(emrPatientId)}`);
         count.textContent = `${list.length}건`;
         records.replaceChildren(
-          ...(list.length ? list.map(record) : [el('p', { className: 'empty', text: '아직 받은 기록이 없습니다.' })]),
+          ...(list.length ? list.map(record) : [el('p', { className: 'empty', text: '간호기록이 없습니다.' })]),
         );
       } catch (e) {
         records.replaceChildren(el('p', { className: 'message error', text: e.message }));

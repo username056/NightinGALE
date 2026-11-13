@@ -46,3 +46,5 @@ mock-emr:
     # 시연 명단을 바꾸려면 file: 경로를 넣는다. 예) MOCK_EMR_SEED_PATIENTS=file:/seed/patients.json
     patients: ${MOCK_EMR_SEED_PATIENTS:classpath:seed/patients.json}
     staff: ${MOCK_EMR_SEED_STAFF:classpath:seed/staff.json}
+    # 병동에서 EMR 에 직접 쓴 지난 간호기록(출처 EMR). 시각은 넣는 날 기준 며칠 전 몇 시(한국 시간)로 적는다
+    nursing-records: ${MOCK_EMR_SEED_NURSING_RECORDS:classpath:seed/nursing-records.json}

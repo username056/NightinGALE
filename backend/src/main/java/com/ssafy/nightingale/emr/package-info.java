@@ -8,6 +8,7 @@
  * service.EmrRosterRefresher} 가 {@code nightingale.emr.refresh-interval}(기본 30초)마다 메모리에 있는 병동을 다시
  * 읽고, 바뀐 환자를 {@code patient.changed} 로 알린다(EMR-03).
  *
- * <p>간호기록 저장(MEMR-05)은 차팅이 {@code EmrPort} 로 보낸다. 전송이 실패해도 기록은 '확정' 상태로 남기고 다시 보낸다.
+ * <p>간호기록 저장(MEMR-05)은 차팅이 {@code EmrNursingRecordClient} 로 보낸다. 전송이 실패해도 기록은 '확정' 상태로 남기고 다시 보낸다.
+ * 간호기록 목록(MEMR-06)은 차팅이 {@code EmrNursingRecordReader} 로 요청마다 읽는다(대시보드의 환자 간호기록). 저장하지 않는다.
  */
 package com.ssafy.nightingale.emr;

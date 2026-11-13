@@ -1,0 +1,8 @@
+# 테스트 전용 설정. Spring Boot 는 classpath:/config/application.yaml 을 main 의 application.yaml 위에 덮어 읽는다.
+# 테스트는 간호기록 시드 없이 시작한다. 받은 기록의 개수·번호(EMR-REC-1001 부터)를 확인하는 테스트가 시드에 흔들리지 않게 하려는 것이다.
+# 시드를 보는 테스트는 실제 시드(classpath:seed/nursing-records.json)로 켠다.
+#   @SpringBootTest 는 properties 의 mock-emr.seed.nursing-records(이 파일보다 우선), PersistenceTest 는 MOCK_EMR_SEED_NURSING_RECORDS.
+#   SpringApplicationBuilder.properties 는 가장 약한 기본값이라 이 파일의 값을 못 덮으므로 아래 자리표시자로 받는다.
+mock-emr:
+  seed:
+    nursing-records: ${MOCK_EMR_SEED_NURSING_RECORDS:classpath:seed/no-nursing-records.json}

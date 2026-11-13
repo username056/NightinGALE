@@ -1,0 +1,226 @@
+[
+  {
+    "externalId": "SEED-P-0001-1",
+    "emrPatientId": "P-0001",
+    "authorStaffId": "N-001",
+    "daysAgo": 3,
+    "time": "10:20",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "낙상 위험" },
+      { "key": "data", "value": "낙상 위험 평가(Morse) 55점. 혼자 화장실에 가려고 침상에서 일어나려 함." },
+      { "key": "action", "value": "침상 난간 올리고 침상 높이를 가장 낮게 맞춤. 미끄럼 방지 양말 신겨 드림. 호출벨 위치를 다시 알려 드림." },
+      { "key": "response", "value": "호출벨 누르는 법을 따라 함." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0001-2",
+    "emrPatientId": "P-0001",
+    "authorStaffId": "N-002",
+    "daysAgo": 2,
+    "time": "02:10",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "야간 배회" },
+      { "key": "data", "value": "02시 병실 밖 복도를 걷고 있음. \"집에 가야 한다\"고 함. 시간·장소 지남력 저하." },
+      { "key": "action", "value": "이름을 부르며 침상까지 함께 걸어감. 화장실 다녀온 뒤 침상 난간 올림. 야간등 켬." },
+      { "key": "response", "value": "02시 30분 이후 침상에서 잠." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0001-3",
+    "emrPatientId": "P-0001",
+    "authorStaffId": "N-001",
+    "daysAgo": 2,
+    "time": "12:40",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "식사량 저하" },
+      { "key": "data", "value": "점심 식사 1/3 섭취. 숟가락을 든 채 멈춰 있는 때가 많음." },
+      { "key": "action", "value": "한 숟가락씩 드시도록 말로 안내함. 식후 물 200mL 드림." },
+      { "key": "response", "value": "안내하면 이어서 드심. 저녁 식사량 다시 확인하기로 함." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0001-4",
+    "emrPatientId": "P-0001",
+    "authorStaffId": "N-002",
+    "daysAgo": 1,
+    "time": "20:30",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "불안" },
+      { "key": "data", "value": "저녁 식사 후 \"딸은 언제 오냐\"는 질문을 되풀이함. 표정이 불안함." },
+      { "key": "action", "value": "보호자(딸)와 통화를 연결해 드림. 가족사진을 보며 이야기 나눔." },
+      { "key": "response", "value": "통화 뒤 표정이 편안해짐. 21시 30분 잠듦." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0002-1",
+    "emrPatientId": "P-0002",
+    "authorStaffId": "N-002",
+    "daysAgo": 3,
+    "time": "06:20",
+    "templateType": "FALL_FOLLOWUP",
+    "fields": [
+      { "key": "focus", "value": "낙상" },
+      { "key": "data", "value": "06시 10분 침상 옆 바닥에 앉아 있는 것을 발견함. 혼자 화장실에 가다 미끄러졌다고 함. 의식 명료. 오른쪽 무릎 찰과상 2cm." },
+      { "key": "action", "value": "혈압 138/82mmHg, 맥박 84회/분. 상처 소독함. 당직의에게 보고함. 침상 높이를 가장 낮추고 침상 옆에 낙상 매트 깖." },
+      { "key": "response", "value": "06시 50분 다시 잰 활력징후 변화 없음. 통증 호소 없음." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0002-2",
+    "emrPatientId": "P-0002",
+    "authorStaffId": "N-001",
+    "daysAgo": 2,
+    "time": "10:00",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "보행" },
+      { "key": "data", "value": "오른쪽 편마비. 보행기를 잡고 복도 10m 걸음. 오른발을 끄는 모습 보임." },
+      { "key": "action", "value": "마비된 오른쪽에서 부축함. 일어나기 전에 꼭 호출벨을 누르도록 다시 설명함." },
+      { "key": "response", "value": "설명을 따라 말함. 걷는 동안 어지러움 호소 없음." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0002-3",
+    "emrPatientId": "P-0002",
+    "authorStaffId": "N-001",
+    "daysAgo": 2,
+    "time": "12:30",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "사레" },
+      { "key": "data", "value": "점심 식사 중 물을 마시다 사레 2회 들림. 기침 뒤 호흡 편안함. 산소포화도 97%." },
+      { "key": "action", "value": "상체를 90도로 세우고 천천히 드시도록 안내함. 물에 점도증진제를 섞어 드림." },
+      { "key": "response", "value": "식사가 끝날 때까지 사레 없음." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0002-4",
+    "emrPatientId": "P-0002",
+    "authorStaffId": "N-002",
+    "daysAgo": 1,
+    "time": "21:00",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "피부 발적" },
+      { "key": "data", "value": "엉치(천골) 부위 2×3cm 발적. 누르면 하얘졌다가 돌아옴. 욕창 위험 평가(Braden) 14점." },
+      { "key": "action", "value": "2시간마다 자세를 바꿈. 에어매트 깔고 피부 보호 크림 바름." },
+      { "key": "response", "value": "23시 다시 볼 때 발적 크기 변화 없음." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0003-1",
+    "emrPatientId": "P-0003",
+    "authorStaffId": "N-001",
+    "daysAgo": 3,
+    "time": "14:00",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "지남력 저하" },
+      { "key": "data", "value": "오늘 날짜와 있는 곳을 물으니 \"집\"이라고 답함. 가족 이름은 바로 말함." },
+      { "key": "action", "value": "달력과 병실 이름표를 보며 오늘 날짜와 병원에 있음을 알려 드림." },
+      { "key": "response", "value": "\"병원이구나\"라고 말함." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0003-2",
+    "emrPatientId": "P-0003",
+    "authorStaffId": "N-002",
+    "daysAgo": 2,
+    "time": "01:30",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "수면 장애" },
+      { "key": "data", "value": "01시 깨어 침상에 앉아 있음. 잠이 안 온다고 함. 통증·배뇨 불편 없음." },
+      { "key": "action", "value": "따뜻한 물을 드리고 조명을 낮춤. 15분 곁에 머물며 이야기를 들음." },
+      { "key": "response", "value": "02시 잠듦." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0003-3",
+    "emrPatientId": "P-0003",
+    "authorStaffId": "N-001",
+    "daysAgo": 1,
+    "time": "08:30",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "식사량 저하" },
+      { "key": "data", "value": "아침 식사 1/2 섭취. 입맛이 없다고 함. 체중 48kg, 1주 전과 같음." },
+      { "key": "action", "value": "죽으로 바꿀 수 있는지 영양팀에 문의함. 간식으로 두유 드림." },
+      { "key": "response", "value": "두유 1팩 다 드심." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0003-4",
+    "emrPatientId": "P-0003",
+    "authorStaffId": "N-002",
+    "daysAgo": 1,
+    "time": "19:20",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "활동" },
+      { "key": "data", "value": "저녁 식사 뒤 병동 복도를 2바퀴 걸음. 보조기 없이 안정적으로 걸음." },
+      { "key": "action", "value": "함께 걸으며 물을 마시도록 권함." },
+      { "key": "response", "value": "힘들다는 말 없이 병실로 돌아옴." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0004-1",
+    "emrPatientId": "P-0004",
+    "authorStaffId": "N-001",
+    "daysAgo": 3,
+    "time": "09:00",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "수술 부위 통증" },
+      { "key": "data", "value": "왼쪽 고관절 통증 점수(NRS) 5점. 움직일 때 심해진다고 함." },
+      { "key": "action", "value": "처방된 아세트아미노펜 650mg 경구 투여함. 다리 사이에 베개를 두어 자세를 잡아 드림." },
+      { "key": "response", "value": "1시간 뒤 통증 점수 2점." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0004-2",
+    "emrPatientId": "P-0004",
+    "authorStaffId": "N-001",
+    "daysAgo": 2,
+    "time": "11:00",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "수술 부위 상처" },
+      { "key": "data", "value": "왼쪽 고관절 수술 부위에 맑은 삼출물 소량. 발적·부종 없음. 체온 36.8℃." },
+      { "key": "action", "value": "소독 후 새 드레싱으로 교환함." },
+      { "key": "response", "value": "교환하는 동안 통증 호소 없음." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0004-3",
+    "emrPatientId": "P-0004",
+    "authorStaffId": "N-003",
+    "daysAgo": 2,
+    "time": "15:30",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "보행 훈련" },
+      { "key": "data", "value": "물리치료 뒤 보행기로 병실 안 5m 걸음. 체중 부분 부하 처방." },
+      { "key": "action", "value": "보행기 높이를 맞추고 옆에서 보조함." },
+      { "key": "response", "value": "어지러움 없이 걸음. 다리에 힘이 없다고 함." }
+    ]
+  },
+  {
+    "externalId": "SEED-P-0004-4",
+    "emrPatientId": "P-0004",
+    "authorStaffId": "N-002",
+    "daysAgo": 1,
+    "time": "23:50",
+    "templateType": "ROUNDING",
+    "fields": [
+      { "key": "focus", "value": "배뇨" },
+      { "key": "data", "value": "취침 전 소변을 보겠다며 혼자 일어나려 함." },
+      { "key": "action", "value": "이동식 변기 사용을 도움. 침상 난간 올리고 호출벨을 손 닿는 곳에 둠." },
+      { "key": "response", "value": "편안히 누움. 이후 호출 없음." }
+    ]
+  }
+]
