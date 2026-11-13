@@ -104,7 +104,8 @@ test('소리가 잠겨 있으면 배너에 소리 꺼짐을 보이고 울리지 
   expect(within(banner).getByText('소리 꺼짐')).toBeInTheDocument()
   expect(platform.played).toEqual([])
 
-  fireEvent.click(screen.getByRole('button', { name: '근무 시작 · 소리 켜기' }))
+  // 화면을 처음 누르면 경보음이 켜진다
+  fireEvent.pointerDown(banner)
   await waitFor(() => expect(within(banner).queryByText('소리 꺼짐')).not.toBeInTheDocument())
 })
 

@@ -65,9 +65,16 @@ function PatientCard({
   onSelect(): void
 }) {
   const ref = useRef<HTMLButtonElement>(null)
-  // 지도에서 골랐을 때도 카드가 보이게 한다
+  // 지도에서 골랐을 때도 카드가 보이게 한다. scrollIntoView 는 화면(무대)까지 스크롤해 화면이 튀므로
+  // 카드를 담은 목록 상자([data-scroll-box])만 스크롤한다
   useEffect(() => {
-    if (selected) ref.current?.scrollIntoView?.({ block: 'nearest' })
+    const el = ref.current
+    const box = el?.closest<HTMLElement>('[data-scroll-box]')
+    if (!selected || !el || !box) return
+    const a = el.getBoundingClientRect()
+    const b = box.getBoundingClientRect()
+    if (a.top < b.top) box.scrollTop -= b.top - a.top + 8
+    else if (a.bottom > b.bottom) box.scrollTop += a.bottom - b.bottom + 8
   }, [selected])
 
   const visit = ward.lastVisits[p.emrPatientId]
