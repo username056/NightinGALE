@@ -124,6 +124,12 @@ export function createHandlers(ward: MockWard) {
       return reply(ward.discardDraft(String(params.id), version))
     }),
 
+    // 경보 이력(최신순)
+    http.get('*/api/alerts', ({ request }) => {
+      const size = Number(new URL(request.url).searchParams.get('size') ?? 50)
+      return HttpResponse.json(ward.alertPage(size))
+    }),
+
     // 현장 확인. NOT_FALL 이면 서버처럼 그 경보의 후속 초안도 같이 폐기한다
     http.post('*/api/alerts/:id/confirm', async ({ params, request }) => {
       const { result } = (await request.json()) as { result: ConfirmResult }

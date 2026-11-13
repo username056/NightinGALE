@@ -201,6 +201,39 @@ export interface SafetyEvent {
   tagId?: string | null
 }
 
+/** 경보 이력(GET /api/alerts, 백엔드 AlertSummaryResponse). 열림·확인·종료를 모두 담는다. 최신순 */
+export type AlertType = 'FALL' | 'FALL_SUSPECT' | 'BEHAVIOR' | 'EXIT_APPROACH'
+export type AlertStatus = 'OPEN' | 'CONFIRMED' | 'CLOSED'
+
+export interface AlertSummary {
+  alertId: string
+  type: AlertType
+  status: AlertStatus
+  /** 현장 확인 결과. 위험 구역 접근은 CHECKED */
+  result: ConfirmResult | 'CHECKED' | null
+  emrPatientId: string | null
+  tagId: string | null
+  roomName: string | null
+  bedNo: number | null
+  fallHighRisk: boolean | null
+  source: string | null
+  occurredAt: IsoTime
+  arrivedAt: IsoTime | null
+  arrivedBy: string | null
+  confirmedAt: IsoTime | null
+  confirmedBy: string | null
+  closedAt: IsoTime | null
+  confirmedOnSite: boolean | null
+}
+
+export interface AlertPage {
+  items: AlertSummary[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
 /** POST /api/alerts/{id}/confirm 응답. NOT_FALL 은 바로 CLOSED 이고 서버가 그 경보의 후속 초안을 함께 폐기한다 */
 export interface AlertConfirmResult {
   alertId: string

@@ -8,6 +8,27 @@
   color: var(--topbar-text);
 }
 
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px 4px 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-muted);
+  background: var(--color-hover);
+  border: none;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.back:hover {
+  color: var(--color-accent);
+  background: var(--color-selected);
+}
+
 .ward {
   display: flex;
   align-items: center;

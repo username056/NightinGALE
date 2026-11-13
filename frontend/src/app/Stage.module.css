@@ -1,16 +1,18 @@
-/* 창 가운데에 무대를 두고 남는 곳은 바닥색으로 */
+/* 무대는 창 왼쪽 위에 붙이고 왼쪽 위 기준으로 줄이고 늘인다. 무대 크기를 창 비율에 맞춰 정하므로(useStageSize) 빈 곳 없이 꽉 찬다 */
 .viewport {
-  display: grid;
-  place-items: center;
+  position: relative;
   width: 100%;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
   background: var(--color-bg);
 }
 
 .stage {
-  position: relative;
-  flex: none;
-  overflow: hidden;
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* hidden 은 코드(scrollIntoView 등)로는 스크롤돼 화면이 밀릴 수 있다. clip 은 아예 스크롤되지 않는다 */
+  overflow: clip;
   transform: scale(var(--stage-scale, 1));
+  transform-origin: 0 0;
 }

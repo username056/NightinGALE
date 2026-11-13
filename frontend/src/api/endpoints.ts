@@ -1,6 +1,7 @@
 import { request } from './client.ts'
 import type {
   AlertConfirmResult,
+  AlertPage,
   AuthNurse,
   ConfirmResult,
   DevDeviceRequest,
@@ -32,6 +33,10 @@ export const api = {
 
   /** 토큰의 간호사(API-02). 토큰이 틀리면 401 COMMON_UNAUTHORIZED */
   me: (signal?: AbortSignal) => request<AuthNurse>('/api/auth/me', { signal }),
+
+  /** 경보 이력(로그인 간호사 병동, 최신순). 열림·확인·종료를 모두 담는다 */
+  alerts: (size = 50, signal?: AbortSignal) =>
+    request<AlertPage>(`/api/alerts?page=0&size=${size}`, { signal }),
 
   snapshot: (wardId: string, signal?: AbortSignal) =>
     request<WardSnapshot>(`/api/wards/${seg(wardId)}/snapshot`, { signal }),
