@@ -9,6 +9,7 @@ import { isoView } from '../../lib/geometry.ts'
 import { formatTimeWithSeconds } from '../../lib/time.ts'
 import { EMPTY_LAYOUT } from '../../realtime/reducer.ts'
 import { useAuth } from '../auth/session.ts'
+import { WardSwitch } from '../building/WardSwitch.tsx'
 import { extendLayout } from '../map/extension.ts'
 import { MapLegend } from '../map/MapLegend.tsx'
 import { WardMap } from '../map/WardMap.tsx'
@@ -74,8 +75,7 @@ export function DemoWardPage() {
             </svg>
             홈
           </button>
-          <h1 className={topBar.ward}>{demo.name}</h1>
-          <span className={styles.badge}>시연 · 목 환자</span>
+          <WardSwitch current={demo.level} name={demo.name} titleClassName={topBar.ward} />
           <time className={topBar.clock}>{formatTimeWithSeconds(new Date(now).toISOString())}</time>
           <span className={topBar.spacer} />
           <span>{nurse?.name}</span>

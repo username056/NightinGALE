@@ -189,17 +189,12 @@
   text-overflow: ellipsis;
 }
 
-.go,
 .locked {
   flex: none;
   font-size: 12px;
   font-weight: 600;
   color: var(--color-muted);
   transition: color 0.2s ease;
-}
-
-.floor[data-hover] .go {
-  color: var(--color-accent);
 }
 
 /* 권한 없는 층 안내 */
