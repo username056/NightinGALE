@@ -1,0 +1,126 @@
+/* 건물 사진 화면. 사진은 무대를 꽉 채우고(잘림 허용), 층 영역·이름표는 같은 SVG 좌표에 얹는다 */
+.photo {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transition: transform 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 들어갈 때: 그 층으로 확대 */
+.photo[data-entering] {
+  transform: scale(1.6);
+}
+
+.svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.layer {
+  transition: opacity 1.2s ease;
+}
+
+.star {
+  fill: #ffffff;
+  animation: twinkle 3.6s ease-in-out infinite;
+}
+
+@keyframes twinkle {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* 층 영역: 평소엔 투명, 가리키면 강조색이 은은하게 덮이고 테두리가 빛난다(어느 층이든 같다) */
+.floor {
+  cursor: pointer;
+}
+
+.floor polygon {
+  fill: rgb(91 95 239 / 0%);
+  stroke: none;
+  transition: fill 0.25s ease;
+}
+
+.floor[data-hover] polygon {
+  fill: rgb(124 134 255 / 24%);
+  stroke: none;
+  filter: drop-shadow(0 0 10px rgb(124 134 255 / 80%));
+}
+
+/* 가리킨 층 밖을 덮는 어둠막 */
+.dim {
+  fill: #0b1226;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+.dim[data-on] {
+  opacity: 0.42;
+}
+
+.labelBox {
+  overflow: visible;
+  pointer-events: none;
+}
+/* 층 이름표: 작은 유리 알약 */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 6px;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--color-text);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(10px) saturate(1.4);
+  transform: translateY(0);
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.tag[data-hover] {
+  transform: translateX(6px);
+  border-color: rgb(91 95 239 / 35%);
+  box-shadow:
+    var(--shadow-glass),
+    0 0 0 3px var(--tint-accent);
+}
+
+.level {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 22px;
+  padding: 0 6px;
+  font-family: var(--font-numeric);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-muted);
+  background: var(--color-hover);
+  border-radius: var(--radius-pill);
+}
+
+.name {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.tag[data-hover] .level {
+  color: var(--color-on-accent);
+  background: linear-gradient(135deg, var(--color-accent), var(--alert-pattern));
+}
+
+.mine {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
