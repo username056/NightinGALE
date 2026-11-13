@@ -1,0 +1,114 @@
+/* Mock EMR 환자 화면의 간호기록 모양: 제목줄, 기록 카드(배지·번호, 메타 줄, 칸 표) */
+.records {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+
+.count,
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-accent);
+  background: var(--tint-accent);
+  border-radius: var(--radius-pill);
+}
+
+.refresh {
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--button-weight);
+  color: var(--color-accent);
+  background: var(--color-surface);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-button);
+  cursor: pointer;
+}
+
+.hint,
+.empty {
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.empty {
+  margin: 0;
+}
+
+.error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-critical);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.record {
+  padding: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.recordTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.meta {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.fields {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.fields th,
+.fields td {
+  padding: 7px 10px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.fields th {
+  width: 120px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+/* 구술·EMR 글의 줄바꿈을 살린다 */
+.fields td {
+  white-space: pre-wrap;
+}

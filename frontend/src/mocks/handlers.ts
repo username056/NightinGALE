@@ -13,6 +13,7 @@ import type {
   DraftFieldsUpdate,
   LoginRequest,
 } from '../api/types.ts'
+import { createEmrHandlers, MockEmr } from './emr.ts'
 import { isMockError, type MockError, type MockWard } from './ward.ts'
 
 const TITLE: Record<number, string> = {
@@ -67,6 +68,9 @@ export function createHandlers(ward: MockWard) {
         'COMMON_UNAUTHORIZED',
       )
     }),
+
+    // 환자 EMR 화면용 목 EMR(mocks/emr.ts). 초안 확정 핸들러보다 앞에 둔다
+    ...createEmrHandlers(new MockEmr(ward)),
 
     // permit-all 이라도 토큰 없이 부르면 401(서버 AuthController 와 같음)
     http.get('*/api/auth/me', ({ request }) => {
