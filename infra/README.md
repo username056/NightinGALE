@@ -20,6 +20,8 @@
                   ├─ /recordings/              → 127.0.0.1:9000 (RustFS, 녹음 업로드·재생. 백엔드가 서명한 URL, GET·PUT 만)
                   ├─ /mock-emr/                → 127.0.0.1:8091 (시연용 Mock EMR 화면·API, 비밀번호)
                   ├─ /api/internal/sensor-batches → 127.0.0.1:8080 (병동 게이트웨이 C33, 서비스 키)
+                  ├─ /api/internal/uwb-ranges     → 127.0.0.1:8080 (게이트웨이 UWB 거리, 서비스 키)
+                  ├─ /api/internal/mmwave         → 127.0.0.1:8080 (앵커 A mmWave 변화, 서비스 키)
                   └─ /api/internal/            → 404 (내부 서비스 전용)
 
 docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
@@ -96,7 +98,7 @@ docker 내부망: backend, postgres, rustfs, mock-emr   ← 2단계
 1. PC 에서 소스를 묶어 서버로 보낸다 (레포 루트에서). **커밋된 내용만** 묶인다. Windows 의 `core.autocrlf=true` 가 줄 끝을 CRLF 로 바꾸지 않게 끄고 묶는다 (CRLF 면 서버의 포맷 검사가 실패한다).
 
    ```bash
-   git -c core.autocrlf=false archive -o nightingale-src.tar HEAD backend frontend infra
+   git -c core.autocrlf=false archive -o nightingale-src.tar HEAD backend frontend infra embedded/uwb/positioning
    scp -i <키 경로>/server-key.pem nightingale-src.tar ubuntu@server.example.com:~/
    rm nightingale-src.tar
    ```

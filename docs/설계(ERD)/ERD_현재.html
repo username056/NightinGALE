@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>NightinGALE ERD</title>
+<!--
+  ERD_현재.md 의 mermaid 블록을 그대로 옮긴 그림 원본. md 를 고치면 아래 <pre> 도 같이 고친다.
+  PNG 다시 뽑기(PowerShell, 저장소 루트에서):
+    $edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+    $dir = (Resolve-Path "docs/설계(ERD)").Path.Replace('', '/')
+    & $edge --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1.5 --window-size=3041,3932 --virtual-time-budget=8000 "--screenshot=$dir/ERD_현재.png" "file:///$dir/ERD_현재.html"
+-->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  body { margin: 0; background: #fff; font-family: Pretendard, "Malgun Gothic", sans-serif; }
+  .head { padding: 24px 32px 0; }
+  h1 { font-size: 30px; margin: 0; }
+  .sub { color: #64748b; font-size: 16px; margin-top: 6px; }
+  .legend { color: #334155; font-size: 15px; margin-top: 4px; }
+  .wrap { padding: 8px 24px 24px; }
+</style>
+</head>
+<body>
+<div class="head">
+  <h1>NightinGALE ERD</h1>
+  <div class="sub">dev 8e228d2 · Flyway V1~V17 + Mock EMR V1~V2 · 2026-11-13</div>
+  <div class="legend">실선: FK · 점선: 값으로만 잇는 참조(FK 아님) · EMR_ 접두: Mock EMR 별도 DB(H2)</div>
+</div>
+<div class="wrap"><pre class="mermaid">
+erDiagram
+    ward ||--o{ device : "ward_id"
+    ward ||--o{ layout_version : "ward_id"
+    ward |o--o{ alert : "ward_id"
+    layout_version ||--o{ zone : "layout_version_id"
+    device ||--o{ patient_link : "device_id"
+    device ||--o{ accel_batch : "device_id"
+    device ||--o{ position_log : "device_id"
+    device ||--o{ daily_mobility : "device_id"
+    device ||--o{ behavior_finding : "device_id"
+    visit |o--o{ alert : "confirm_visit_id"
+    alert |o--o{ capture : "alert_id"
+    audio_asset ||--o| capture : "audio_asset_id, staff_id"
+    capture ||--o{ capture_candidate_tag : "capture_id"
+    capture ||--o{ utterance : "capture_id"
+    capture ||--o| draft : "capture_id"
+    draft ||--o{ draft_field : "draft_id, capture_id"
+    draft_field ||--o{ draft_field_evidence : "draft_field_id, capture_id"
+    utterance ||--o{ draft_field_evidence : "utterance_id, capture_id"
+
+    device ||..o{ alert : "tag_id = code"
+    device ||..o{ visit : "tag_id = code"
+    device ||..o{ capture_candidate_tag : "tag_id = code"
+    EMR_patient ||--o{ EMR_nursing_record : "emr_patient_id"
+    EMR_patient ||..o{ patient_link : "emr_patient_id"
+    EMR_patient ||..o{ draft : "emr_patient_id"
+    draft ||..o| EMR_nursing_record : "external_id = DRAFT-id"
+
+    ward {
+        uuid id PK
+        text code UK "EMR 병동 ID (ward-3)"
+        text name
+        timestamptz created_at
+    }
+    device {
+        uuid id PK
+        text code UK "patient-tag-01, anchor-A, nurse1"
+        text kind "patient_tag / nurse_phone / anchor"
+        text board "c33_shield / stella / phone"
+        text uwb_addr
+        uuid ward_id FK
+        text staff_id "nurse_phone 의 EMR staffId"
+        numeric ref_height_m
+        smallint battery_pct
+        timestamptz last_seen_at
+        timestamptz created_at
+    }
+    patient_link {
+        uuid id PK
+        text emr_patient_id "EMR 환자 ID"
+        uuid device_id FK
+        timestamptz linked_at
+        timestamptz unlinked_at "NULL 이면 활성"
+    }
+    layout_version {
+        uuid id PK
+        uuid ward_id FK
+        text version UK "config_version"
+        float8 bounds_min_x_m
+        float8 bounds_min_y_m
+        float8 bounds_max_x_m
+        float8 bounds_max_y_m
+        jsonb extras "도면·앵커·침상·출입문·설정"
+        boolean active "병동당 하나"
+        timestamptz created_at
+    }
+    zone {
+        uuid id PK
+        uuid layout_version_id FK
+        integer seq "앞에서부터 처음 맞는 구역"
+        text code "room-101, corridor"
+        text kind "room / corridor / toilet / exit"
+        text name
+        text room_name "EMR roomName"
+        jsonb polygon "[[x,y],...] m"
+    }
+    alert {
+        uuid id PK
+        text event_id UK
+        text type "FALL / FALL_SUSPECT / BEHAVIOR"
+        text status "OPEN / CONFIRMED / CLOSED"
+        text tag_id
+        text emr_patient_id
+        text device_serial
+        uuid ward_id FK
+        text room_name
+        smallint bed_no
+        boolean fall_high_risk
+        jsonb payload
+        text source "AUTO / MANUAL / REPLAY"
+        timestamptz occurred_at
+        timestamptz arrived_at
+        text arrived_by
+        timestamptz confirmed_at
+        text confirmed_by
+        uuid confirm_visit_id FK
+        text result "FALL / NOT_FALL ..."
+        timestamptz closed_at
+        timestamptz created_at
+        timestamptz updated_at
+        integer version
+    }
+    visit {
+        uuid id PK
+        text staff_id
+        text nurse_name
+        text ward_id "ward.code"
+        text tag_id
+        text emr_patient_id
+        timestamptz started_at
+        timestamptz ended_at
+        text end_type "REQUESTED / TIMEOUT"
+        text source "AUTO / MANUAL / REPLAY"
+        timestamptz created_at
+    }
+    accel_batch {
+        uuid id PK
+        uuid device_id FK
+        text boot_id
+        bigint seq_from
+        bigint seq_to
+        smallint sample_count
+        bigint_arr seq
+        bigint_arr t_ms
+        real_arr ax_g
+        real_arr ay_g
+        real_arr az_g
+        smallint range_g
+        text placement
+        timestamptz measured_at
+        timestamptz received_at
+        text gateway_id
+        text source "AUTO / REPLAY"
+    }
+    audio_asset {
+        uuid id PK
+        text owner_staff_id
+        uuid client_upload_id
+        text object_key UK "RustFS 객체 키"
+        text mime_type
+        bigint size_bytes
+        bigint duration_ms
+        varchar checksum "SHA-256 base64"
+        text status "UPLOAD_PENDING / READY / FAILED / DELETED"
+        timestamptz deleted_at
+        text deleted_by
+        timestamptz object_deleted_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    capture {
+        uuid id PK
+        text staff_id FK
+        uuid client_capture_id
+        uuid audio_asset_id FK
+        text template_type "ROUNDING / FALL_FOLLOWUP"
+        timestamptz captured_at
+        uuid alert_id FK
+        text ward_id "ward.code"
+        integer generation_attempt
+        timestamptz next_generation_at
+        timestamptz created_at
+    }
+    capture_candidate_tag {
+        uuid id PK
+        uuid capture_id FK
+        integer candidate_order
+        text tag_id
+    }
+    utterance {
+        uuid id PK
+        uuid capture_id FK
+        integer sequence
+        text speaker_label
+        text speaker "NURSE / PATIENT / OTHER / UNKNOWN"
+        text text
+        bigint start_ms
+        bigint end_ms
+        float8 confidence
+        timestamptz created_at
+    }
+    draft {
+        uuid id PK
+        uuid capture_id FK
+        text status "DRAFT ... SENT / COPIED"
+        text emr_patient_id
+        text patient_match_status "MATCHED / REVIEW_REQUIRED"
+        text patient_match_method
+        text patient_match_reason
+        text initial_match_status
+        text initial_match_method
+        text initial_emr_patient_id
+        timestamptz confirmed_at
+        text confirmed_by
+        timestamptz copied_at
+        text copied_by
+        integer send_attempt
+        integer prepare_attempt
+        boolean send_uncertain
+        timestamptz sending_started_at
+        timestamptz next_send_at
+        timestamptz next_prepare_at
+        timestamptz sent_at
+        text emr_record_id UK "EMR-REC-n"
+        text send_error
+        timestamptz resend_requested_at
+        text resend_requested_by
+        text generation_outcome
+        integer generation_attempt
+        timestamptz next_generation_at
+        integer generation_revision
+        timestamptz created_at
+        timestamptz updated_at
+        integer version
+    }
+    draft_field {
+        uuid id PK
+        uuid draft_id FK
+        uuid capture_id FK
+        text field_key
+        text value
+        text source "LLM / FALLBACK / PATIENT_INFO / NURSE_EDIT"
+        text initial_value
+        text initial_source
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    draft_field_evidence {
+        uuid id PK
+        uuid draft_field_id FK
+        uuid capture_id FK
+        uuid utterance_id FK
+        bigint start_ms
+        bigint end_ms
+    }
+    position_log {
+        bigint id PK
+        uuid device_id FK
+        timestamptz measured_at
+        real x_m
+        real y_m
+        text zone_id "zone.code"
+        text state "valid / degraded"
+        text source "AUTO / REPLAY"
+    }
+    daily_mobility {
+        uuid id PK
+        uuid device_id FK
+        text emr_patient_id
+        date day
+        numeric gait_speed_mps
+        numeric gait_speed_cv
+        integer n_gait_segments
+        numeric sustained_walk_m
+        numeric total_distance_m
+        numeric radius_m
+        integer zones_visited
+        integer valid_min
+        text quality "ok / insufficient"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    behavior_finding {
+        uuid id PK
+        text emr_patient_id
+        uuid device_id FK
+        date day
+        text item "gait_speed / activity_range"
+        text level "watch / change / recovered"
+        numeric baseline_mean
+        numeric baseline_sd
+        smallint baseline_days
+        numeric current_value
+        text unit
+        numeric cum7
+        date started_on
+        smallint days
+        text quality
+        text_arr rules "R1~R4"
+        jsonb evidence
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    EMR_patient {
+        varchar emr_patient_id PK
+        varchar ward_id
+        varchar name
+        date birth_date
+        varchar sex
+        varchar room_name
+        integer bed_no
+        boolean fall_high_risk
+        varchar diagnosis
+        date admitted_at
+        varchar status
+        timestamptz updated_at
+    }
+    EMR_nursing_record {
+        bigint record_no PK "시퀀스 1001부터"
+        varchar external_id UK "DRAFT-draftId"
+        varchar emr_patient_id FK
+        varchar author_staff_id
+        timestamptz recorded_at
+        varchar template_type
+        clob fields_json
+        varchar source
+        timestamptz created_at
+    }
+</pre></div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+  mermaid.initialize({ startOnLoad: true, theme: "default", fontFamily: "Pretendard, Malgun Gothic, sans-serif",
+    er: { useMaxWidth: false, layoutDirection: "TB", minEntityWidth: 120, fontSize: 14 } });
+  // 그린 뒤 크기를 제목에 남긴다(창 크기 정할 때 참고)
+  setTimeout(() => { const s = document.querySelector('svg'); if (s) { const r = s.getBoundingClientRect(); document.title = Math.ceil(r.width + 48) + 'x' + Math.ceil(r.bottom + 24); } }, 3000);
+</script>
+</body>
+</html>
