@@ -1,0 +1,101 @@
+/* 알림(경보 이력) 목록. 왼쪽 색 띠는 경보 종류(배너와 같은 우선순위 색) */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px 14px;
+  list-style: none;
+}
+
+.item {
+  --tone: var(--alert-pattern);
+  position: relative;
+  padding: 10px 12px 10px 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.item::before {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 6px;
+  width: 3px;
+  content: '';
+  background: var(--tone);
+  border-radius: 2px;
+}
+
+.item[data-tone='fall'] {
+  --tone: var(--alert-fall);
+}
+
+.item[data-tone='exit'] {
+  --tone: var(--alert-exit);
+}
+
+/* 끝난 경보는 조금 흐리게 */
+.item[data-status='CLOSED'] {
+  opacity: 0.72;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.type {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.status {
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-muted);
+  background: var(--color-hover);
+  border-radius: var(--radius-pill);
+}
+
+.status[data-status='OPEN'] {
+  color: var(--color-on-accent);
+  background: var(--tone);
+}
+
+.time {
+  margin-left: auto;
+  font-family: var(--font-numeric);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.who {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.place {
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.meta {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.empty {
+  margin: 0;
+  padding: 24px 16px;
+  font-size: 13px;
+  color: var(--color-muted);
+  text-align: center;
+}

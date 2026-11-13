@@ -67,3 +67,9 @@ export function isNightTime(nowMs: number): boolean {
   const hour = Number(seoulParts(new Date(nowMs).toISOString()).hour)
   return hour >= NIGHT_HOURS.from || hour < NIGHT_HOURS.to
 }
+
+/** 서울 시각의 시(소수, 예: 18.5 = 18:30). 하늘 색 같은 연속 변화에 쓴다 */
+export function seoulHour(nowMs: number): number {
+  const p = seoulParts(new Date(nowMs).toISOString())
+  return Number(p.hour) + Number(p.minute) / 60
+}

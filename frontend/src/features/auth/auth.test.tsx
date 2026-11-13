@@ -1,5 +1,5 @@
 // 로그인 토큰(API-01)과 실시간 연결 보안(COM-02). 서버가 토큰을 받지 않으면 다시 로그인하게 한다.
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { api } from '../../api/endpoints.ts'
 import { setupMockApp } from '../../test/mockApp.tsx'
@@ -9,8 +9,9 @@ const { ctx, renderApp } = setupMockApp()
 
 const EXPIRED = '로그인이 만료되었습니다. 다시 로그인하세요.'
 
-test('/ 는 로그인한 간호사의 병동으로, 다른 병동 주소도 내 병동으로 보낸다(쿼리는 유지)', async () => {
+test('/ 는 병원 건물 화면이고, 내 병동 층을 누르면 내 병동으로, 다른 병동 주소는 내 병동으로 보낸다(쿼리는 유지)', async () => {
   const { router } = renderApp('/', { signedIn: true })
+  fireEvent.click(await screen.findByRole('button', { name: '2F 2병동 들어가기' }))
   await screen.findByText('실시간')
   expect(router.state.location.pathname).toBe('/wards/1')
 

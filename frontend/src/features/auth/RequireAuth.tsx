@@ -18,10 +18,4 @@ export function RequireAuth() {
   return <Outlet />
 }
 
-/** / → 로그인한 간호사의 병동 */
-export function MyWard() {
-  const { session } = useAuth()
-  return session && <Navigate to={wardPath(session.wardId)} replace />
-}
-
 const wardPath = (wardId: string) => `/wards/${encodeURIComponent(wardId)}`

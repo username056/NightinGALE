@@ -49,7 +49,7 @@ export function AlertBanner({ ward, now, onLocate }: Props) {
       >
         <EventLine event={top} ward={ward} now={now} onLocate={onLocate} />
         {!soundOn && (
-          <span className={styles.soundOff} title="상단의 근무 시작을 누르면 경보음이 납니다">
+          <span className={styles.soundOff} title="화면을 한 번 누르면 경보음이 켜집니다">
             소리 꺼짐
           </span>
         )}

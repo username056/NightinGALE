@@ -57,6 +57,8 @@ interface Props {
   /** 열린 경보가 있는 환자와 가장 급한 경보 종류. 마커를 그 종류의 모양·색으로 그린다 */
   alerted?: ReadonlyMap<string, SafetyEventKind>
   selectedId?: string | null
+  /** 카메라가 따라갈 환자(경보 배너에서 고른 환자). 마커를 눌러 고를 때는 지도가 튀지 않게 움직이지 않는다 */
+  focusId?: string | null
   onSelect?(emrPatientId: string): void
   /** 환자 마커가 아닌 빈 곳을 누름. 화면은 이때 모든 선택을 푼다 */
   onBackground?(): void
@@ -76,6 +78,7 @@ export function WardMap({
   now,
   alerted = NONE,
   selectedId = null,
+  focusId = null,
   onSelect = () => {},
   onBackground,
   view = DEFAULT_VIEW,
@@ -124,9 +127,9 @@ export function WardMap({
     const factor = wheelFactor(e.deltaY)
     setZoom((z) => zoomAt(z, at, factor, { x: vbX + vbW / 2, y: vbY + vbH / 2 }))
   }
-  // 카메라: 고른 환자가 있고 위치를 알면 그 환자를 화면 가운데로 옮기고 확대한다
+  // 카메라: 따라갈 환자(focusId)가 있고 위치를 알면 그 환자를 화면 가운데로 옮기고 확대한다
   const focus = positions.find(
-    (x) => selectedId && x.emrPatientId === selectedId && x.x !== null && x.y !== null,
+    (x) => focusId && x.emrPatientId === focusId && x.x !== null && x.y !== null,
   )
   const [vbX, vbY, vbW, vbH] = viewBox.split(' ').map(Number)
   const camera = focus

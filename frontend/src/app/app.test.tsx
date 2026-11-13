@@ -27,7 +27,7 @@ test('로그인하면 원래 가려던 병동 화면으로 가고 실시간으�
   fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'demo1234' } })
   fireEvent.click(screen.getByRole('button', { name: '로그인' }))
 
-  expect(await screen.findByRole('heading', { name: '3병동' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: '2병동' })).toBeInTheDocument()
   expect(await screen.findByText('실시간')).toBeInTheDocument()
   expect(router.state.location.pathname).toBe('/wards/1')
   expect(platform.session.get(SESSION_KEY)).toContain('간호사 A')
@@ -66,12 +66,14 @@ test('WebSocket 으로 온 경보가 배너와 미처리에 반영된다', async
   await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
 })
 
-test('근무 시작을 누르면 소리가 켜진다', async () => {
+test('화면을 처음 누르면 소리가 켜진다(근무 시작 버튼 없음)', async () => {
   const { platform } = renderApp('/wards/1', { signedIn: true })
-  fireEvent.click(await screen.findByRole('button', { name: '근무 시작 · 소리 켜기' }))
+  await screen.findByText('실시간')
+  expect(screen.queryByRole('button', { name: /근무 시작/ })).not.toBeInTheDocument()
+  expect(platform.sound.isUnlocked()).toBe(false)
 
-  expect(await screen.findByText('소리 켜짐')).toBeInTheDocument()
-  expect(platform.sound.isUnlocked()).toBe(true)
+  fireEvent.pointerDown(screen.getByText('실시간'))
+  await waitFor(() => expect(platform.sound.isUnlocked()).toBe(true))
 })
 
 test('로그아웃하면 로그인 화면으로 간다', async () => {
@@ -80,4 +82,36 @@ test('로그아웃하면 로그인 화면으로 간다', async () => {
 
   expect(await screen.findByRole('button', { name: '로그인' })).toBeInTheDocument()
   expect(router.state.location.pathname).toBe('/login')
+})
+
+test('미처리·환자는 상단 바 버튼으로 하나씩 펼치고 닫는다', async () => {
+  renderApp('/wards/1', { signedIn: true })
+  const pendingButton = await screen.findByRole('button', { name: /^미처리\d/ })
+  const patientButton = screen.getByRole('button', { name: /^환자\d/ })
+  expect(pendingButton).toHaveAttribute('aria-expanded', 'false')
+
+  fireEvent.click(pendingButton)
+  expect(pendingButton).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(patientButton)
+  expect(pendingButton).toHaveAttribute('aria-expanded', 'false')
+  expect(patientButton).toHaveAttribute('aria-expanded', 'true')
+
+  fireEvent.click(screen.getByRole('button', { name: '환자 닫기' }))
+  expect(patientButton).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('알림은 경보 이력(열림·종료 포함)을 최신순으로 보이고, 오른쪽 버튼은 환자·미처리·알림 순이다', async () => {
+  ctx.ward.createEvent({ kind: 'exit_approach', emrPatientId: 'p-park' })
+  renderApp('/wards/1', { signedIn: true })
+  const dock = await screen.findByRole('group', { name: '병동 목록' })
+  expect(
+    within(dock)
+      .getAllByRole('button')
+      .map((b) => b.textContent?.replace(/\d+$/, '')),
+  ).toEqual(['환자', '미처리', '알림'])
+
+  fireEvent.click(within(dock).getByRole('button', { name: /^알림/ }))
+  const history = await screen.findByRole('list', { name: '경보 이력' })
+  expect(within(history).getByText('이탈 접근')).toBeInTheDocument()
+  expect(within(history).getByText('대응 전')).toBeInTheDocument()
 })

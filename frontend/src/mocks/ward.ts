@@ -2,6 +2,10 @@
 // 상태를 바꾸면 실제 서버처럼 해당 봉투를 seq 를 올려 내보낸다.
 import type {
   AlertConfirmResult,
+  AlertPage,
+  AlertStatus,
+  AlertSummary,
+  AlertType,
   AuthNurse,
   ConfirmResult,
   DevDeviceRequest,
@@ -140,6 +144,43 @@ export class MockWard {
   }
 
   // ---- 조회 ----
+
+  /** GET /api/alerts: 만든 경보 전부를 서버 이력 모양으로, 최신순 */
+  alertPage(size: number): AlertPage {
+    const type: Record<SafetyEvent['kind'], AlertType> = {
+      fall: 'FALL',
+      fall_suspected: 'FALL_SUSPECT',
+      exit_approach: 'EXIT_APPROACH',
+      pattern_change: 'BEHAVIOR',
+    }
+    const all = [...this.data.events].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+    const items: AlertSummary[] = all.slice(0, size).map((e) => ({
+      alertId: e.id,
+      type: type[e.kind],
+      status: e.status.toUpperCase() as AlertStatus,
+      result: e.result,
+      emrPatientId: e.emrPatientId,
+      tagId: e.tagId ?? null,
+      roomName: e.roomLabel,
+      bedNo: e.bedNo,
+      fallHighRisk: null,
+      source: 'AUTO',
+      occurredAt: e.occurredAt,
+      arrivedAt: e.arrivedAt,
+      arrivedBy: e.arrivedBy,
+      confirmedAt: e.closedAt,
+      confirmedBy: null,
+      closedAt: e.closedAt,
+      confirmedOnSite: e.confirmedOnSite ?? null,
+    }))
+    return {
+      items,
+      page: 0,
+      size,
+      totalElements: all.length,
+      totalPages: Math.max(1, Math.ceil(all.length / size)),
+    }
+  }
 
   snapshot(): WardSnapshot {
     const d = this.data

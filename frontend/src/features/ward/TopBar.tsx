@@ -1,9 +1,10 @@
-// 상단 바: 병동 이름 · 서버 연결 · 현재 시각 · 센서 상태 · 화면(낮·야간) · 소리 · 로그인 간호사 (계획서 3절)
+// 상단 바: 홈(건물) · 병동 이름 · 서버 연결 · 현재 시각 · 센서 상태 · 화면(낮·야간) · 로그인 간호사 (계획서 3절)
+// 경보음은 화면을 처음 누를 때 켠다(WardPage). 따로 '근무 시작' 버튼을 두지 않는다
 import { formatTimeWithSeconds } from '../../lib/time.ts'
 import { resolveMode, useDisplay, type Mode, type ModeSetting } from '../../platform/display.ts'
-import { usePlatform, useSoundUnlocked } from '../../platform/index.ts'
 import type { ConnectionStatus, WardState } from '../../realtime/index.ts'
 import { useAuth } from '../auth/session.ts'
+import { homeWardName } from '../building/building.ts'
 import { inUseDevices } from '../devices/inUse.ts'
 import { AnchorSignals } from '../devices/AnchorSignals.tsx'
 import { SensorStatus } from '../devices/SensorStatus.tsx'
@@ -31,19 +32,42 @@ interface TopBarProps {
   status: ConnectionStatus
   now: number
   onSignOut(): void
+  /** 병원 건물 화면으로 */
+  onBuilding?(): void
 }
 
-export function TopBar({ ward, status, now, onSignOut }: TopBarProps) {
+export function TopBar({ ward, status, now, onSignOut, onBuilding }: TopBarProps) {
   const { nurse } = useAuth()
-  const { sound } = usePlatform()
-  const soundOn = useSoundUnlocked()
   const mode = useDisplay((d) => d.mode)
   const setMode = useDisplay((d) => d.setMode)
   const resolved = resolveMode(mode, now)
 
   return (
     <header className={styles.bar}>
-      <h1 className={styles.ward}>{ward?.wardName ?? '병동'}</h1>
+      {onBuilding && (
+        <button
+          type="button"
+          className={styles.back}
+          onClick={onBuilding}
+          title="병원 건물(홈)으로"
+        >
+          <svg
+            aria-hidden
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path d="M4 11.5 12 5l8 6.5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M6.5 10v9h11v-9" strokeLinejoin="round" />
+          </svg>
+          홈
+        </button>
+      )}
+      {/* 병동 이름은 건물 구성(building.ts)의 이름을 쓴다. 서버 이름과 다를 수 있다 */}
+      <h1 className={styles.ward}>{ward ? homeWardName() : '병동'}</h1>
       <span className={styles.status} data-status={status}>
         {STATUS_LABEL[status]}
       </span>
@@ -95,14 +119,6 @@ export function TopBar({ ward, status, now, onSignOut }: TopBarProps) {
           </button>
         ))}
       </div>
-      {soundOn ? (
-        <span className={styles.muted}>소리 켜짐</span>
-      ) : (
-        // 브라우저는 첫 클릭 전 소리를 막는다(계획서 2절 6번). 이 클릭으로 푼다.
-        <button type="button" className={styles.start} onClick={() => void sound.unlock()}>
-          근무 시작 · 소리 켜기
-        </button>
-      )}
       <span>{nurse?.name}</span>
       <button type="button" className={styles.link} onClick={onSignOut}>
         로그아웃
