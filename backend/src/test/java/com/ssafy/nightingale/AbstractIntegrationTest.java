@@ -10,6 +10,7 @@ import com.ssafy.nightingale.charting.ai.FdarModelClient;
 import com.ssafy.nightingale.charting.send.DraftSendEventRecorder;
 import com.ssafy.nightingale.charting.send.DraftSendWorker;
 import com.ssafy.nightingale.emr.client.EmrNursingRecordClient;
+import com.ssafy.nightingale.emr.client.EmrNursingRecordReader;
 import com.ssafy.nightingale.emr.client.EmrPatientClient;
 import com.ssafy.nightingale.emr.client.EmrStaffClient;
 import com.ssafy.nightingale.emr.client.NursingRecordSendError;
@@ -46,6 +47,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  *   <li>확정하면 EMR 전송 worker 가 다른 스레드에서 {@link #emrNursingRecordClient} 호출. 기본 응답은 "타임아웃(저장 여부 불명,
  *       재시도)"이라 초안은 SENDING 으로 남음(회수 스케줄러는 test 프로파일에서 멈춰 있음). 확정한 테스트는 DB 를 지우기 전에 {@link
  *       #awaitEmrSendIdle()} 호출
+ *   <li>{@link EmrNursingRecordReader}(EMR 간호기록 목록)는 stub 하지 않으면 empty(EMR 이 모르는 환자)를 준다
  * </ul>
  */
 @Import({
@@ -65,6 +67,7 @@ public abstract class AbstractIntegrationTest {
   @MockitoSpyBean protected TemplateCatalog templateCatalog;
   @MockitoBean protected EmrNursingRecordClient emrNursingRecordClient;
   @MockitoBean protected EmrStaffClient emrStaffClient;
+  @MockitoBean protected EmrNursingRecordReader emrNursingRecordReader;
 
   @Autowired private DraftSendWorker draftSendWorker;
 

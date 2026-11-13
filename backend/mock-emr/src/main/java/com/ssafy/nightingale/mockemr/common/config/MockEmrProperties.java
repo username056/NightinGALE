@@ -13,8 +13,13 @@ import org.springframework.core.io.Resource;
 @ConfigurationProperties(prefix = "mock-emr")
 public record MockEmrProperties(@DefaultValue Seed seed, String apiKey) {
 
-  /** 기동 때 읽는 시드 JSON. {@code classpath:} 또는 {@code file:} 경로. */
+  /**
+   * 기동 때 읽는 시드 JSON. {@code classpath:} 또는 {@code file:} 경로.
+   *
+   * @param nursingRecords 병동에서 EMR 에 직접 쓴 것으로 두는 지난 간호기록. 켤 때 아직 없는 기록만 넣고, 초기화하면 다시 넣는다
+   */
   public record Seed(
       @DefaultValue("classpath:seed/patients.json") Resource patients,
-      @DefaultValue("classpath:seed/staff.json") Resource staff) {}
+      @DefaultValue("classpath:seed/staff.json") Resource staff,
+      @DefaultValue("classpath:seed/nursing-records.json") Resource nursingRecords) {}
 }
