@@ -84,15 +84,38 @@ test('대시보드에서 확정해 EMR 에 저장된 기록은 맨 위에 보이
   expect(data).toHaveTextContent('—')
 })
 
-test('새로고침을 누르면 그사이 들어온 기록까지 다시 불러온다', async () => {
-  const region = renderRecords('p-kim')
+test('간호기록·알림 버튼이 같은 줄에 있고, 알림을 누르면 그 환자의 알림 이력, 간호기록을 누르면 기록이 보인다', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <NursingRecords emrPatientId="p-kim" alerts={<p>김영자 알림 이력</p>} />
+    </QueryClientProvider>,
+  )
+  const region = screen.getByRole('region', { name: '간호기록' })
   expect(await cards(region)).toHaveLength(2)
+  expect(within(region).queryByRole('button', { name: '새로고침' })).not.toBeInTheDocument()
 
-  await sendSeedDraft()
-  fireEvent.click(within(region).getByRole('button', { name: '새로고침' }))
+  const recordsTab = within(region).getByRole('button', { name: '간호기록' })
+  const alertsTab = within(region).getByRole('button', { name: '알림' })
+  expect(recordsTab).toHaveAttribute('aria-pressed', 'true')
 
-  expect(await within(region).findByText('3건')).toBeInTheDocument()
-  expect((await cards(region))[0]).toHaveAccessibleName('라운딩 EMR-REC-1006')
+  fireEvent.click(alertsTab)
+  // 두 버튼은 같은 줄에 그대로 있고, 누른 쪽만 바뀐다
+  expect(alertsTab).toHaveAttribute('aria-pressed', 'true')
+  expect(recordsTab).toHaveAttribute('aria-pressed', 'false')
+  expect(within(region).getByText('김영자 알림 이력')).toBeInTheDocument()
+  expect(within(region).queryByRole('list', { name: '간호기록 목록' })).not.toBeInTheDocument()
+
+  fireEvent.click(recordsTab)
+  expect(recordsTab).toHaveAttribute('aria-pressed', 'true')
+  expect(within(region).queryByText('김영자 알림 이력')).not.toBeInTheDocument()
+  expect(await cards(region)).toHaveLength(2)
+})
+
+test('알림 이력을 주지 않으면 알림 버튼이 없다', async () => {
+  const region = renderRecords('p-kim')
+  await cards(region)
+  expect(within(region).queryByRole('button')).not.toBeInTheDocument()
 })
 
 test('기록이 없으면 없다고 보인다', async () => {

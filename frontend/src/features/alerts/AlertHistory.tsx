@@ -1,10 +1,11 @@
 // 알림: 병동 경보 이력(GET /api/alerts, 최신순). 열린 경보뿐 아니라 확인·종료된 경보까지 시간순으로 보인다.
 // 실시간 경보 배너(AlertBanner)는 그대로 두고, 이 목록은 지난 경보를 돌아보는 용도다.
-// 경보가 새로 열리거나 닫히면(openEvents 가 바뀌면) 다시 부르고, 그 밖에도 30초마다 부른다
+// 경보가 새로 열리거나 닫히면(openEvents 가 바뀌면) 다시 부르고, 그 밖에도 30초마다 부른다.
+// emrPatientId 를 주면 그 환자 경보만 보인다(EMR 화면의 알림)
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/endpoints.ts'
 import type { AlertStatus, AlertSummary, AlertType } from '../../api/types.ts'
-import { formatAgo, formatTime } from '../../lib/time.ts'
+import { formatAgo, formatTime, seoulDate } from '../../lib/time.ts'
 import type { WardState } from '../../realtime/index.ts'
 import styles from './AlertHistory.module.css'
 
@@ -37,15 +38,24 @@ const RESULT_LABEL: Record<string, string> = {
 
 const POLL_MS = 30_000
 
-export function AlertHistory({ ward, now }: { ward: WardState; now: number }) {
+export function AlertHistory({
+  ward,
+  now,
+  emrPatientId,
+}: {
+  ward: WardState
+  now: number
+  /** 있으면 이 환자 경보만 */
+  emrPatientId?: string
+}) {
   // 열린 경보가 바뀌면 이력도 다시 부른다
   const openKey = Object.values(ward.openEvents)
     .map((e) => `${e.id}:${e.status}:${e.arrivedAt ?? ''}`)
     .sort()
     .join('|')
   const query = useQuery({
-    queryKey: ['alerts', ward.wardId, openKey],
-    queryFn: ({ signal }) => api.alerts(50, signal),
+    queryKey: ['alerts', ward.wardId, emrPatientId ?? null, openKey],
+    queryFn: ({ signal }) => api.alerts(50, signal, emrPatientId),
     refetchInterval: POLL_MS,
     placeholderData: (previous) => previous,
   })
@@ -53,10 +63,15 @@ export function AlertHistory({ ward, now }: { ward: WardState; now: number }) {
   if (query.isPending) return <p className={styles.empty}>불러오는 중…</p>
   if (query.isError) return <p className={styles.empty}>경보 이력을 불러오지 못했습니다.</p>
   const items = query.data.items
-  if (items.length === 0) return <p className={styles.empty}>경보 이력이 없습니다.</p>
+  if (items.length === 0)
+    return (
+      <p className={styles.empty}>
+        {emrPatientId ? '이 환자의 경보 이력이 없습니다.' : '경보 이력이 없습니다.'}
+      </p>
+    )
 
   return (
-    <ol className={styles.list} aria-label="경보 이력">
+    <ol className={styles.list} aria-label={emrPatientId ? '환자 경보 이력' : '경보 이력'}>
       {items.map((a) => (
         <Item key={a.alertId} alert={a} ward={ward} now={now} />
       ))}
@@ -81,7 +96,7 @@ function Item({ alert: a, ward, now }: { alert: AlertSummary; ward: WardState; n
           {a.result && ` · ${RESULT_LABEL[a.result] ?? a.result}`}
         </span>
         <time className={styles.time} dateTime={a.occurredAt}>
-          {formatTime(a.occurredAt)}
+          {seoulDate(a.occurredAt)} {formatTime(a.occurredAt)}
         </time>
       </div>
       <div className={styles.who}>

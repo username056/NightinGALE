@@ -30,10 +30,10 @@
   border-radius: var(--radius-pill);
 }
 
-.refresh {
-  padding: 4px 12px;
+.tab {
+  padding: 4px 14px;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: var(--button-weight);
   color: var(--color-accent);
   background: var(--color-surface);
@@ -42,7 +42,32 @@
   cursor: pointer;
 }
 
-.hint,
+/* 지금 보고 있는 쪽 */
+.tab[aria-pressed='true'] {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+}
+
+.switch {
+  display: inline-flex;
+  gap: 6px;
+}
+
+/* 화면에는 숨기고 구역 이름으로만 쓴다(간호기록) */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.alerts {
+  display: flex;
+  flex-direction: column;
+}
+
 .empty {
   font-size: 13px;
   color: var(--color-muted);

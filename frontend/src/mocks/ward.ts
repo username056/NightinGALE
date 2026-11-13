@@ -146,14 +146,16 @@ export class MockWard {
   // ---- 조회 ----
 
   /** GET /api/alerts: 만든 경보 전부를 서버 이력 모양으로, 최신순 */
-  alertPage(size: number): AlertPage {
+  alertPage(size: number, emrPatientId?: string | null): AlertPage {
     const type: Record<SafetyEvent['kind'], AlertType> = {
       fall: 'FALL',
       fall_suspected: 'FALL_SUSPECT',
       exit_approach: 'EXIT_APPROACH',
       pattern_change: 'BEHAVIOR',
     }
-    const all = [...this.data.events].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+    const all = this.data.events
+      .filter((e) => !emrPatientId || e.emrPatientId === emrPatientId)
+      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
     const items: AlertSummary[] = all.slice(0, size).map((e) => ({
       alertId: e.id,
       type: type[e.kind],
