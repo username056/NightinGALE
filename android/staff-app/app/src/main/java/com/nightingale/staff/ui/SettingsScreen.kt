@@ -159,7 +159,7 @@ fun SettingsScreen(c: AppContainer) {
                 Switch(checked = useBleLink, onCheckedChange = { useBleLink = it; s.useBleLink = it }, colors = SwitchDefaults.colors(checkedTrackColor = Blue))
             }
             Spacer(Modifier.height(10.dp))
-            Text("환자 태그와 30 cm 안에 10초 있으면 방문 시작, 밖으로 15초 나가면 종료, 30분이면 자동 종료됩니다.", style = MaterialTheme.typography.bodySmall, color = Gray700)
+            Text("환자 태그와 1 m 안에 1초 있으면 방문 시작, 1 m 밖으로 1초 나가면 종료, 30분이면 자동 종료됩니다.", style = MaterialTheme.typography.bodySmall, color = Gray700)
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

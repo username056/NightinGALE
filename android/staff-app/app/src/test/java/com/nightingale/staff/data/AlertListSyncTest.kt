@@ -67,6 +67,21 @@ class AlertListSyncTest {
     }
 
     @Test
+    fun serverListKeepsZoneAndEvidenceFromRealtimeEvent() {
+        // 실시간 메시지로 받은 경보에는 구역·사유가 있고, 서버 목록(구역·사유 없음)으로 다시 받아도 남는다
+        val live = alert("a1").copy(zoneId = "toilet", evidence = "관계자 외 출입 금지 출입문 2.1 m 접근")
+        val fromList = alert("a1", status = "confirmed", result = "FALL")
+        val r = AlertListSync.reconcile(AlertLists(open = listOf(live), history = emptyList()), listOf(fromList))
+        val e = r.lists.history.single()
+        assertEquals("toilet", e.zoneId)
+        assertEquals("관계자 외 출입 금지 출입문 2.1 m 접근", e.evidence)
+        assertEquals("FALL", e.result)   // 상태는 서버 목록 값
+        // 서버 목록에 구역이 오면(나중에 목록에도 싣게 되면) 그 값이 먼저
+        val r2 = AlertListSync.reconcile(AlertLists(open = listOf(live), history = emptyList()), listOf(fromList.copy(zoneId = "room-101")))
+        assertEquals("room-101", r2.lists.history.single().zoneId)
+    }
+
+    @Test
     fun duplicateServerRowsAndHistoryLimit() {
         val many = (0 until 60).map { i -> alert("c$i", status = "closed", closedAt = "x", at = "2026-11-11T01:%02d:00Z".format(i)) }
         val r = AlertListSync.reconcile(AlertLists(emptyList(), emptyList()), many + many.take(3))
