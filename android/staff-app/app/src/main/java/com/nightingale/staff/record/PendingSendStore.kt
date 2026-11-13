@@ -7,6 +7,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
 import java.io.File
+import java.util.UUID
 
 /**
  * 처리는 끝났지만 접수하지 못한 녹음 한 건. 앱을 다시 켜도 같은 ID 로 이어 보내려고 폰에 남긴다.
@@ -117,11 +118,18 @@ object CaptureRestore {
         return RestorePlan(fixed, resume, discard.distinct())
     }
 
+    /** 서버가 발급한 방문 ID(UUID)면 그대로, 아니면 null */
+    fun serverVisitId(visitId: String?): String? =
+        visitId?.takeIf { runCatching { UUID.fromString(it) }.isSuccess }
+
     /**
      * /api/captures 본문. 모듈이 채운 capturedAt·utterances 에 앱이 아는 값을 더한다.
      * org.json 대신 Gson 트리를 써 JVM 테스트에서도 같은 본문을 확인할 수 있다
      */
-    fun captureBody(resultJson: String, clientCaptureId: String, alertId: String?, tagCode: String?, audioAssetId: String): String {
+    fun captureBody(
+        resultJson: String, clientCaptureId: String, alertId: String?, tagCode: String?, audioAssetId: String,
+        visitId: String? = null,
+    ): String {
         val body = JsonParser.parseString(resultJson).asJsonObject
         body.addProperty("clientCaptureId", clientCaptureId)
         body.addProperty("templateType", if (alertId == null) "ROUNDING" else "FALL_FOLLOWUP")
@@ -129,6 +137,8 @@ object CaptureRestore {
         body.add("candidateTagIds", JsonArray().apply { tagCode?.let { add(it) } })
         body.add("alertId", alertId?.let { com.google.gson.JsonPrimitive(it) } ?: JsonNull.INSTANCE)
         body.add("audio", JsonObject().apply { addProperty("audioAssetId", audioAssetId) })
+        // 녹음한 방문. 서버는 이 방문이 낙상에 대응한 방문일 때만 후속 기록으로 받는다. 서버 방문 ID(UUID)만 보낸다(가짜 서버·시험 녹음 ID 는 뺌)
+        serverVisitId(visitId)?.let { body.addProperty("visitId", it) }
         return body.toString()
     }
 }

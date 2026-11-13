@@ -171,6 +171,7 @@ class CaptureServiceTest {
         TemplateType.ROUNDING,
         List.of("patient-tag-01"),
         null,
+        null,
         new AudioReferenceDto(AUDIO_ID),
         List.of(new UtteranceDto(1, "SPEAKER_1", Speaker.PATIENT, "머리가 아파요.", 0L, 1000L, 0.9)));
   }

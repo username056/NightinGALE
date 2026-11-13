@@ -409,6 +409,7 @@ NightinGALE 이 열거나 부르는 HTTP API, WebSocket 메시지, MQTT 토픽�
 | `clientCaptureId` | 필수. 같은 직원이 같은 값으로 다시 보내면 처음 `captureId` 를 준다 |
 | `candidateTagIds` | 필수(빈 배열 가능). 1.5 m 안의 환자 태그를 가까운 순서로. 중복이면 400 |
 | `alertId` | `FALL_FOLLOWUP` 이면 필수, `ROUNDING` 이면 null |
+| `visitId` ? | 녹음한 방문 ID(`POST /api/visits` 응답). `FALL_FOLLOWUP` 은 이 방문이 낙상에 대응한 방문(낙상 순간 곁에 있었거나, 낙상 뒤 그 환자·태그에 처음 온 방문)일 때만 후속 기록이 된다. 아니면(없음·다른 방문·다른 간호사 방문) `ROUNDING` 으로 저장 |
 | `audio.audioAssetId` | 본인이 올리고 READY 인 음성 |
 | `utterances[]` | 1개 이상. `sequence` 는 1부터 배열 순서대로. `endMs` 는 `startMs` 이상이고 음성 길이를 넘지 않는다. `confidence` 는 0~1 또는 null |
 

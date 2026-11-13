@@ -709,7 +709,8 @@ export class MockWard {
         ],
       ],
       ai: {
-        focus: isFall ? '낙상 위험' : '이탈 위험',
+        // 서버처럼 낙상 후속 기록의 AI Focus 는 항상 "낙상"
+        focus: isFall ? '낙상' : '이탈 위험',
         data: `${roomLabel} ${bedLabel}. ${isFall ? '낙상 의심' : '이탈 접근'} 경보 발생.`,
         action: isFall ? '침상 옆 바닥에 앉아 있는 환자 확인, 침상으로 이동 도움.' : null,
         response: null,

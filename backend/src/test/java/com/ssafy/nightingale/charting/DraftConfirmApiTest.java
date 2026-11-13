@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -173,6 +174,28 @@ class DraftConfirmApiTest extends AbstractIntegrationTest {
     insertField(unassignedFollowup.draftId(), "focus", "환자 확인 후 기록");
     confirm(unassignedFollowup.draftId(), 0).andExpect(status().isOk());
     assertThat(alertRow(unassignedAlert)).containsEntry("status", "CLOSED");
+  }
+
+  /** 낙상 후속 초안의 AI 참고본 Focus 는 대화와 상관없이 "낙상". 간호사 작성본은 비워 두고(웹이 미리 채움) DB 에도 쓰지 않는다 */
+  @Test
+  void fallFollowupReviewShowsFallAsTheAiFocus() throws Exception {
+    UUID alertId = createAlert("P-FALL");
+    Seed seed = seed(TemplateType.FALL_FOLLOWUP, "P-FALL", alertId, true);
+
+    mockMvc
+        .perform(get("/api/drafts/" + seed.draftId()).header("Authorization", bearer(token)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.aiFields[0].fieldKey").value("focus"))
+        .andExpect(jsonPath("$.aiFields[0].value").value("낙상"))
+        .andExpect(jsonPath("$.aiFields[0].source").value("PATIENT_INFO"))
+        .andExpect(jsonPath("$.aiFields[1].value").isEmpty())
+        .andExpect(jsonPath("$.fields[0].value").isEmpty());
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM draft_field WHERE draft_id = ? AND initial_value IS NOT NULL",
+                Integer.class,
+                seed.draftId()))
+        .isZero();
   }
 
   /** 경보 확인자·시각은 대시보드에서 확정한 간호사가 아니라 현장에서 구술한 간호사와 구술 시각 */

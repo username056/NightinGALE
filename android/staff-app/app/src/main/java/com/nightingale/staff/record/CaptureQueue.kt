@@ -79,7 +79,8 @@ class CaptureQueue(
      * 녹음을 붙일 열린 낙상 경보 (환자 ID, 방문 태그 코드, 녹음 종료 시각) → 경보 ID. 없으면 일반 라운딩 구술로 보낸다.
      * 경보당 후속 기록은 하나뿐이라, 이미 붙은 경보면 서버가 라운딩으로 저장한다.
      */
-    private val followupAlertId: (String, String?, String) -> String? = { _, _, _ -> null },
+    /** (환자, 태그, 녹음 시작, 녹음 끝) → 붙일 낙상 경보 ID */
+    private val followupAlertId: (String, String?, String, String) -> String? = { _, _, _, _ -> null },
     /** 경보 목록을 서버에서 받아 둔 상태인지. 연결이 끊겨 있으면 붙일 경보를 모르니 보낼 때까지 미룬다 */
     private val alertsReady: () -> Boolean = { true },
 ) : ComponentCallbacks2 {
@@ -166,7 +167,7 @@ class CaptureQueue(
         // 지금은 태그를 한 번에 하나만 감시한다
         val tag = settings.proximityTagAddress.takeIf { it.isNotBlank() }?.let(tagCode)
         val ready = alertsReady()
-        val alertId = if (ready) followupAlertId(r.emrPatientId, tag, r.endedAt) else null
+        val alertId = if (ready) followupAlertId(r.emrPatientId, tag, r.startedAt, r.endedAt) else null
         queue.trySend(QueuedRecording(r, tag, alertId, targetResolved = ready))
     }
 
@@ -388,7 +389,7 @@ class CaptureQueue(
                 set(id) { it.copy(status = CaptureStatus.SEND_FAILED, message = "${p.summary} · 경보 목록을 받으면 자동으로 보냅니다") }
                 return
             }
-            p.alertId = followupAlertId(r.emrPatientId, p.tagCode, r.endedAt)
+            p.alertId = followupAlertId(r.emrPatientId, p.tagCode, r.startedAt, r.endedAt)
             p.targetResolved = true
             persistPending()   // 정한 경보를 남겨 앱을 다시 켜도 같은 경보로 보낸다
         }
@@ -522,7 +523,7 @@ class CaptureQueue(
 
     /** /api/captures 본문. 모듈이 채운 capturedAt·utterances 에 앱이 아는 값을 더한다 */
     private fun captureBody(p: PendingSend, audioAssetId: String): String =
-        CaptureRestore.captureBody(p.resultJson, p.clientCaptureId, p.alertId, p.tagCode, audioAssetId)
+        CaptureRestore.captureBody(p.resultJson, p.clientCaptureId, p.alertId, p.tagCode, audioAssetId, p.recording.visitId)
 
     private fun sha256Base64(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")

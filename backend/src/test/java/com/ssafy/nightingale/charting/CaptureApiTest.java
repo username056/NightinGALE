@@ -26,6 +26,7 @@ import com.ssafy.nightingale.nurse.domain.NurseRef;
 import com.ssafy.nightingale.nurse.domain.Shift;
 import com.ssafy.nightingale.nurse.service.TokenService;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -101,6 +102,7 @@ class CaptureApiTest extends AbstractIntegrationTest {
     jdbcTemplate.update("DELETE FROM capture WHERE staff_id LIKE ?", STAFF_PREFIX + "%");
     jdbcTemplate.update("DELETE FROM audio_asset WHERE owner_staff_id LIKE ?", STAFF_PREFIX + "%");
     jdbcTemplate.update("DELETE FROM alert WHERE event_id LIKE ?", ALERT_EVENT_PREFIX + "%");
+    jdbcTemplate.update("DELETE FROM visit WHERE staff_id LIKE ?", STAFF_PREFIX + "%");
   }
 
   // --- 정상 접수 ---
@@ -176,6 +178,7 @@ class CaptureApiTest extends AbstractIntegrationTest {
     ObjectNode body = request(readyAudio(staffId));
     body.put("templateType", "FALL_FOLLOWUP");
     body.put("alertId", alertId.toString());
+    body.put("visitId", arrival(staffId, alertId).toString());
 
     UUID captureId = captureIdOf(postCapture(body, nurseToken).andExpect(status().isAccepted()));
 
@@ -188,20 +191,100 @@ class CaptureApiTest extends AbstractIntegrationTest {
   @Test
   void secondFollowupForTheSameAlertIsStoredAsRounding() throws Exception {
     UUID alertId = insertAlert();
+    UUID visitId = arrival(staffId, alertId);
     ObjectNode first = request(readyAudio(staffId));
     first.put("templateType", "FALL_FOLLOWUP");
     first.put("alertId", alertId.toString());
+    first.put("visitId", visitId.toString());
     UUID firstId = captureIdOf(postCapture(first, nurseToken).andExpect(status().isAccepted()));
 
     ObjectNode second = request(readyAudio(staffId));
     second.put("templateType", "FALL_FOLLOWUP");
     second.put("alertId", alertId.toString());
+    second.put("visitId", visitId.toString());
     UUID secondId = captureIdOf(postCapture(second, nurseToken).andExpect(status().isAccepted()));
 
     assertThat(captureRepository.findById(firstId).orElseThrow().getAlertId()).isEqualTo(alertId);
     Capture rounding = captureRepository.findById(secondId).orElseThrow();
     assertThat(rounding.getTemplateType()).isEqualTo(TemplateType.ROUNDING);
     assertThat(rounding.getAlertId()).isNull();
+  }
+
+  /** 방문 ID 없는 구술(구 버전 앱)은 낙상에 대응한 방문인지 알 수 없어 일반 라운딩으로 받는다 */
+  @Test
+  void followupWithoutAVisitIsStoredAsRounding() throws Exception {
+    UUID alertId = insertAlert();
+    ObjectNode body = request(readyAudio(staffId));
+    body.put("templateType", "FALL_FOLLOWUP");
+    body.put("alertId", alertId.toString());
+
+    Capture capture =
+        captureRepository
+            .findById(captureIdOf(postCapture(body, nurseToken).andExpect(status().isAccepted())))
+            .orElseThrow();
+    assertThat(capture.getTemplateType()).isEqualTo(TemplateType.ROUNDING);
+    assertThat(capture.getAlertId()).isNull();
+  }
+
+  /** 경보가 열려 있어도 낙상 뒤 다른 방문이 먼저 왔으면 나중 방문 구술은 붙지 않는다 */
+  @Test
+  void laterVisitAfterAnotherArrivalIsStoredAsRounding() throws Exception {
+    UUID alertId = insertAlert();
+    Instant fell = occurredAt(alertId);
+    insertVisit(newStaffId(), fell.plusSeconds(30), fell.plusSeconds(300));
+    UUID later = insertVisit(staffId, fell.plusSeconds(3600), null);
+    ObjectNode body = request(readyAudio(staffId));
+    body.put("templateType", "FALL_FOLLOWUP");
+    body.put("alertId", alertId.toString());
+    body.put("visitId", later.toString());
+
+    Capture capture =
+        captureRepository
+            .findById(captureIdOf(postCapture(body, nurseToken).andExpect(status().isAccepted())))
+            .orElseThrow();
+    assertThat(capture.getTemplateType()).isEqualTo(TemplateType.ROUNDING);
+    assertThat(capture.getAlertId()).isNull();
+  }
+
+  /** 낙상 순간 곁에 있던 방문(낙상 전 시작)의 구술은 그 뒤 다른 방문이 있어도 후속 기록이다 */
+  @Test
+  void visitAlreadyThereWhenThePatientFellIsAFollowup() throws Exception {
+    UUID alertId = insertAlert();
+    Instant fell = occurredAt(alertId);
+    UUID beside = insertVisit(staffId, fell.minusSeconds(60), fell.plusSeconds(120));
+    insertVisit(newStaffId(), fell.plusSeconds(30), null);
+    ObjectNode body = request(readyAudio(staffId));
+    body.put("templateType", "FALL_FOLLOWUP");
+    body.put("alertId", alertId.toString());
+    body.put("visitId", beside.toString());
+
+    Capture capture =
+        captureRepository
+            .findById(captureIdOf(postCapture(body, nurseToken).andExpect(status().isAccepted())))
+            .orElseThrow();
+    assertThat(capture.getTemplateType()).isEqualTo(TemplateType.FALL_FOLLOWUP);
+    assertThat(capture.getAlertId()).isEqualTo(alertId);
+  }
+
+  /** 낙상 전에 이미 끝난 방문, 다른 간호사의 방문은 대응한 방문이 아니다 */
+  @Test
+  void endedBeforeTheFallOrAnotherNursesVisitIsStoredAsRounding() throws Exception {
+    UUID alertId = insertAlert();
+    Instant fell = occurredAt(alertId);
+    UUID endedBefore = insertVisit(staffId, fell.minusSeconds(900), fell.minusSeconds(600));
+    UUID othersArrival = insertVisit(newStaffId(), fell.plusSeconds(30), null);
+
+    for (UUID visitId : List.of(endedBefore, othersArrival)) {
+      ObjectNode body = request(readyAudio(staffId));
+      body.put("templateType", "FALL_FOLLOWUP");
+      body.put("alertId", alertId.toString());
+      body.put("visitId", visitId.toString());
+      Capture capture =
+          captureRepository
+              .findById(captureIdOf(postCapture(body, nurseToken).andExpect(status().isAccepted())))
+              .orElseThrow();
+      assertThat(capture.getTemplateType()).isEqualTo(TemplateType.ROUNDING);
+    }
   }
 
   /** 이상행동 경보에 낙상 기록이 붙으면 확정 때 결과가 FALL 이 된다 */
@@ -253,6 +336,7 @@ class CaptureApiTest extends AbstractIntegrationTest {
     ObjectNode body = request(readyAudio(staffId));
     body.put("templateType", "FALL_FOLLOWUP");
     body.put("alertId", alertId.toString());
+    body.put("visitId", arrival(staffId, alertId).toString());
     UUID first = captureIdOf(postCapture(body, nurseToken).andExpect(status().isAccepted()));
 
     jdbcTemplate.update(
@@ -716,6 +800,32 @@ class CaptureApiTest extends AbstractIntegrationTest {
         """,
         UUID.class,
         ALERT_EVENT_PREFIX + UUID.randomUUID());
+  }
+
+  private Instant occurredAt(UUID alertId) {
+    return jdbcTemplate
+        .queryForObject("SELECT occurred_at FROM alert WHERE id = ?", Timestamp.class, alertId)
+        .toInstant();
+  }
+
+  /** 낙상 뒤 그 태그에 처음 온 이 간호사의 열린 방문 */
+  private UUID arrival(String staff, UUID alertId) {
+    return insertVisit(staff, occurredAt(alertId).plusSeconds(30), null);
+  }
+
+  /** 테스트 경보 태그(patient-tag-01) 곁 방문. endedAt 이 null 이면 열린 방문 */
+  private UUID insertVisit(String staff, Instant startedAt, Instant endedAt) {
+    return jdbcTemplate.queryForObject(
+        """
+        INSERT INTO visit (staff_id, tag_id, started_at, ended_at, end_type, source)
+        VALUES (?, 'patient-tag-01', ?, ?, ?, 'AUTO')
+        RETURNING id
+        """,
+        UUID.class,
+        staff,
+        Timestamp.from(startedAt),
+        endedAt == null ? null : Timestamp.from(endedAt),
+        endedAt == null ? null : "REQUESTED");
   }
 
   private int captureCountOf(String staff) {

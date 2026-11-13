@@ -317,6 +317,15 @@ public class DraftQueryService {
     }
   }
 
+  /** AI 참고값. 양식이 정해 주는 값(낙상 후속 Focus)이 있으면 그것 */
+  private String aiValue(
+      PatientDraftRow row,
+      Map<String, String> aiValues,
+      TemplateCatalog.FieldDefinition definition) {
+    String preset = templateCatalog.aiPreset(row.templateType(), definition.key());
+    return preset != null ? preset : aiValues.get(definition.key());
+  }
+
   /** 양식 순서대로 필드 나열. 저장 안 된 필드는 null */
   private DraftSummaryResponse summary(
       PatientDraftRow row, Map<String, String> values, Map<String, String> aiValues) {
@@ -339,7 +348,9 @@ public class DraftQueryService {
             row.nextGenerationAt(),
             aiValues.values().stream().anyMatch(v -> v != null && !v.isBlank())),
         templateCatalog.get(row.templateType()).fields().stream()
-            .map(definition -> new FieldValueView(definition.key(), aiValues.get(definition.key())))
+            .map(
+                definition ->
+                    new FieldValueView(definition.key(), aiValue(row, aiValues, definition)))
             .toList(),
         row.generationRevision());
   }

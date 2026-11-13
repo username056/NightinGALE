@@ -13,7 +13,7 @@
 7. `POST /api/drafts/{draftId}/confirm`으로 확정한다. 확정 뒤 EMR 전송은 비동기로 진행된다.
 8. 초안 조회 또는 이력에서 `SENDING → SENT`, 실패 시 `SEND_FAILED` 또는 `SEND_UNKNOWN`을 확인한다.
 
-`FALL_FOLLOWUP` 접수에는 낙상 계열 `alertId`가 필수다. 초안 확정 시 경보도 `FALL/CLOSED`가 된다. 오경보는 초안 폐기가 아니라 경보 확인 API에 `NOT_FALL`을 보내 서버가 미확정 후속 기록을 정리하게 한다.
+`FALL_FOLLOWUP` 접수에는 낙상 계열 `alertId`가 필수다. 함께 보낸 `visitId`의 방문이 낙상에 대응한 방문(낙상 순간 곁에 있었거나 낙상 뒤 그 환자·태그에 처음 온 방문)일 때만 후속 기록이 되고, 아니면 `ROUNDING`으로 저장한다(경보가 열려 있어도 나중 방문 구술은 붙지 않는다). 초안 확정 시 경보도 `FALL/CLOSED`가 된다. 오경보는 초안 폐기가 아니라 경보 확인 API에 `NOT_FALL`을 보내 서버가 미확정 후속 기록을 정리하게 한다.
 
 ## 경로 목록
 
