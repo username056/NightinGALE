@@ -136,6 +136,8 @@ function WardBody({
       setPatientId(next)
       setFocusId(null)
       setEmrId(next)
+      // 왼쪽 상자는 하나만: 미처리 상세가 열려 있으면 닫는다
+      if (next) setSelection(null)
     },
     [patientId],
   )
@@ -147,22 +149,21 @@ function WardBody({
     },
     [patientId],
   )
-  // 오른쪽 상자 바꾸기. EMR 은 환자 목록에서 연 것이라, 상자를 닫거나(×·같은 버튼) 미처리·알림으로 바꾸면 같이 닫는다
+  // 오른쪽 상자 바꾸기. 왼쪽 상자(환자 EMR·미처리 상세)는 그 목록에서 연 것이라, 상자를 닫거나(×·같은 버튼·Esc)
+  // 다른 목록으로 바꾸면 같이 닫는다
   const openTool = useCallback((key: ToolKey | null) => {
     setOpen(key)
     if (key !== 'patients') {
       setEmrId(null)
       setPatientId(null)
     }
+    if (key !== 'pending') setSelection(null)
   }, [])
-  // 미처리 항목을 고르면 오른쪽 패널이 열리므로 상자는 접는다
-  const select = useCallback(
-    (next: Selection | null) => {
-      setSelection(next)
-      if (next) openTool(null)
-    },
-    [openTool],
-  )
+  // 미처리 항목을 고르면 그 상세(초안·확인 필요)를 EMR 처럼 왼쪽에 연다. 오른쪽 목록은 그대로 둔다
+  const select = useCallback((next: Selection | null) => {
+    setSelection(next)
+    if (next) setEmrId(null)
+  }, [])
   const [searchParams] = useSearchParams()
   // 시점 비교용: ?view=회전,내려다보는각(예: 30,50). 없거나 틀리면 기본 시점
   const picked = useMemo(() => viewFromParam(searchParams.get('view')), [searchParams])
@@ -206,14 +207,15 @@ function WardBody({
   }, [ward.positions, ward.patients, layout])
 
   // 오른쪽 패널이 열리면 지도를 왼쪽으로 밀어 가려지는 부분을 줄인다
-  const shift = selection ? selection.kind : undefined
   // 닫힌 패널도 빠지는 애니메이션 동안은 그린다
   const { shown, leaving } = useLeaving(selection, PANEL_LEAVE_MS)
+  // EMR 도 미처리 상세처럼 닫을 때 왼쪽으로 흐려지며 빠진 뒤 사라진다
+  const emr = useLeaving(emrId, PANEL_LEAVE_MS)
 
   return (
     <>
       {/* 바닥 레이어: 쿼터뷰 지도가 무대 전체에 깔린다. 나머지는 그 위에 뜬 카드다 */}
-      <main className={styles.map} data-shift={shift}>
+      <main className={styles.map}>
         <WardMap
           layout={layout}
           patients={ward.patients}
@@ -247,11 +249,15 @@ function WardBody({
         <MapLegend />
       </div>
       {/* 환자 목록에서 고른 환자의 EMR(환자 정보·간호기록). 화면 왼쪽에 연다 */}
-      {emrId && (
-        <section className={styles.emr} aria-label="환자 EMR">
+      {emr.shown && (
+        <section
+          className={styles.emr}
+          aria-label="환자 EMR"
+          data-leaving={emr.leaving || undefined}
+        >
           <header className={styles.emrHead}>
             <h2 className={styles.emrTitle}>
-              {ward.patients.find((p) => p.emrPatientId === emrId)?.name ?? emrId} · EMR
+              {ward.patients.find((p) => p.emrPatientId === emr.shown)?.name ?? emr.shown} · EMR
             </h2>
             <button
               type="button"
@@ -263,7 +269,7 @@ function WardBody({
             </button>
           </header>
           <div className={styles.emrBody} data-scroll-box>
-            <EmrPatientView key={emrId} emrPatientId={emrId} />
+            <EmrPatientView key={emr.shown} emrPatientId={emr.shown} />
           </div>
         </section>
       )}
@@ -309,7 +315,7 @@ function WardBody({
 
       {/* 미처리 항목을 누르면 오른쪽 카드가 빠진 뒤 열린다. 닫으면 먼저 빠지고, 그 뒤 카드가 돌아온다 */}
       {shown?.kind === 'binding' && (
-        <div className={styles.overlay} data-leaving={leaving || undefined}>
+        <div className={styles.left} data-leaving={leaving || undefined}>
           <SidePanel key={shown.dictationId} title="확인 필요" onClose={close}>
             <BindingPanel
               item={pendingItems.find(
@@ -326,7 +332,7 @@ function WardBody({
       )}
       {shown?.kind === 'draft' && (
         // 구술 원문과 DAR 을 나란히 두려고 오른쪽 열보다 넓게 연다
-        <div className={`${styles.overlay} ${styles.wide}`} data-leaving={leaving || undefined}>
+        <div className={styles.left} data-leaving={leaving || undefined}>
           <SidePanel key={shown.draftId} title="간호기록 초안" onClose={close}>
             <DraftPanel key={shown.draftId} draftId={shown.draftId} ward={ward} />
           </SidePanel>

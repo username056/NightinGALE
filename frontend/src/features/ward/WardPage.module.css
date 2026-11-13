@@ -47,14 +47,6 @@
   transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.map[data-shift='binding'] {
-  transform: translateX(-170px);
-}
-
-.map[data-shift='draft'] {
-  transform: translateX(-330px) scale(0.94);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .map {
     transition: none;
@@ -94,18 +86,6 @@
   transition-delay: 0.28s;
 }
 
-/* 초안·확인 필요 패널이 열리면 오른쪽 카드(범례)는 오른쪽으로 흐려지며 빠지고,
-   그 뒤에 패널이 들어온다(.overlay 의 animation-delay). 패널을 닫으면 다시 들어온다 */
-.map[data-shift] ~ .card.legend {
-  opacity: 0;
-  transform: translateX(60px) scale(0.96);
-  pointer-events: none;
-  /* 빠질 때: 지체 없이 가속하며 나간다 */
-  transition:
-    opacity 0.3s ease-in,
-    transform 0.3s cubic-bezier(0.4, 0, 1, 1);
-}
-
 .legend {
   right: var(--stage-gap);
   bottom: var(--stage-gap);
@@ -113,95 +93,7 @@
   padding: 8px 12px;
 }
 
-/* 초안 패널·확인 필요 선택. 오른쪽에서 밀려 들어온다 */
-.overlay {
-  position: absolute;
-  top: calc(var(--stage-gap) * 2 + var(--topbar-height));
-  right: var(--stage-gap);
-  bottom: var(--stage-gap);
-  z-index: 4;
-  width: 380px;
-  min-height: 0;
-  /* 오른쪽 카드가 빠지는 동안(0.35초) 기다렸다가 들어온다. 틀은 움직이기만, 투명도는 안쪽 유리 패널이 맡는다 */
-  animation: move-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) 0.22s backwards;
-}
-
-/* 유리 패널은 블러 세기·바탕이 0 에서 서리 끼듯 차오르고(frost-in), 안의 글자는 살짝 늦게 나타난다 */
-.overlay > * {
-  animation: frost-in 0.45s ease-out 0.22s backwards;
-}
-
-.overlay > * > * {
-  animation: fade-in 0.35s ease-out 0.3s backwards;
-}
-
-.wide {
-  width: var(--draft-width);
-}
-
-/* 닫힐 때: 들어온 방향으로 흐려지며 빠진다. 시간은 WardPage.tsx 의 PANEL_LEAVE_MS 와 같다 */
-.overlay[data-leaving] {
-  pointer-events: none;
-  animation: move-out 0.26s cubic-bezier(0.4, 0, 1, 1) forwards;
-}
-
-.overlay[data-leaving] > * {
-  animation: frost-out 0.26s ease-in forwards;
-}
-
-.overlay[data-leaving] > * > * {
-  animation: fade-out 0.18s ease-in forwards;
-}
-
-@keyframes move-in {
-  from {
-    transform: translateX(60px);
-  }
-}
-
-@keyframes move-out {
-  to {
-    transform: translateX(60px);
-  }
-}
-
-@keyframes frost-in {
-  from {
-    background-color: transparent;
-    border-color: transparent;
-    box-shadow: none;
-    backdrop-filter: blur(0) saturate(1);
-  }
-}
-
-@keyframes frost-out {
-  to {
-    background-color: transparent;
-    border-color: transparent;
-    box-shadow: none;
-    backdrop-filter: blur(0) saturate(1);
-  }
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes fade-out {
-  to {
-    opacity: 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .overlay,
-  .overlay > *,
-  .overlay > * > * {
-    animation: none;
-  }
-
   .card {
     transition: none;
   }
@@ -312,6 +204,11 @@
   scrollbar-width: thin;
 }
 
+.emr[data-leaving] {
+  pointer-events: none;
+  animation: left-out 0.26s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
 @keyframes emr-in {
   from {
     opacity: 0;
@@ -320,7 +217,50 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .emr {
+  .emr,
+  .emr[data-leaving] {
+    animation: none;
+  }
+}
+
+/* 미처리 상세(초안·확인 필요): EMR 과 같은 자리·모양으로 화면 왼쪽에 연다. 오른쪽 목록과 겹치지 않는 폭 */
+.left {
+  position: absolute;
+  top: calc(var(--stage-gap) * 2 + var(--topbar-height));
+  bottom: var(--stage-gap);
+  left: var(--stage-gap);
+  z-index: 5;
+  width: min(760px, calc(100% - var(--stage-gap) * 2 - 560px));
+  min-height: 0;
+  animation: emr-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* 안쪽 패널(SidePanel)도 EMR 처럼 불투명한 면. SidePanel 의 유리 배경(.panel)보다 우선하도록 선택자를 한 단계 더 구체적으로 */
+.left.left > * {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  box-shadow:
+    0 24px 48px rgb(30 41 80 / 18%),
+    0 2px 6px rgb(30 41 80 / 8%);
+  backdrop-filter: none;
+}
+
+/* 닫힐 때: 왼쪽으로 흐려지며 빠진다. 시간은 WardPage.tsx 의 PANEL_LEAVE_MS 와 같다 */
+.left[data-leaving] {
+  pointer-events: none;
+  animation: left-out 0.26s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes left-out {
+  to {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .left,
+  .left[data-leaving] {
     animation: none;
   }
 }
