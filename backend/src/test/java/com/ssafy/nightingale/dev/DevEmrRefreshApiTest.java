@@ -138,7 +138,7 @@ class DevEmrRefreshApiTest extends AbstractIntegrationTest {
     return new EmrPatient(
         "P-" + UUID.randomUUID().toString().substring(0, 8),
         ward,
-        "이OO",
+        "이순자",
         LocalDate.of(1941, 3, 2),
         "F",
         "305호",

@@ -105,7 +105,7 @@ class PatientQueryServiceTest {
     return new EmrPatient(
         PATIENT,
         "ward-3",
-        "이OO",
+        "이순자",
         LocalDate.of(1941, 3, 2),
         "F",
         "307호",

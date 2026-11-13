@@ -10,7 +10,7 @@ import { createHandlers } from '../../mocks/handlers.ts'
 import { MockWard } from '../../mocks/ward.ts'
 import { NursingRecords } from './NursingRecords.tsx'
 
-// 목 시드 시각을 고정한다. 김OO 기록은 27시간 전·50시간 전
+// 목 시드 시각을 고정한다. 김영자 기록은 27시간 전·50시간 전
 const NOW = Date.parse('2026-10-28T12:40:00Z')
 
 const server = setupServer()

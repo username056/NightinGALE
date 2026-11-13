@@ -25,7 +25,7 @@ test('미처리 항목은 종류와 대상, 경과 시간을 보여 준다', asy
   expect(binding).toHaveTextContent('"체위변경함"')
   expect(binding).toHaveTextContent('간호사 A · 후보 2명 · 10분 전')
   expect(review).toHaveTextContent('검토 대기')
-  expect(review).toHaveTextContent('김OO · 305호 2번 침상')
+  expect(review).toHaveTextContent('김영자 · 305호 2번 침상')
 })
 
 test('검토 대기 초안을 누르면 초안 패널이 열리고 닫기로 닫힌다', async () => {
@@ -49,18 +49,18 @@ test('확인 필요에서 후보를 고르면 미처리에서 빠지고, 도착�
   const submit = within(panel).getByRole('button', { name: '이 환자로 정하기' })
   expect(submit).toBeDisabled()
 
-  fireEvent.click(within(panel).getByRole('radio', { name: /박OO/ }))
+  fireEvent.click(within(panel).getByRole('radio', { name: /박정숙/ }))
   fireEvent.click(submit)
 
-  expect(await within(panel).findByRole('status')).toHaveTextContent('박OO 님으로 정했습니다')
+  expect(await within(panel).findByRole('status')).toHaveTextContent('박정숙 님으로 정했습니다')
   await waitFor(() =>
     expect(within(list).queryByRole('button', { name: /확인 필요/ })).not.toBeInTheDocument(),
   )
 
   // 목은 0.8초 뒤 charting.draft.ready 를 보낸다
   const draft = await screen.findByRole('region', { name: '간호기록 초안' }, { timeout: 3000 })
-  expect(await within(draft).findByText('박OO')).toBeInTheDocument()
-  expect(within(list).getByRole('button', { name: /박OO · 305호 1번 침상/ })).toBeInTheDocument()
+  expect(await within(draft).findByText('박정숙')).toBeInTheDocument()
+  expect(within(list).getByRole('button', { name: /박정숙 · 305호 1번 침상/ })).toBeInTheDocument()
 })
 
 test('다른 곳에서 먼저 처리한 확인 필요는 그렇다고 알린다', async () => {

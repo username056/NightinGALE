@@ -1,6 +1,6 @@
-// 시연 시나리오(차팅 계획서)의 305호 김OO(2번 침상)·박OO(1번 침상), 307호 이OO.
+// 시연 시나리오(차팅 계획서)의 305호 김영자(2번 침상)·박정숙(1번 침상), 307호 이순자.
 // 시각은 목을 켠 시점 기준으로 만든다. 2단계(라운딩 후 초안 1건, 확인 필요 1건)까지 지난 상태이고,
-// 307호 이OO 의 앞 기록 하나는 EMR 전송이 실패해 복사를 기다린다.
+// 307호 이순자 의 앞 기록 하나는 EMR 전송이 실패해 복사를 기다린다.
 import type {
   BindingCandidate,
   DeviceStatus,
@@ -69,7 +69,7 @@ export function createSeed(nowMs: number): MockData {
   const patients: Patient[] = [
     {
       emrPatientId: 'p-kim',
-      name: '김OO',
+      name: '김영자',
       zoneId: 'room-101',
       roomLabel: '305호',
       bedLabel: '2번 침상',
@@ -78,7 +78,7 @@ export function createSeed(nowMs: number): MockData {
     },
     {
       emrPatientId: 'p-park',
-      name: '박OO',
+      name: '박정숙',
       zoneId: 'room-101',
       roomLabel: '305호',
       bedLabel: '1번 침상',
@@ -88,7 +88,7 @@ export function createSeed(nowMs: number): MockData {
     },
     {
       emrPatientId: 'p-lee',
-      name: '이OO',
+      name: '이순자',
       zoneId: 'room-307',
       roomLabel: '307호',
       bedLabel: '1번 침상',
@@ -182,14 +182,14 @@ export function createSeed(nowMs: number): MockData {
       device('phone-a', 'nurse_phone', '간호사 A 폰', 64),
       device('phone-b', 'nurse_phone', '간호사 B 폰', 91),
     ],
-    // 모두 감시 중으로 시작한다. 재생이 위치 미상 구간에 들어가면 박OO 이 감시 안 됨이 된다
+    // 모두 감시 중으로 시작한다. 재생이 위치 미상 구간에 들어가면 박정숙 이 감시 안 됨이 된다
     monitoring: patients.map((p) => ({
       emrPatientId: p.emrPatientId,
       status: 'monitoring' as const,
       reason: null,
       since: ago(60),
     })),
-    // 307호 이OO 의 보행 속도가 이틀째 평소보다 느리다(주의). 경보는 change 부터라 없다
+    // 307호 이순자 의 보행 속도가 이틀째 평소보다 느리다(주의). 경보는 change 부터라 없다
     patterns: [
       {
         emrPatientId: 'p-lee',
@@ -216,7 +216,7 @@ export function createSeed(nowMs: number): MockData {
         templateType: 'ROUNDING',
         createdAt: ago(9),
         utterances: [
-          ['NURSE', '김OO 님 우측위로 체위변경해 드릴게요.'],
+          ['NURSE', '김영자 님 우측위로 체위변경해 드릴게요.'],
           ['NURSE', '천골 부위 발적 있음.'],
         ],
         ai: {
@@ -234,7 +234,7 @@ export function createSeed(nowMs: number): MockData {
           patientId: 'p-lee',
           templateType: 'ROUNDING',
           createdAt: ago(42),
-          utterances: [['NURSE', '이OO 님 활력징후 측정했고 특이사항 없습니다.']],
+          utterances: [['NURSE', '이순자 님 활력징후 측정했고 특이사항 없습니다.']],
           ai: {
             focus: '활력징후',
             data: '307호 1번 침상. 활력징후 측정.',

@@ -62,7 +62,7 @@ class PatientApiTest extends AbstractIntegrationTest {
         .perform(get("/api/patients/" + patient.emrPatientId()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.emrPatientId").value(patient.emrPatientId()))
-        .andExpect(jsonPath("$.name").value("이OO"))
+        .andExpect(jsonPath("$.name").value("이순자"))
         .andExpect(jsonPath("$.birthDate").value("1941-03-02"))
         .andExpect(jsonPath("$.roomName").value("305호"))
         .andExpect(jsonPath("$.bedNo").value(3))
@@ -161,7 +161,7 @@ class PatientApiTest extends AbstractIntegrationTest {
     mockMvc
         .perform(get("/api/patients/" + patient.emrPatientId()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.name").value("이OO"))
+        .andExpect(jsonPath("$.name").value("이순자"))
         .andExpect(jsonPath("$.emrStale").value(true));
     mockMvc
         .perform(get("/api/patients/P-not-in-roster"))
@@ -173,7 +173,7 @@ class PatientApiTest extends AbstractIntegrationTest {
     return new EmrPatient(
         "P-" + UUID.randomUUID().toString().substring(0, 8),
         "ward-3",
-        "이OO",
+        "이순자",
         LocalDate.of(1941, 3, 2),
         "F",
         "305호",

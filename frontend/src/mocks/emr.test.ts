@@ -126,7 +126,7 @@ describe('목 환자 한 명(API-07)', () => {
     const { emr } = setup()
     expect(emr.patientDetail('p-park')).toMatchObject({
       emrPatientId: 'p-park',
-      name: '박OO',
+      name: '박정숙',
       birthDate: '1944-11-02',
       sex: 'M',
       roomName: '305호',

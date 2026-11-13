@@ -36,7 +36,7 @@ interface SeedEntry {
   dar: Dar
 }
 
-// 목 환자(seed.ts)에 맞춘 지난 기록. 김OO 천골 발적, 박OO 낙상 고위험·배회, 이OO 보행 속도 저하
+// 목 환자(seed.ts)에 맞춘 지난 기록. 김영자 천골 발적, 박정숙 낙상 고위험·배회, 이순자 보행 속도 저하
 const SEED: SeedEntry[] = [
   {
     emrPatientId: 'p-kim',

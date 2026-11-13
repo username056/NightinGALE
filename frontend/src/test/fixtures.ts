@@ -22,7 +22,7 @@ export function snapshotFixture(overrides: Partial<WardSnapshot> = {}): WardSnap
     patients: [
       {
         emrPatientId: 'p-kim',
-        name: '김OO',
+        name: '김영자',
         zoneId: 'room-101',
         roomLabel: '305호',
         bedLabel: '2번 침상',
