@@ -1,9 +1,19 @@
 // 지도 넓히기(웹 표시 전용): 실측 도면(서버 기본 배치, x -4.9~19.5 · y 0~13.6) 동쪽에 병실·간호사실 등을 붙여 그린다.
 // 기존 구역·좌표는 그대로 두고 바깥(x 19.5~32.5)에만 더하므로 위치 계산·구역 판정에는 영향이 없다(서버는 이 구역을 모른다).
 // 서버 배치가 실측 도면일 때만 붙인다(다른 도면·목 배치는 그대로).
-import type { FloorPlan, WardLayout, Zone } from '../../api/types.ts'
+// 위쪽 줄 방(관계자 외 출입 금지·간호사실·처치실 등, y 10.6~13.6)은 3m 라 납작해 보여, 건물 북쪽 끝(y 13.6)만
+// NORTH 로 올려 그린다. y 13.6 에 놓인 꼭짓점·벽 끝만 옮기므로 그 아래 좌표(앵커·침상·위치·다른 구역)는 그대로다.
+import type { Coord, FloorPlan, WardLayout, Zone } from '../../api/types.ts'
 
 const EAST = 32.5
+/** 실측 도면의 북쪽 끝 */
+const TOP = 13.6
+/** 그릴 때의 북쪽 끝. 위쪽 줄 방이 3m → 7m 가 된다 */
+const NORTH = 17.6
+
+/** 북쪽 끝(y 13.6)에 놓인 점만 NORTH 로 올린다 */
+const lift = ([x, y]: Coord): Coord => [x, y === TOP ? NORTH : y]
+const liftAB = <T extends { a: Coord; b: Coord }>(w: T): T => ({ ...w, a: lift(w.a), b: lift(w.b) })
 
 const ZONES: Zone[] = [
   zone('ext-room-223', 'room', '223호', [19.5, 0], [26, 8.1]),
@@ -52,7 +62,23 @@ export function isLabLayout(layout: WardLayout): boolean {
 /** 실측 도면이면 동쪽에 병실·복도·간호사실·처치실을 붙인 배치를 돌려준다. 아니면 그대로 */
 export function extendLayout(layout: WardLayout): WardLayout {
   if (!isLabLayout(layout) || !layout.plan) return layout
-  const plan: FloorPlan = layout.plan
+  const extended = extendEast(layout, layout.plan)
+  const plan = extended.plan as FloorPlan
+  return {
+    ...extended,
+    bounds: [extended.bounds[0], extended.bounds[1], extended.bounds[2], NORTH],
+    zones: extended.zones.map((z) => ({ ...z, polygon: z.polygon.map(lift) })),
+    walls: extended.walls.map(liftAB),
+    plan: {
+      walls: plan.walls.map(liftAB),
+      openings: plan.openings.map(liftAB),
+      windows: plan.windows.map(liftAB),
+      solids: plan.solids.map((so) => ({ ...so, polygon: so.polygon.map(lift) })),
+    },
+  }
+}
+
+function extendEast(layout: WardLayout, plan: FloorPlan): WardLayout {
   const keep = plan.walls.filter(
     (w) => !['outer-bottom', 'outer-top', 'outer-right'].includes(w.id),
   )

@@ -4,7 +4,8 @@ import { formatTimeWithSeconds } from '../../lib/time.ts'
 import { resolveMode, useDisplay, type Mode, type ModeSetting } from '../../platform/display.ts'
 import type { ConnectionStatus, WardState } from '../../realtime/index.ts'
 import { useAuth } from '../auth/session.ts'
-import { homeWardName } from '../building/building.ts'
+import { HOME_FLOOR, homeWardName } from '../building/building.ts'
+import { WardSwitch } from '../building/WardSwitch.tsx'
 import { inUseDevices } from '../devices/inUse.ts'
 import { AnchorSignals } from '../devices/AnchorSignals.tsx'
 import { SensorStatus } from '../devices/SensorStatus.tsx'
@@ -67,7 +68,11 @@ export function TopBar({ ward, status, now, onSignOut, onBuilding }: TopBarProps
         </button>
       )}
       {/* 병동 이름은 건물 구성(building.ts)의 이름을 쓴다. 서버 이름과 다를 수 있다 */}
-      <h1 className={styles.ward}>{ward ? homeWardName() : '병동'}</h1>
+      <WardSwitch
+        current={HOME_FLOOR.level}
+        name={ward ? homeWardName() : '병동'}
+        titleClassName={styles.ward}
+      />
       <span className={styles.status} data-status={status}>
         {STATUS_LABEL[status]}
       </span>

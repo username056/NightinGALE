@@ -214,3 +214,32 @@ test('라운딩 기록에는 오경보로 종료가 없다', async () => {
   expect(within(panel).queryByRole('button', { name: '오경보로 종료' })).not.toBeInTheDocument()
   expect(within(panel).getByRole('button', { name: '초안 폐기' })).toBeEnabled()
 })
+
+test('미처리 상세는 EMR 처럼 왼쪽에 열리고 오른쪽 목록은 그대로, 다른 목록으로 바꾸거나 상자를 닫으면 같이 닫힌다', async () => {
+  renderApp('/wards/1', { signedIn: true })
+  await screen.findByText('실시간')
+  const pendingButton = screen.getByRole('button', { name: /^미처리\d/ })
+  const list = await screen.findByRole('list', { name: '미처리 목록' })
+  const openSeed = async () => {
+    fireEvent.click(pendingButton)
+    fireEvent.click(await within(list).findByRole('button', { name: /김영자 · 305호 2번 침상/ }))
+    await screen.findByRole('region', { name: '간호기록 초안' })
+  }
+
+  await openSeed()
+  // 오른쪽 미처리 목록은 열린 채로 남는다
+  expect(pendingButton).toHaveAttribute('aria-expanded', 'true')
+
+  // 환자로 바꾸면 미처리 상세가 닫힌다
+  fireEvent.click(screen.getByRole('button', { name: /^환자\d/ }))
+  await waitFor(() =>
+    expect(screen.queryByRole('region', { name: '간호기록 초안' })).not.toBeInTheDocument(),
+  )
+
+  // 다시 열고 오른쪽 상자 × 로 닫아도 같이 닫힌다
+  await openSeed()
+  fireEvent.click(screen.getByRole('button', { name: '미처리 닫기' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('region', { name: '간호기록 초안' })).not.toBeInTheDocument(),
+  )
+})

@@ -43,7 +43,8 @@ test('병동 화면은 스냅샷의 환자와 미처리를 그린다', async () 
   const pending = screen.getByRole('region', { name: '미처리' })
   expect(await within(pending).findByText('"체위변경함"')).toBeInTheDocument()
   expect(within(pending).getByText('김영자 · 305호 2번 침상')).toBeInTheDocument()
-  expect(screen.getByText('열린 경보 없음')).toBeInTheDocument()
+  // 아무 경보도 없으면 경보 카드를 띄우지 않는다
+  expect(screen.queryByText('열린 경보 없음')).not.toBeInTheDocument()
 })
 
 test('WebSocket 으로 온 경보가 배너와 미처리에 반영된다', async () => {
@@ -125,7 +126,10 @@ test('환자 목록에서 환자를 누르면 왼쪽에 그 환자의 EMR(환자
   expect(within(emr).getByRole('heading', { name: /김영자 · EMR/ })).toBeInTheDocument()
 
   fireEvent.click(within(emr).getByRole('button', { name: 'EMR 닫기' }))
-  expect(screen.queryByRole('region', { name: '환자 EMR' })).not.toBeInTheDocument()
+  // 왼쪽으로 빠지는 애니메이션(0.26초) 뒤에 사라진다
+  await waitFor(() =>
+    expect(screen.queryByRole('region', { name: '환자 EMR' })).not.toBeInTheDocument(),
+  )
 })
 
 test('EMR 은 오른쪽 상자를 닫거나 미처리·알림으로 바꾸면 같이 닫힌다', async () => {
@@ -136,12 +140,18 @@ test('EMR 은 오른쪽 상자를 닫거나 미처리·알림으로 바꾸면 �
 
   // 미처리로 바꾸면 EMR 이 닫힌다
   fireEvent.click(screen.getByRole('button', { name: /^미처리\d/ }))
-  expect(screen.queryByRole('region', { name: '환자 EMR' })).not.toBeInTheDocument()
+  // 왼쪽으로 빠지는 애니메이션(0.26초) 뒤에 사라진다
+  await waitFor(() =>
+    expect(screen.queryByRole('region', { name: '환자 EMR' })).not.toBeInTheDocument(),
+  )
 
   // 다시 환자에서 열고, 오른쪽 상자 × 로 닫으면 EMR 도 닫힌다
   fireEvent.click(screen.getByRole('button', { name: /^환자\d/ }))
   fireEvent.click(within(patients).getByText('김영자'))
   await screen.findByRole('region', { name: '환자 EMR' })
   fireEvent.click(screen.getByRole('button', { name: '환자 닫기' }))
-  expect(screen.queryByRole('region', { name: '환자 EMR' })).not.toBeInTheDocument()
+  // 왼쪽으로 빠지는 애니메이션(0.26초) 뒤에 사라진다
+  await waitFor(() =>
+    expect(screen.queryByRole('region', { name: '환자 EMR' })).not.toBeInTheDocument(),
+  )
 })

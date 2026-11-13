@@ -5,7 +5,6 @@
   position: relative;
 }
 
-.empty,
 .banner,
 .other {
   display: flex;
@@ -15,7 +14,6 @@
   font-size: 13px;
 }
 
-.empty,
 .banner {
   padding: 14px 16px;
   overflow: hidden;
@@ -56,39 +54,6 @@
 .other > .evidence {
   flex-basis: 100%;
   white-space: normal;
-}
-
-/* 경보 없음: 다른 카드와 같은 유리 */
-.empty {
-  color: var(--color-muted);
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-glass);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
-}
-
-/* 이상 없음 표시. 전원 감시 중이면 초록 점, 빠진 환자가 있으면 회색 점 */
-.clearDot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--position-unknown);
-}
-
-.empty[data-clear] .clearDot {
-  background: var(--color-ok);
-  box-shadow: 0 0 0 4px var(--tint-ok);
-}
-
-/* EMR 장애. 환자 명단을 믿을 수 없다는 뜻이라 감시 상태 대신 주황으로 */
-.emrStale {
-  font-weight: 600;
-  color: var(--color-warning);
-}
-
-.clear {
-  font-weight: var(--weight-strong);
-  color: var(--color-ok);
 }
 
 .banner {
@@ -313,15 +278,4 @@
   text-decoration: underline dotted;
   text-underline-offset: 3px;
   cursor: pointer;
-}
-
-/* 경보 없음 카드: 1줄 점·"열린 경보 없음", 그 아래 감시 상태 줄 */
-.empty > span:nth-child(2) {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--color-text);
-}
-
-.empty > :nth-child(n + 3) {
-  flex-basis: 100%;
 }

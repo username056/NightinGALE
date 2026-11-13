@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { useNow } from '../../hooks/useNow.ts'
 import { usePlatform } from '../../platform/index.ts'
 import { useAuth } from '../auth/session.ts'
-import { FLOORS, floorLabel, HOME_FLOOR, HOSPITAL_NAME, type Floor } from './building.ts'
+import { FLOORS, floorLabel, HOME_FLOOR, HOSPITAL_NAME, topic, type Floor } from './building.ts'
 import styles from './BuildingPage.module.css'
 import { BuildingPhoto } from './BuildingPhoto.tsx'
 import { parseSkyPhase, skyPhase } from './sky.ts'
@@ -48,8 +48,8 @@ export function BuildingPage() {
       }
       setNotice(
         floor.kind === 'ward'
-          ? `${floor.name}은 권한이 없습니다. 내 병동은 ${HOME_FLOOR.name}입니다.`
-          : `${floor.name}은 병동이 아닙니다.`,
+          ? `${floor.name}${topic(floor.name)} 권한이 없습니다. 내 병동은 ${HOME_FLOOR.name}입니다.`
+          : `${floor.name}${topic(floor.name)} 병동이 아닙니다.`,
       )
     },
     [sound],
@@ -119,13 +119,11 @@ export function BuildingPage() {
                 <span className={styles.level}>{floorLabel(floor)}</span>
                 <span className={styles.body}>
                   <span className={styles.name}>{floor.name}</span>
-                  <span className={styles.note}>{floor.note}</span>
+                  {floor.note && <span className={styles.note}>{floor.note}</span>}
                 </span>
-                {floor.home || floor.demo ? (
-                  <span className={styles.go}>들어가기 →</span>
-                ) : floor.kind === 'ward' ? (
+                {!(floor.home || floor.demo) && floor.kind === 'ward' && (
                   <span className={styles.locked}>권한 없음</span>
-                ) : null}
+                )}
               </button>
             </li>
           ))}

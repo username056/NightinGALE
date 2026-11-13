@@ -39,8 +39,8 @@ test('간호사가 도착한 낙상 경보는 배너에서 빠지고 환자 카�
   await waitFor(() => expect(within(region).queryByRole('alert')).not.toBeInTheDocument(), {
     timeout: 3000,
   })
-  expect(region).toHaveTextContent('열린 경보 없음')
-  expect(region).toHaveTextContent('후속 기록 대기 1건')
+  // 대응할 경보가 없으니 경보 카드도 없다(후속 기록 대기 카드는 두지 않는다)
+  expect(region).toBeEmptyDOMElement()
 
   const list = screen.getByRole('list', { name: '환자 목록' })
   const card = within(list).getByRole('button', { name: /^김영자/ })
@@ -54,14 +54,6 @@ test('패턴 변화 경보는 서버 판정 문구를 근거로 보인다', asyn
 
   const banner = await within(region).findByRole('alert')
   expect(banner).toHaveTextContent('보행 속도 0.92 → 0.71 m/s, 3일째')
-})
-
-test('EMR 장애면 정상 표시 대신 환자 명단이 오래됐다고 알린다', async () => {
-  ctx.ward.emrStale = true
-  const { region } = await openWard()
-
-  expect(region).toHaveTextContent(/EMR 연결 안 됨 · 환자 명단 \d{2}:\d{2} 기준/)
-  expect(region).not.toHaveTextContent('전원 감시 중')
 })
 
 test('여러 건이면 같은 우선순위에서는 최신 1건과 외 n건, 누르면 나머지를 펼친다', async () => {
@@ -123,11 +115,11 @@ test('새 경보만 울리고, 화면을 열 때 이미 있던 경보는 울리�
   await waitFor(() => expect(platform.played).toEqual(['alarm', 'chime']))
 })
 
-test('경보가 없으면 감시 상태로 정상인지 보이고, 감시 안 된 환자는 이름을 쓴다', async () => {
+test('대응할 경보가 없으면 경보 카드를 띄우지 않는다(감시 안 된 환자가 있어도)', async () => {
   const { region } = await openWard()
-  expect(region).toHaveTextContent('열린 경보 없음')
-  expect(region).toHaveTextContent('전원 감시 중 · 3명')
+  expect(region).toBeEmptyDOMElement()
 
   ctx.ward.setMonitoring({ emrPatientId: 'p-park', reason: 'position_unknown' })
-  expect(await within(region).findByText('감시 중 2/3명 · 감시 안 됨 박정숙')).toBeInTheDocument()
+  ctx.ward.createEvent({ kind: 'exit_approach', emrPatientId: 'p-park' })
+  await within(region).findByRole('alert')
 })

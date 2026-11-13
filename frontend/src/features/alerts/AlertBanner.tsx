@@ -14,7 +14,6 @@ import { AlertIcon } from './AlertShape.tsx'
 import { nurseName } from '../drafts/format.ts'
 import { escalationOf, formatWaiting } from './escalation.ts'
 import {
-  awaitingFollowup,
   byPriority,
   EVENT_KIND_LABEL,
   EVENT_PRIORITY,
@@ -34,7 +33,8 @@ export function AlertBanner({ ward, now, onLocate }: Props) {
   const soundOn = useSoundUnlocked()
   const [showOthers, setShowOthers] = useState(false)
   const events = Object.values(ward.openEvents).filter(needsResponse).sort(byPriority)
-  if (events.length === 0) return <AllClear ward={ward} />
+  // 대응할 경보가 없으면 카드를 띄우지 않는다(후속 기록 대기·감시 상태 카드도 두지 않는다. 지난 경보는 오른쪽 알림에서 본다)
+  if (events.length === 0) return null
 
   const [top, ...rest] = events
 
@@ -72,41 +72,6 @@ export function AlertBanner({ ward, now, onLocate }: Props) {
             </li>
           ))}
         </ul>
-      )}
-    </div>
-  )
-}
-
-// 경보가 없을 때도 정상인지 확인할 수 있게 감시 상태를 같이 보인다.
-// 감시 안 됨은 경보처럼 급하지 않으니 회색으로, 누가 빠졌는지 이름을 쓴다.
-function AllClear({ ward }: { ward: WardState }) {
-  const total = ward.patients.length
-  const unmonitored = ward.patients.filter(
-    (p) => ward.monitoring[p.emrPatientId]?.status === 'not_monitoring',
-  )
-  const followups = Object.values(ward.openEvents).filter(awaitingFollowup).length
-  // EMR 장애면 환자 명단이 오래됐거나 비었다. "전원 감시 중 · 0명"처럼 정상으로 보이지 않게 한다
-  const clear = unmonitored.length === 0 && !ward.emrStale
-
-  return (
-    <div className={styles.empty} data-clear={clear || undefined}>
-      <span className={styles.clearDot} aria-hidden />
-      <span>열린 경보 없음</span>
-      {followups > 0 && <span>후속 기록 대기 {followups}건</span>}
-      {ward.emrStale ? (
-        <span className={styles.emrStale} role="status">
-          EMR 연결 안 됨 ·{' '}
-          {ward.emrFetchedAt
-            ? `환자 명단 ${formatTime(ward.emrFetchedAt)} 기준`
-            : '환자 명단을 받지 못함'}
-        </span>
-      ) : unmonitored.length === 0 ? (
-        <span className={styles.clear}>전원 감시 중 · {total}명</span>
-      ) : (
-        <span>
-          감시 중 {total - unmonitored.length}/{total}명 · 감시 안 됨{' '}
-          {unmonitored.map((p) => p.name).join(', ')}
-        </span>
       )}
     </div>
   )

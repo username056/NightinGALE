@@ -1,13 +1,4 @@
-/* 시연용 병동 화면: 병동 화면(WardPage)의 배치·카드를 그대로 쓰고, 시연 표시와 간단한 환자 목록만 더한다 */
-.badge {
-  padding: 3px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-muted);
-  background: var(--color-hover);
-  border-radius: var(--radius-pill);
-}
-
+/* 시연용 병동 화면: 병동 화면(WardPage)의 배치·카드를 그대로 쓰고, 간단한 환자 목록만 더한다 */
 .list {
   display: flex;
   flex-direction: column;

@@ -1,0 +1,146 @@
+/* 병동 이름 + 아래 꺾쇠를 한 버튼으로(2병동 ▾), 그 아래로 펼쳐지는 병동 목록 */
+.wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: -4px -8px;
+  padding: 4px 10px 4px 8px;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.toggle:hover,
+.toggle[aria-expanded='true'] {
+  background: var(--color-hover);
+}
+
+.toggle:hover .chevron,
+.toggle[aria-expanded='true'] .chevron {
+  color: var(--color-accent);
+}
+
+.chevron {
+  color: var(--color-muted);
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+.toggle[aria-expanded='true'] .chevron {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 200px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  box-shadow:
+    0 18px 40px rgb(30 41 80 / 18%),
+    0 2px 6px rgb(30 41 80 / 8%);
+  animation: menu-in 0.18s ease-out;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  font: inherit;
+  text-align: left;
+  color: var(--color-text);
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.item:hover,
+.item:focus-visible {
+  background: var(--color-hover);
+}
+
+.item[aria-current] {
+  background: var(--color-selected);
+}
+
+.level {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  font-family: var(--font-numeric);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-muted);
+  background: var(--color-hover);
+  border-radius: 9px;
+}
+
+.item[aria-current] .level {
+  color: var(--color-on-accent);
+  background: linear-gradient(135deg, var(--color-accent), var(--alert-pattern));
+}
+
+.name {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.here {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    animation: none;
+  }
+
+  .chevron,
+  .toggle {
+    transition: none;
+  }
+}
