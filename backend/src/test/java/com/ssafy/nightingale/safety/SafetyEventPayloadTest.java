@@ -5,13 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.ssafy.nightingale.common.model.Source;
 import com.ssafy.nightingale.safety.dto.SafetyEventPayload;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
  * 경보 → 웹 {@code SafetyEvent}: 위험 구역 접근은 kind {@code exit_approach}, 예전 패턴 변화 경보는 {@code
- * pattern_change}. 둘 다 근거 문구는 payload 의 summary. 낙상 경보의 근거 문구는 지금처럼 비어 있다. 구역(zoneId)은 위험 구역 접근 경보만
- * payload 의 위험 구역 ID 를 싣는다. Docker 불필요.
+ * pattern_change}. 둘 다 근거 문구는 payload 의 summary. 낙상 경보의 근거 문구는 지금처럼 비어 있다. 구역(zoneId)은 위험 구역 접근 경보는
+ * payload 의 위험 구역 ID, 낙상 계열은 넘어진 곳 구역 ID 를 싣는다. Docker 불필요.
  */
 class SafetyEventPayloadTest {
 
@@ -48,14 +49,31 @@ class SafetyEventPayloadTest {
     assertThat(SafetyEventPayload.from(alert(AlertType.EXIT_APPROACH, null)).zoneId()).isNull();
   }
 
-  /** 낙상·패턴 변화 경보는 구역을 저장하지 않는다. payload 에 zoneId 가 있어도 싣지 않는다 */
+  /** 낙상 계열은 넘어진 곳 구역을 싣는다. 배정 병실(roomLabel 305호)과 달라도 그대로 둔다 */
   @Test
-  void otherAlertsHaveNoZone() {
+  void fallAlertCarriesTheZoneWhereThePatientFell() {
+    SafetyEventPayload payload =
+        SafetyEventPayload.from(alert(AlertType.FALL_SUSPECT, Map.of("zoneId", "toilet")));
+
+    assertThat(payload.zoneId()).isEqualTo("toilet");
+    assertThat(payload.roomLabel()).isEqualTo("305호");
     assertThat(
-            SafetyEventPayload.from(alert(AlertType.FALL_SUSPECT, Map.of("zoneId", "room-305")))
-                .zoneId())
-        .isNull();
+            SafetyEventPayload.from(alert(AlertType.FALL, Map.of("zoneId", "room-303"))).zoneId())
+        .isEqualTo("room-303");
+  }
+
+  /** 넘어진 곳을 몰랐던 낙상 경보(payload zoneId null·없음)는 구역이 비어 있다 */
+  @Test
+  void fallAlertWithUnknownZoneHasNoZone() {
+    Map<String, Object> unknown = new HashMap<>();
+    unknown.put("zoneId", null);
+    assertThat(SafetyEventPayload.from(alert(AlertType.FALL_SUSPECT, unknown)).zoneId()).isNull();
     assertThat(SafetyEventPayload.from(alert(AlertType.FALL, Map.of())).zoneId()).isNull();
+  }
+
+  /** 패턴 변화 경보는 구역을 저장하지 않는다. payload 에 zoneId 가 있어도 싣지 않는다 */
+  @Test
+  void behaviorAlertHasNoZone() {
     assertThat(
             SafetyEventPayload.from(alert(AlertType.BEHAVIOR, Map.of("zoneId", "room-305")))
                 .zoneId())

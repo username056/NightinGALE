@@ -17,7 +17,7 @@ import {
   byPriority,
   EVENT_KIND_LABEL,
   EVENT_PRIORITY,
-  eventPlace,
+  alertPlace,
   needsResponse,
   PRIORITY_LABEL,
 } from './labels.ts'
@@ -89,13 +89,8 @@ function EventLine({
   onLocate?(emrPatientId: string): void
 }) {
   const patient = ward.patients.find((p) => p.emrPatientId === event.emrPatientId)
-  const zone = ward.layout.zones.find((z) => z.id === event.zoneId)
-  // 서버 경보는 병실·침상이 비어 오기도 한다. 그때는 환자 명단의 병실·침상, 그다음 구역 이름
-  const place =
-    eventPlace(event) ||
-    (patient ? `${patient.roomLabel} ${patient.bedLabel}` : '') ||
-    zone?.label ||
-    ''
+  // 낙상은 넘어진 곳(구역)이 먼저, 그 밖은 병실·침상이 먼저(alerts/labels.ts)
+  const place = alertPlace(event, patient, ward.layout.zones)
   const priority = EVENT_PRIORITY[event.kind]
   const escalation = escalationOf(event, now)
 

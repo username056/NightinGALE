@@ -542,7 +542,7 @@ export class MockWard {
   }
 
   /**
-   * 개발용 경보 생성. 서버 SafetyEventPayload 처럼 구역은 null, 근거는 패턴 변화(판정 summary)만 싣는다
+   * 개발용 경보 생성. 구역은 요청에 넣은 넘어진 곳(없으면 null), 근거는 패턴 변화(판정 summary)만 싣는다
    */
   createEvent(request: DevEventRequest): SafetyEvent | undefined {
     const patient = this.data.patients.find((p) => p.emrPatientId === request.emrPatientId)
@@ -554,7 +554,7 @@ export class MockWard {
       result: null,
       emrPatientId: patient.emrPatientId,
       occurredAt: this.iso(),
-      zoneId: null,
+      zoneId: request.zoneId ?? null,
       roomLabel: patient.roomLabel,
       bedNo: bedNoOf(patient.bedLabel),
       evidence: request.kind === 'pattern_change' ? PATTERN_EVIDENCE : null,

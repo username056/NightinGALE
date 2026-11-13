@@ -24,6 +24,8 @@ import java.util.UUID;
  * @param latest 마지막 경보 창의 AI 응답(모델 버전·임계값·품질)
  * @param evidence 묶인 창들의 근거 코드, 처음 나온 순서
  * @param radar mmWave 확인 근거({@link FallConfirm}). 아직 확인 전이거나 확인을 쓰지 않으면 null
+ * @param zoneId 넘어진 곳의 도면 구역 ID(예: room-303, toilet). 경보를 만들 때 태그의 실시간 위치에서 한 번 잡고, 묶이는 창도 같은 값을
+ *     갖는다. 위치를 모르면(unknown·수신 없음) null
  */
 public record FallAlarm(
     UUID alertId,
@@ -35,7 +37,8 @@ public record FallAlarm(
     double score,
     WindowScore latest,
     List<String> evidence,
-    Map<String, Object> radar) {
+    Map<String, Object> radar,
+    String zoneId) {
 
   public FallAlarm {
     evidence = List.copyOf(evidence);
@@ -62,6 +65,7 @@ public record FallAlarm(
         score,
         latest,
         List.copyOf(runEvidence),
+        null,
         null);
   }
 
@@ -80,7 +84,8 @@ public record FallAlarm(
         Math.max(score, runMaxScore),
         next,
         new ArrayList<>(merged),
-        radar);
+        radar,
+        zoneId);
   }
 
   FallAlarm withAlertId(UUID id) {
@@ -94,7 +99,8 @@ public record FallAlarm(
         score,
         latest,
         evidence,
-        radar);
+        radar,
+        zoneId);
   }
 
   /** mmWave 로 확인된 근거를 붙인다 */
@@ -109,7 +115,24 @@ public record FallAlarm(
         score,
         latest,
         evidence,
-        confirmed);
+        confirmed,
+        zoneId);
+  }
+
+  /** 넘어진 곳의 구역을 붙인다 */
+  FallAlarm withZone(String located) {
+    return new FallAlarm(
+        alertId,
+        eventId,
+        firstWindowEndAt,
+        lastWindowEndAt,
+        clockBasis,
+        nAlarms,
+        score,
+        latest,
+        evidence,
+        radar,
+        located);
   }
 
   /**
@@ -117,7 +140,8 @@ public record FallAlarm(
    * ISO-8601 문자열.
    *
    * <ul>
-   *   <li>위치 연동 전이라 {@code zoneState} 는 unknown
+   *   <li>{@code zoneId}: 넘어진 곳의 구역({@link #zoneId()}). 모르면 null. {@code zoneState}·{@code
+   *       zoneAgeMs} 는 아직 채우지 않아 unknown·null
    *   <li>{@code radar}: mmWave(C4001) 확인을 켰으면 확인 근거(센서·사람 없음으로 바뀐 시각·낙상 뒤 몇 ms), 끄면 null
    *   <li>{@code clockBasis}: 시각을 게이트웨이 시계로 잡았으면 gateway, 서버 수신 시각으로 추정했으면 server(전송 지연만큼 늦을 수 있음)
    * </ul>
@@ -132,6 +156,7 @@ public record FallAlarm(
     payload.put("clockBasis", clockBasis.code());
     payload.put("nAlarms", nAlarms);
     payload.put("evidence", evidence);
+    payload.put("zoneId", zoneId);
     payload.put("zoneState", "unknown");
     payload.put("zoneAgeMs", null);
     payload.put("accelQuality", accelQuality(latest.accelQuality()));

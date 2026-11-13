@@ -65,6 +65,43 @@ class TagPipelineTest {
     assertThat(updated.getValue().nAlarms()).isEqualTo(5);
   }
 
+  /** 넘어진 곳 구역은 경보를 만들 때 한 번 잡고, 묶인 창으로 payload 를 갈아끼워도 그대로 둔다(그 사이 위치가 바뀌어도) */
+  @Test
+  void alertCarriesTheZoneWhereThePatientFellAndKeepsItOnUpdates() {
+    UUID alertId = UUID.randomUUID();
+    when(writer.zoneOf(FallTestData.TAG)).thenReturn("toilet", "corridor");
+    when(writer.create(any(), any())).thenReturn(alertId);
+    when(writer.update(eq(alertId), any())).thenReturn(true);
+    TagPipeline pipeline = pipeline(r -> Optional.of(score(0.9)));
+
+    pipeline.process(batch("b1", 1, 150));
+
+    ArgumentCaptor<FallAlarm> created = ArgumentCaptor.forClass(FallAlarm.class);
+    verify(writer).create(created.capture(), any());
+    assertThat(created.getValue().zoneId()).isEqualTo("toilet");
+    assertThat(created.getValue().payload()).containsEntry("zoneId", "toilet");
+    ArgumentCaptor<FallAlarm> updated = ArgumentCaptor.forClass(FallAlarm.class);
+    verify(writer, times(4)).update(eq(alertId), updated.capture());
+    assertThat(updated.getAllValues())
+        .allSatisfy(a -> assertThat(a.payload()).containsEntry("zoneId", "toilet"));
+    verify(writer, times(1)).zoneOf(any());
+  }
+
+  /** 위치를 모르면(unknown·수신 없음) 구역 없이 경보를 만든다. 경보는 막지 않는다 */
+  @Test
+  void unknownPositionStillCreatesTheAlertWithoutZone() {
+    when(writer.create(any(), any())).thenReturn(UUID.randomUUID());
+    when(writer.update(any(), any())).thenReturn(true);
+    TagPipeline pipeline = pipeline(r -> Optional.of(score(0.9)));
+
+    pipeline.process(batch("b1", 1, 150));
+
+    ArgumentCaptor<FallAlarm> created = ArgumentCaptor.forClass(FallAlarm.class);
+    verify(writer).create(created.capture(), any());
+    assertThat(created.getValue().zoneId()).isNull();
+    assertThat(created.getValue().payload()).containsEntry("zoneId", null);
+  }
+
   @Test
   void confirmedAlertIsNotReopenedAndANewOneIsCreated() {
     UUID first = UUID.randomUUID();
