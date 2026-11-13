@@ -344,7 +344,7 @@ sudo nginx -t && sudo systemctl reload nginx
 - 화면: https://server.example.com/mock-emr/
 - API 문서: https://server.example.com/mock-emr/swagger-ui.html
 
-Mock EMR 은 인증이 없어(환자 수정·'처음 상태로' 가능) Nginx 가 비밀번호(Basic 인증)를 건다. 아이디는 `team` 하나를 같이 쓴다. 비밀번호는 팀 채널로만 공유하고 저장소·노션에 적지 않는다.
+Mock EMR 은 인증이 없어(환자 수정, 초기화 API `POST /admin/reset` 가능. 화면 버튼은 없다) Nginx 가 비밀번호(Basic 인증)를 건다. 아이디는 `team` 하나를 같이 쓴다. 비밀번호는 팀 채널로만 공유하고 저장소·노션에 적지 않는다.
 
 처음 한 번(또는 비밀번호를 바꿀 때) 서버에서 비밀번호 파일을 만든다. 비밀번호는 입력 창에서 두 번 묻는다.
 
