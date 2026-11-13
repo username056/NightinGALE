@@ -6,4 +6,9 @@ export const config = {
   apiBase: env.VITE_API_BASE ?? '',
   /** 기본은 목. 'false' 일 때만 실제 서버를 쓴다. */
   useMock: env.VITE_USE_MOCK !== 'false',
+  /**
+   * 시연용 목 마커(태그 없는 환자를 정해 둔 자리에 세움, features/map/demoPositions.ts). 실제 서버 모드에서만,
+   * 'false' 로 끈다. 목 모드는 위치 재생이 있어 쓰지 않는다
+   */
+  demoMarkers: env.VITE_USE_MOCK === 'false' && env.VITE_DEMO_MARKERS !== 'false',
 }

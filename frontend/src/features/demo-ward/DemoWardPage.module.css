@@ -1,0 +1,59 @@
+/* 시연용 병동 화면: 병동 화면(WardPage)의 배치·카드를 그대로 쓰고, 시연 표시와 간단한 환자 목록만 더한다 */
+.badge {
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+  background: var(--color-hover);
+  border-radius: var(--radius-pill);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px 14px;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  text-align: left;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.row[aria-pressed='true'] {
+  background: var(--color-selected);
+  border-color: rgb(91 95 239 / 30%);
+}
+
+.name {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.risk {
+  justify-self: start;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--alert-fall-ink);
+  background: var(--tint-critical);
+  border-radius: var(--radius-pill);
+}
+
+.where {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--color-muted);
+}
