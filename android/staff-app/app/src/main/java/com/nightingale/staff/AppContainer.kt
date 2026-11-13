@@ -63,7 +63,7 @@ class AppContainer private constructor(context: Context) {
         settings,
         { api() },
         { addr -> tagCode(addr) },
-        { patientId, tag, endedAt -> followupAlertFor(patientId, tag, endedAt) },
+        { patientId, tag, startedAt, endedAt -> followupAlertFor(patientId, tag, startedAt, endedAt) },
         { alertsReady() },
     )
     val link = TagLink(appContext)
@@ -142,13 +142,13 @@ class AppContainer private constructor(context: Context) {
     private fun currentTagCode(): String? = settings.proximityTagAddress.takeIf { it.isNotBlank() }?.let(::tagCode)
 
     /**
-     * 녹음을 붙일 낙상 경보. 같은 대상의 열린 낙상 경보 중 녹음이 끝나기 전(+2분)에 난 가장 최근 것. 규칙은 [FollowupAlertMatcher].
+     * 녹음을 붙일 낙상 경보. 같은 대상의 열린 낙상 경보 중 이 방문이 대응한(녹음 중 낙상이거나 첫 도착) 가장 최근 것. 규칙은 [FollowupAlertMatcher].
      * 경보당 후속 기록은 하나라, 이미 다른 구술이 붙은 경보면 서버가 라운딩으로 받는다.
      * CaptureQueue 는 [alertsReady] 일 때만 부르므로 후보는 이번 연결에서 받은 목록이다.
      */
-    private fun followupAlertFor(patientId: String, tag: String?, endedAt: String): String? {
+    private fun followupAlertFor(patientId: String, tag: String?, startedAt: String, endedAt: String): String? {
         val s = store.state.value
-        return FollowupAlertMatcher.followupAlertFor(s.openEvents + s.history, patientId, tag, endedAt)
+        return FollowupAlertMatcher.followupAlertFor(s.openEvents + s.history, patientId, tag, endedAt, startedAt)
     }
 
     /** 이 폰에서 누른 NOT_FALL은 같은 대상의 진행 중 녹음도 즉시 폐기한다. */

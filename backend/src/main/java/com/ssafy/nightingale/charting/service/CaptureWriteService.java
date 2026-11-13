@@ -6,17 +6,21 @@ import com.ssafy.nightingale.charting.domain.AudioAsset;
 import com.ssafy.nightingale.charting.domain.Capture;
 import com.ssafy.nightingale.charting.domain.CaptureCandidateTag;
 import com.ssafy.nightingale.charting.domain.Utterance;
+import com.ssafy.nightingale.charting.domain.Visit;
 import com.ssafy.nightingale.charting.dto.CaptureCreateRequest;
 import com.ssafy.nightingale.charting.dto.UtteranceDto;
 import com.ssafy.nightingale.charting.repository.AudioAssetRepository;
 import com.ssafy.nightingale.charting.repository.CaptureCandidateTagRepository;
 import com.ssafy.nightingale.charting.repository.CaptureRepository;
 import com.ssafy.nightingale.charting.repository.UtteranceRepository;
+import com.ssafy.nightingale.charting.repository.VisitRepository;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.safety.AlertService;
 import com.ssafy.nightingale.safety.AlertView;
 import com.ssafy.nightingale.safety.ConfirmResult;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,7 +54,11 @@ public class CaptureWriteService {
   private final CaptureCandidateTagRepository candidateTagRepository;
   private final UtteranceRepository utteranceRepository;
   private final AlertService alertService;
+  private final VisitRepository visitRepository;
   private final ApplicationEventPublisher eventPublisher;
+
+  /** 경보 발생(태그·게이트웨이 시계)과 방문 종료(폰 시계)를 비교할 때의 여유 */
+  static final Duration CLOCK_TOLERANCE = Duration.ofMinutes(2);
 
   /**
    * 새 Capture 를 만든다.
@@ -65,9 +73,11 @@ public class CaptureWriteService {
   public UUID create(String staffId, String wardId, CaptureCreateRequest request) {
     AudioAsset audio = usableAudio(staffId, request.audio().audioAssetId());
     requireWithinAudio(request.utterances(), audio.getDurationMs());
-    // 이미 후속 기록이 붙은 경보면 이번 구술은 일반 기록(ROUNDING)으로 받는다
+    // 낙상에 대응한 방문의 구술이 아니거나 이미 후속 기록이 붙은 경보면 이번 구술은 일반 기록(ROUNDING)으로 받는다
     boolean followup =
-        request.alertId() != null && attachFollowup(request.alertId(), request.candidateTagIds());
+        request.alertId() != null
+            && attachFollowup(
+                request.alertId(), request.candidateTagIds(), staffId, request.visitId());
 
     // 먼저 flush 해서 유일성 충돌을 후보·발화 insert 전에 드러낸다
     Capture capture =
@@ -96,12 +106,14 @@ public class CaptureWriteService {
    *   <li>NOT_FALL 경보면 409. 확정할 수 없는 초안이 남는다
    *   <li>환자 미확인 경보는 환자로 맞출 수 없어 태그로 맞춘다. 후보 태그에 경보 태그가 없으면 409
    *   <li>현장 확인 전(OPEN) 경보는 받는다. 확인보다 구술이 먼저일 수 있다
+   *   <li>낙상에 대응한 방문의 녹음이 아니면 false({@link #respondedInVisit}): 경보가 열려 있다고 몇 시간 뒤 다른 방문 구술이 붙지 않게
    *   <li>이미 후속 접수가 있으면 false: 이번 구술은 그 경보와 무관한 다음 방문(라운딩)으로 본다. 후속 초안을 폐기하면 접수가 지워져 다음 구술이 다시 붙는다
    * </ul>
    *
    * @return 이 접수를 그 경보의 후속 기록으로 저장할지
    */
-  private boolean attachFollowup(UUID alertId, List<String> candidateTagIds) {
+  private boolean attachFollowup(
+      UUID alertId, List<String> candidateTagIds, String staffId, UUID visitId) {
     AlertView alert =
         alertService
             .lockForFollowup(alertId)
@@ -116,7 +128,46 @@ public class CaptureWriteService {
         && (alert.tagId() == null || !candidateTagIds.contains(alert.tagId()))) {
       throw new BusinessException(ErrorCode.CHARTING_ALERT_TAG_MISMATCH);
     }
+    if (!respondedInVisit(alert, staffId, visitId)) {
+      return false;
+    }
     return !captureRepository.existsByAlertIdAndTemplateType(alertId, TemplateType.FALL_FOLLOWUP);
+  }
+
+  /**
+   * 이 구술의 방문이 낙상에 대응한 방문인지. 둘 중 하나면 그렇다
+   *
+   * <ul>
+   *   <li>낙상 순간 곁에 있던 방문: 낙상 전에 시작했고 낙상 때 아직 끝나지 않음(시계 차이 {@link #CLOCK_TOLERANCE} 감안)
+   *   <li>낙상 뒤 그 환자(환자 미확인 경보면 태그)에게 처음 온 방문. 그 사이 다른 방문이 먼저 왔으면 아니다
+   * </ul>
+   *
+   * <p>방문 ID 가 없거나(구 버전 앱), 없는 방문이거나, 이 간호사의 방문이 아니거나, 경보와 다른 대상이면 아니다
+   */
+  private boolean respondedInVisit(AlertView alert, String staffId, UUID visitId) {
+    if (visitId == null) {
+      return false;
+    }
+    Visit visit =
+        visitRepository.findById(visitId).filter(v -> v.getStaffId().equals(staffId)).orElse(null);
+    if (visit == null || !sameTarget(alert, visit)) {
+      return false;
+    }
+    Instant occurredAt = alert.occurredAt();
+    if (!visit.getStartedAt().isAfter(occurredAt)) {
+      return visit.getEndedAt() == null
+          || !visit.getEndedAt().isBefore(occurredAt.minus(CLOCK_TOLERANCE));
+    }
+    return !visitRepository.existsOtherStartedBetween(
+        visit.getId(), alert.emrPatientId(), alert.tagId(), occurredAt, visit.getStartedAt());
+  }
+
+  /** 둘 다 환자를 알면 환자로, 한쪽이라도 모르면 태그로(앱 FollowupAlertMatcher 와 같은 규칙) */
+  private static boolean sameTarget(AlertView alert, Visit visit) {
+    if (alert.emrPatientId() != null && visit.getEmrPatientId() != null) {
+      return alert.emrPatientId().equals(visit.getEmrPatientId());
+    }
+    return alert.tagId() != null && alert.tagId().equals(visit.getTagId());
   }
 
   /** 404 → 403 → 409(폐기됨) → 409(READY 아님) → 409(이미 사용) 순서로 판정한다. */

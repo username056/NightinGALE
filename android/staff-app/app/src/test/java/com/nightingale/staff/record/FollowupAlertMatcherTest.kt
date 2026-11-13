@@ -21,14 +21,42 @@ class FollowupAlertMatcherTest {
         status: String = "open",
         result: String? = null,
         closedAt: String? = null,
+        arrivedAt: String? = null,
     ) = SafetyEvent(
         id = id, kind = kind, status = status, result = result, emrPatientId = patient, occurredAt = at,
-        zoneId = null, roomLabel = null, bedLabel = null, evidence = "", arrivedBy = null, arrivedAt = null,
+        zoneId = null, roomLabel = null, bedLabel = null, evidence = "", arrivedBy = null, arrivedAt = arrivedAt,
         closedAt = closedAt, draftId = null, tagId = tag,
     )
 
     private fun match(vararg alerts: SafetyEvent, patient: String? = "P1", tag: String? = "patient-tag-01", endedAt: String? = ended) =
         FollowupAlertMatcher.followupAlertFor(alerts.toList(), patient, tag, endedAt)
+
+    /** 녹음 시작 01:25. 그 전 01:20 낙상에 다른 방문이 01:21 에 먼저 도착했으면 이 녹음은 대응한 방문이 아니다 */
+    @Test
+    fun laterVisitAfterAnotherArrivalIsNotAFollowup() {
+        val started = "2026-11-11T01:25:00Z"
+        val arrivedEarlier = alert("a1", arrivedAt = "2026-11-11T01:21:00Z")
+        assertNull(FollowupAlertMatcher.followupAlertFor(listOf(arrivedEarlier), "P1", "patient-tag-01", ended, started))
+        // 아직 아무도 안 왔거나 이 방문이 첫 도착(시작 즈음 도착 기록)이면 붙인다
+        assertEquals("a2", FollowupAlertMatcher.followupAlertFor(listOf(alert("a2")), "P1", "patient-tag-01", ended, started))
+        val arrivedNow = alert("a3", arrivedAt = "2026-11-11T01:25:01Z")
+        assertEquals("a3", FollowupAlertMatcher.followupAlertFor(listOf(arrivedNow), "P1", "patient-tag-01", ended, started))
+    }
+
+    /** 녹음 중에 난 낙상은 앞서 다른 도착 기록이 있어도 이 녹음에 붙인다 */
+    @Test
+    fun fallDuringTheRecordingIsAFollowup() {
+        val started = "2026-11-11T01:15:00Z"
+        val during = alert("a1", at = "2026-11-11T01:20:00Z", arrivedAt = "2026-11-11T01:10:00Z")
+        assertEquals("a1", FollowupAlertMatcher.followupAlertFor(listOf(during), "P1", "patient-tag-01", ended, started))
+    }
+
+    /** 몇 시간 전 낙상이 열려 있어도, 그 사이 다른 방문이 왔으면 지금 라운딩 녹음은 붙지 않는다 */
+    @Test
+    fun oldOpenFallDoesNotCatchANewRounding() {
+        val old = alert("a1", at = "2026-11-10T20:00:00Z", arrivedAt = "2026-11-10T20:03:00Z")
+        assertNull(FollowupAlertMatcher.followupAlertFor(listOf(old), "P1", "patient-tag-01", ended, "2026-11-11T01:25:00Z"))
+    }
 
     @Test
     fun onlyFallKindsAreFollowupTargets() {

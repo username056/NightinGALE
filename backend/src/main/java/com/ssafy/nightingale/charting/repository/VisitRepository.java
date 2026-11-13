@@ -59,6 +59,25 @@ public interface VisitRepository extends JpaRepository<Visit, UUID> {
   List<Visit> lockOpenStartedBefore(@Param("before") Instant before);
 
   /**
+   * 이 방문({@code visitId}) 말고 그 대상(환자 또는 태그)에 {@code after} 뒤 {@code before} 전에 시작한 방문이 있는지. 낙상 뒤 처음
+   * 온 방문을 가릴 때 쓴다. 환자·태그가 null 이면 그 조건은 맞지 않는 것으로 본다
+   */
+  @Query(
+      """
+      select case when count(v) > 0 then true else false end from Visit v
+       where v.id <> :visitId
+         and v.startedAt > :after
+         and v.startedAt < :before
+         and (v.emrPatientId = :patientId or v.tagId = :tagId)
+      """)
+  boolean existsOtherStartedBetween(
+      @Param("visitId") UUID visitId,
+      @Param("patientId") String patientId,
+      @Param("tagId") String tagId,
+      @Param("after") Instant after,
+      @Param("before") Instant before);
+
+  /**
    * 이 간호사가 {@code from}~{@code until} 사이에 그 환자 곁에 있었던 방문. 최근 시작 순
    *
    * <ul>

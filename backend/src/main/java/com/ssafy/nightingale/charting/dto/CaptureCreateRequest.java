@@ -36,6 +36,13 @@ public record CaptureCreateRequest(
             example = "0f8e2c4a-6a7b-4c1d-9e2f-3b4a5c6d7e8f",
             nullable = true)
         UUID alertId,
+    @Schema(
+            description =
+                "녹음한 방문 ID(POST /api/visits 응답). FALL_FOLLOWUP 은 이 방문이 낙상에 대응한 방문(낙상 순간 곁에 있었거나 낙상 뒤 그 환자에게 처음"
+                    + " 온 방문)일 때만 후속 기록이 되고, 아니면(없거나 다른 방문) ROUNDING 으로 저장한다",
+            example = "3c1f2e4d-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+            nullable = true)
+        UUID visitId,
     @Schema(description = "백엔드가 발급하고 업로드 완료를 확인한 원본 음성 자산") @Valid @NotNull AudioReferenceDto audio,
     @ArraySchema(arraySchema = @Schema(description = "발화 목록. 1개 이상")) @NotEmpty
         List<@Valid @NotNull UtteranceDto> utterances) {
