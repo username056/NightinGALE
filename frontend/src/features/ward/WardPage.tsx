@@ -269,7 +269,11 @@ function WardBody({
             </button>
           </header>
           <div className={styles.emrBody} data-scroll-box>
-            <EmrPatientView key={emr.shown} emrPatientId={emr.shown} />
+            <EmrPatientView
+              key={emr.shown}
+              emrPatientId={emr.shown}
+              alerts={<AlertHistory ward={ward} now={now} emrPatientId={emr.shown} />}
+            />
           </div>
         </section>
       )}

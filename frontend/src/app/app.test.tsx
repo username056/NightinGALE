@@ -132,6 +132,24 @@ test('환자 목록에서 환자를 누르면 왼쪽에 그 환자의 EMR(환자
   )
 })
 
+test('EMR 간호기록의 알림을 누르면 그 환자의 경보 이력만 보인다', async () => {
+  ctx.ward.createEvent({ kind: 'exit_approach', emrPatientId: 'p-kim' })
+  ctx.ward.createEvent({ kind: 'exit_approach', emrPatientId: 'p-park' })
+  renderApp('/wards/1', { signedIn: true })
+  const patients = await screen.findByRole('region', { name: '환자' })
+  fireEvent.click(within(patients).getByText('김영자'))
+  const emr = await screen.findByRole('region', { name: '환자 EMR' })
+
+  fireEvent.click(within(emr).getByRole('button', { name: '알림' }))
+  const history = await within(emr).findByRole('list', { name: '환자 경보 이력' })
+  const items = within(history).getAllByRole('listitem')
+  expect(items).toHaveLength(1)
+  expect(items[0]).toHaveTextContent('김영자')
+  expect(items[0]).toHaveTextContent('이탈 접근')
+  // 발생 시각은 날짜까지(서울)
+  expect(within(items[0]).getByRole('time')).toHaveTextContent(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+})
+
 test('EMR 은 오른쪽 상자를 닫거나 미처리·알림으로 바꾸면 같이 닫힌다', async () => {
   renderApp('/wards/1', { signedIn: true })
   const patients = await screen.findByRole('region', { name: '환자' })
