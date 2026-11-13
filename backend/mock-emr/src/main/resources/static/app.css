@@ -130,17 +130,6 @@ button.secondary {
   color: var(--accent);
 }
 
-/* 되돌릴 수 없는 동작(처음 상태로) */
-button.danger {
-  border-color: var(--danger);
-  background: #fff;
-  color: var(--danger);
-}
-
-.toolbar button.danger {
-  margin-left: auto;
-}
-
 .message {
   font-size: 13px;
 }

@@ -653,10 +653,10 @@ STOMP 가 아니라 일반 WebSocket 이다. 병동 하나에 연결 하나를 �
 | MEMR-03 | GET | `/api/patients/{emrPatientId}` | 환자 한 명. 퇴원 환자도 준다 | 없음 | 백엔드 |
 | MEMR-04 | PATCH | `/api/patients/{emrPatientId}` | 병실·침상·낙상 고위험·입원 상태 중 보낸 값만 변경 | 없음 | Mock EMR 화면, 시연 진행자 |
 | MEMR-05 | POST | `/emr/nursing-records` | 간호기록 저장. 처음이면 201, 같은 `externalId` 면 200 | `X-API-KEY` | 백엔드(EMR 전송) |
-| MEMR-06 | GET | `/emr/nursing-records?emrPatientId=` | 환자별 간호기록 목록. 최신순 | 없음 | Mock EMR 화면 |
+| MEMR-06 | GET | `/emr/nursing-records?emrPatientId=` | 환자별 간호기록 목록. 최신순. 받은 기록과 시드 기록(source EMR) | 없음 | Mock EMR 화면, 백엔드(환자 EMR 간호기록 목록) |
 | MEMR-07 | GET | `/health` | `{"status":"UP"}` | 없음 | compose |
 | MEMR-08 | GET | `/api/staff?wardId=` | 병동 직원 명단. 비밀번호·loginId 제외 | 없음 | 백엔드(스냅샷 간호사) |
-| - | POST | `/admin/reset` | 받은 간호기록 삭제, 환자를 시드 값으로. Mock EMR 전용 | 없음 | Mock EMR 화면 |
+| - | POST | `/admin/reset` | 받은 간호기록 삭제, 환자를 시드 값으로, 간호기록 시드 다시 넣기. Mock EMR 전용. 화면 버튼 없음 | 없음 | 서버 안 curl, Mock EMR Swagger |
 | - | GET | `/` | 입원 환자 명단 화면 | 없음 | 브라우저 |
 | - | GET | `/patients/{emrPatientId}` | 환자 정보·받은 간호기록 화면 | 없음 | 브라우저 |
 

@@ -2,7 +2,7 @@
 
 시연용 가짜 EMR. 우리 서버(NightinGALE)가 HTTP 로만 부르는 '남의 병원 시스템' 역할이다. 직원 계정 확인, 입원 환자 명단과 수정, 간호기록 받기를 하고, 명단·환자 화면이 있다.
 
-- 고친 환자 정보와 받은 간호기록은 H2 에 남는다. compose 로 띄우면 볼륨에 두므로 이미지를 다시 빌드해도 그대로다(아래 "저장"). 처음 상태로 돌리려면 명단 화면의 '처음 상태로'를 누른다.
+- 고친 환자 정보와 받은 간호기록은 H2 에 남는다. compose 로 띄우면 볼륨에 두므로 이미지를 다시 빌드해도 그대로다(아래 "저장"). 처음 상태로 돌리는 화면 버튼은 없다. 초기화 API(`POST /admin/reset`)를 직접 부른다(아래 "저장").
 - 우리 서버의 DB·ERD 와 섞지 않는다. 공유하는 것은 HTTP 뿐이다.
 - 내부망 전용이라 인증이 없다. 간호기록 저장(MEMR-05)만 `X-API-KEY` 를 받는다(아래 "간호기록 키"). 서버에서는 Nginx 가 비밀번호를 걸어 `https://server.example.com/mock-emr/` 로 연다(`infra/README.md` 「Mock EMR 화면」).
 - 화면(`static/`)의 주소는 상대 경로로 쓴다. 서버에서는 `/mock-emr/` 아래에서 열리므로 `/api/...` 처럼 `/` 로 시작하면 같은 도메인의 우리 백엔드로 간다. API 는 `app.js` 의 `BASE` 를 붙여 부른다.
@@ -51,7 +51,7 @@ backend 폴더를 IDE 로 열면 `mock-emr` 는 안쪽의 별도 Gradle 프로�
 | MEMR-07 | GET | `/health` | `{"status":"UP"}` |
 | MEMR-08 | GET | `/api/staff?wardId=ward-3` | 병동 직원 명단(직원 ID 순). 비밀번호·loginId 는 넣지 않는다. 모르는 병동은 빈 배열 |
 | 초기화 | POST | `/admin/reset` | 받은 간호기록을 지우고 환자를 시드 값으로 되돌린 뒤 간호기록 시드를 지금 기준 시각으로 다시 넣는다. 기록 ID 번호는 처음으로 돌아가지 않고 이어진다. 명세에 없는 Mock EMR 전용 |
-| 화면 | GET | `/` | 입원 환자 명단. 줄마다 병실·침상·낙상 고위험·입원 상태를 고쳐 저장(MEMR-04). 바뀐 칸만 보낸다. '처음 상태로' 버튼(초기화) |
+| 화면 | GET | `/` | 입원 환자 명단. 줄마다 병실·침상·낙상 고위험·입원 상태를 고쳐 저장(MEMR-04). 바뀐 칸만 보낸다. 초기화 버튼은 없다(시연 중에 눌려 기록이 지워지지 않게) |
 | 화면 | GET | `/patients/{emrPatientId}` | 환자 정보, 수정(바뀐 칸만 보낸다), 간호기록(받은 기록과 시드 기록, 5초마다 새로 불러옴) |
 
 ```bash
@@ -134,7 +134,7 @@ curl -X POST localhost:8091/admin/reset
 - 표는 Flyway(`src/main/resources/db/migration`)로 만든다. 표를 바꾸려면 새 V 파일을 더한다. 이미 쓰인 V 파일을 고치면 볼륨에 남은 DB 와 맞지 않아 기동이 실패한다.
 - 환자는 DB 가 비었을 때만 `patients.json` 에서 넣는다. 직원 계정은 바꾸는 API 가 없어서 켤 때마다 `staff.json` 을 메모리에 올린다.
 - 간호기록 시드(`nursing-records.json`)는 켤 때 아직 없는 기록(`externalId` 기준)만 넣는다. 받은 기록은 그대로 두므로, 서버에 배포만 해도 시드가 보인다. 이미 들어간 시드는 시각·내용을 바꾸지 않는다.
-- 처음 상태로: 명단 화면의 '처음 상태로' 버튼이나 `curl -X POST localhost:8091/admin/reset`. 서버는 `https://server.example.com/mock-emr/` 화면의 버튼을 쓰거나, 서버 안에서 같은 curl 을 부른다(서버 안 `127.0.0.1:8091` 에만 열려 있다).
+- 처음 상태로: 화면 버튼은 없다(시연 중에 눌려 간호기록이 지워지지 않게). 로컬은 `curl -X POST localhost:8091/admin/reset`, 서버는 서버 안에서 `curl -X POST 127.0.0.1:8091/admin/reset` 을 부르거나 Swagger(`https://server.example.com/mock-emr/swagger-ui.html`, 비밀번호)에서 `POST /admin/reset` 을 실행한다. 받은 간호기록이 모두 지워지고 되돌릴 수 없다.
 
 ## 간호기록 키
 
@@ -184,12 +184,12 @@ curl -X POST localhost:8091/admin/reset
 
 퇴원(P-0005)·2병동(P-0006) 환자는 기록이 없다. 2병동에는 직원이 없어 작성자를 둘 수 없다.
 
-- 시각은 날짜를 고정하지 않고 `daysAgo`(넣는 날 기준 며칠 전, 1 이상) + `time`(한국 시간)으로 적는다. 시연 날짜와 상관없이 최근 1~3일 기록으로 보이게 하려는 것이다. 시연 전에 '처음 상태로'를 누르면 그때 기준으로 다시 만든다. 받은 시각(`createdAt`)은 간호 일시와 같다.
+- 시각은 날짜를 고정하지 않고 `daysAgo`(넣는 날 기준 며칠 전, 1 이상) + `time`(한국 시간)으로 적는다. 시연 날짜와 상관없이 최근 1~3일 기록으로 보이게 하려는 것이다. 시연 전에 초기화(`POST /admin/reset`)를 부르면 그때 기준으로 다시 만든다. 받은 시각(`createdAt`)은 간호 일시와 같다.
 - `externalId` 는 `SEED-` 로 시작한다. NightinGALE 이 보내는 `DRAFT-` 와 겹치지 않는다.
 - 기록의 환자는 입원 환자, 작성자는 그 병동 직원이어야 한다. 칸 길이는 서버 제한(focus 40자, 나머지 1000자)을 넘지 않는다. `SeedValidationTest` 가 확인한다.
 - externalId 가 겹치거나 값이 빠졌거나 `daysAgo` 가 0 이하면 기동이 실패한다. DB 에 없는 환자의 기록은 건너뛴다(로그 경고).
 
-시연 명단을 바꾸려면 파일을 고치거나, 다른 파일을 환경 변수로 지정한다. 환자 ID·loginId 가 겹치면 기동이 실패한다. 환자 시드는 DB 가 비었을 때만 들어가므로, 이미 띄운 적이 있으면 '처음 상태로'를 눌러야 고친 시드가 들어간다.
+시연 명단을 바꾸려면 파일을 고치거나, 다른 파일을 환경 변수로 지정한다. 환자 ID·loginId 가 겹치면 기동이 실패한다. 환자 시드는 DB 가 비었을 때만 들어가므로, 이미 띄운 적이 있으면 초기화(`POST /admin/reset`)를 불러야 고친 시드가 들어간다.
 
 ```bash
 MOCK_EMR_SEED_PATIENTS=file:/path/patients.json MOCK_EMR_SEED_STAFF=file:/path/staff.json MOCK_EMR_SEED_NURSING_RECORDS=file:/path/nursing-records.json ./gradlew bootRun

@@ -135,19 +135,7 @@ const MockEmr = (() => {
       }
     }
 
-    // 받은 간호기록을 지우고 환자를 시드 값으로 되돌린다. 되돌릴 수 없어 한 번 더 묻는다
-    document.getElementById('reset').addEventListener('click', async () => {
-      if (!confirm('받은 간호기록을 모두 지우고 환자 정보와 시드 간호기록을 처음 값으로 되돌립니다. 계속할까요?')) {
-        return;
-      }
-      try {
-        await api('POST', `${BASE}admin/reset`);
-        say(message, '처음 상태로 되돌렸습니다.', true);
-        await load();
-      } catch (e) {
-        say(message, e.message, false);
-      }
-    });
+    // 초기화(POST /admin/reset) 버튼은 두지 않는다. 시연 중에 눌려 간호기록이 지워지지 않게 하려는 것이다(README "저장")
     document.getElementById('reload').addEventListener('click', load);
     await load();
   }
