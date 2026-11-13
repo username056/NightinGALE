@@ -1,6 +1,6 @@
 # route_demo
 
-경로 판정(`backend/src/main/java/.../route`, 설계 `docs/이상행동/경로_판정_GMS.md`)을 확인하는 시연 데이터.
+경로 판정(`backend/src/main/java/.../route`, 설계 `docs/이상행동/3_이동경로이상/경로_판정_GMS.md`)을 확인하는 시연 데이터.
 가상 환자 한 명이 221호 침대에서 14일 동안 평소대로 다닌 이동과, 오늘의 평소와 다른 이동을 `position_log` 에 넣는다.
 실제 환자 데이터가 아니다.
 
