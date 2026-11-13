@@ -20,7 +20,7 @@ async function openDraft(name: RegExp, platform?: FakeOptions) {
   return { ...app, list, panel }
 }
 
-const openSeedDraft = (platform?: FakeOptions) => openDraft(/김OO · 305호 2번 침상/, platform)
+const openSeedDraft = (platform?: FakeOptions) => openDraft(/김영자 · 305호 2번 침상/, platform)
 
 const field = (panel: HTMLElement, label: RegExp) =>
   within(panel).getByLabelText(label) as HTMLInputElement
@@ -68,7 +68,7 @@ test('고쳐 확정하면 EMR 로 보내고, 저장되면 미처리에서 빠진
     '통증 호소 없음.',
   ])
   await waitFor(() =>
-    expect(within(list).queryByRole('button', { name: /김OO/ })).not.toBeInTheDocument(),
+    expect(within(list).queryByRole('button', { name: /김영자/ })).not.toBeInTheDocument(),
   )
   expect(within(panel).queryByRole('button', { name: '복사' })).not.toBeInTheDocument()
 })
@@ -91,14 +91,14 @@ test('EMR 전송이 실패하면 복사해 붙여 넣고, 복사하면 미처리
 
   expect(await within(panel).findByText('복사함')).toBeInTheDocument()
   await waitFor(() =>
-    expect(within(list).queryByRole('button', { name: /김OO/ })).not.toBeInTheDocument(),
+    expect(within(list).queryByRole('button', { name: /김영자/ })).not.toBeInTheDocument(),
   )
   expect(within(panel).getByRole('button', { name: '다시 복사' })).toBeEnabled()
 })
 
 test('자동 복사가 안 되면 글을 선택해 두고 직접 복사하게 한다', async () => {
-  // 시드의 이OO 기록은 EMR 전송이 실패해 있다
-  const { panel, list } = await openDraft(/이OO · 307호/, { copyResult: 'unavailable' })
+  // 시드의 이순자 기록은 EMR 전송이 실패해 있다
+  const { panel, list } = await openDraft(/이순자 · 307호/, { copyResult: 'unavailable' })
 
   fireEvent.click(within(panel).getByRole('button', { name: '복사' }))
   const text = await within(panel).findByRole('textbox', { name: '복사할 기록' })
@@ -108,7 +108,7 @@ test('자동 복사가 안 되면 글을 선택해 두고 직접 복사하게 �
   fireEvent.click(within(panel).getByRole('button', { name: '직접 복사했습니다' }))
   expect(await within(panel).findByText('복사함')).toBeInTheDocument()
   await waitFor(() =>
-    expect(within(list).queryByRole('button', { name: /이OO/ })).not.toBeInTheDocument(),
+    expect(within(list).queryByRole('button', { name: /이순자/ })).not.toBeInTheDocument(),
   )
 })
 
@@ -148,16 +148,16 @@ async function openFollowupDraft() {
 
   const list = await screen.findByRole('list', { name: '미처리 목록' })
   // 현장 확인 전 경보는 웹에서 열지 않는다(현장 대응은 앱이 한다)
-  expect(await within(list).findByRole('button', { name: /낙상 의심 · 박OO/ })).toBeDisabled()
+  expect(await within(list).findByRole('button', { name: /낙상 의심 · 박정숙/ })).toBeDisabled()
 
   ctx.ward.proximity({ nurseId: 'nurse-b', emrPatientId: 'p-park' })
   const item = await within(list).findByRole(
     'button',
-    { name: /박OO · 305호 1번 침상/ },
+    { name: /박정숙 · 305호 1번 침상/ },
     { timeout: 3000 },
   )
   // 도착하면 대응 중이라 확인 전 경보에서 빠진다
-  expect(within(list).queryByRole('button', { name: /낙상 의심 · 박OO/ })).not.toBeInTheDocument()
+  expect(within(list).queryByRole('button', { name: /낙상 의심 · 박정숙/ })).not.toBeInTheDocument()
   fireEvent.click(item)
 
   const panel = await screen.findByRole('region', { name: '간호기록 초안' })
@@ -194,7 +194,7 @@ test('오경보로 종료하면 경보를 낙상 아님으로 닫고 후속 초�
   const list = screen.getByRole('list', { name: '미처리 목록' })
   await waitFor(() =>
     expect(
-      within(list).queryByRole('button', { name: /박OO · 305호 1번 침상/ }),
+      within(list).queryByRole('button', { name: /박정숙 · 305호 1번 침상/ }),
     ).not.toBeInTheDocument(),
   )
 })

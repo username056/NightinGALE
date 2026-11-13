@@ -25,10 +25,17 @@ export const DEMO_WARDS: Record<string, DemoWard> = {
     level: 3,
     name: '3병동',
     patients: [
-      { id: 'D3-01', name: '정OO', zoneId: 'room-101', bed: 1, fallHighRisk: true, at: [9.6, 3.0] },
+      {
+        id: 'D3-01',
+        name: '강춘자',
+        zoneId: 'room-101',
+        bed: 1,
+        fallHighRisk: true,
+        at: [9.6, 3.0],
+      },
       {
         id: 'D3-02',
-        name: '한OO',
+        name: '윤덕희',
         zoneId: 'room-101',
         bed: 2,
         fallHighRisk: false,
@@ -36,7 +43,7 @@ export const DEMO_WARDS: Record<string, DemoWard> = {
       },
       {
         id: 'D3-03',
-        name: '윤OO',
+        name: '오분이',
         zoneId: 'room-303',
         bed: 1,
         fallHighRisk: false,
@@ -44,7 +51,7 @@ export const DEMO_WARDS: Record<string, DemoWard> = {
       },
       {
         id: 'D3-04',
-        name: '오OO',
+        name: '송명자',
         zoneId: 'lounge',
         bed: null,
         fallHighRisk: true,
@@ -59,7 +66,7 @@ export const DEMO_WARDS: Record<string, DemoWard> = {
     patients: [
       {
         id: 'D4-01',
-        name: '서OO',
+        name: '서영순',
         zoneId: 'room-101',
         bed: 1,
         fallHighRisk: true,
@@ -67,7 +74,7 @@ export const DEMO_WARDS: Record<string, DemoWard> = {
       },
       {
         id: 'D4-02',
-        name: '문OO',
+        name: '문옥자',
         zoneId: 'ext-room-223',
         bed: 1,
         fallHighRisk: false,
@@ -75,7 +82,7 @@ export const DEMO_WARDS: Record<string, DemoWard> = {
       },
       {
         id: 'D4-03',
-        name: '장OO',
+        name: '장복순',
         zoneId: 'ext-room-224',
         bed: 2,
         fallHighRisk: true,
@@ -83,7 +90,7 @@ export const DEMO_WARDS: Record<string, DemoWard> = {
       },
       {
         id: 'D4-04',
-        name: '임OO',
+        name: '임순례',
         zoneId: 'corridor',
         bed: null,
         fallHighRisk: false,

@@ -173,7 +173,7 @@ class MockEmrApiTest {
         .perform(get("/api/patients/P-0003"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.emrPatientId").value("P-0003"))
-        .andExpect(jsonPath("$.name").value("이OO"))
+        .andExpect(jsonPath("$.name").value("이순자"))
         .andExpect(jsonPath("$.fallHighRisk").value(false))
         .andExpect(jsonPath("$.diagnosis").value("혈관성 치매"));
   }

@@ -19,7 +19,7 @@ test('배너는 종류·환자·위치·시각·도착 대기를 보여 주고 �
   const banner = await within(region).findByRole('alert')
   expect(banner).toHaveAttribute('data-kind', 'exit_approach')
   expect(banner).toHaveTextContent('이탈 접근')
-  expect(banner).toHaveTextContent('박OO · 305호 1번 침상')
+  expect(banner).toHaveTextContent('박정숙 · 305호 1번 침상')
   expect(banner).toHaveTextContent(/\d{2}:\d{2} \(방금\)/)
   expect(banner).toHaveTextContent('도착 대기')
   // 서버는 수신 폰 수를 보내지 않는다
@@ -43,7 +43,7 @@ test('간호사가 도착한 낙상 경보는 배너에서 빠지고 환자 카�
   expect(region).toHaveTextContent('후속 기록 대기 1건')
 
   const list = screen.getByRole('list', { name: '환자 목록' })
-  const card = within(list).getByRole('button', { name: /^김OO/ })
+  const card = within(list).getByRole('button', { name: /^김영자/ })
   expect(card).toHaveTextContent('간호사 B 도착 · 후속 기록 대기')
   expect(card).toHaveAttribute('data-followup')
 })
@@ -73,12 +73,12 @@ test('여러 건이면 같은 우선순위에서는 최신 1건과 외 n건, 누
   ctx.ward.createEvent({ kind: 'exit_approach', emrPatientId: 'p-lee' })
 
   const more = await within(region).findByRole('button', { name: '외 1건' })
-  expect(within(region).getByRole('alert')).toHaveTextContent('이OO')
+  expect(within(region).getByRole('alert')).toHaveTextContent('이순자')
   fireEvent.click(more)
 
   const others = within(region).getByRole('list', { name: '다른 열린 경보' })
   expect(others).toHaveTextContent('이탈 접근')
-  expect(others).toHaveTextContent('김OO')
+  expect(others).toHaveTextContent('김영자')
   expect(more).toHaveAttribute('aria-expanded', 'true')
 })
 
@@ -91,7 +91,7 @@ test('우선순위가 높은 경보가 나중 경보보다 먼저 보이고, 우
   await within(region).findByRole('button', { name: '외 1건' })
 
   const banner = within(region).getByRole('alert')
-  expect(banner).toHaveTextContent('김OO')
+  expect(banner).toHaveTextContent('김영자')
   expect(banner).toHaveAttribute('data-priority', 'high')
   expect(within(banner).getByText('높음')).toHaveAttribute('data-priority', 'high')
 })
@@ -117,7 +117,7 @@ test('새 경보만 울리고, 화면을 열 때 이미 있던 경보는 울리�
 
   ctx.ward.createEvent({ kind: 'exit_approach', emrPatientId: 'p-park' })
   await waitFor(() => expect(platform.played).toEqual(['alarm']))
-  expect(platform.notified).toEqual([{ title: '이탈 접근 · 박OO', body: '305호 1번 침상' }])
+  expect(platform.notified).toEqual([{ title: '이탈 접근 · 박정숙', body: '305호 1번 침상' }])
 
   ctx.ward.createEvent({ kind: 'pattern_change', emrPatientId: 'p-lee' })
   await waitFor(() => expect(platform.played).toEqual(['alarm', 'chime']))
@@ -129,5 +129,5 @@ test('경보가 없으면 감시 상태로 정상인지 보이고, 감시 안 �
   expect(region).toHaveTextContent('전원 감시 중 · 3명')
 
   ctx.ward.setMonitoring({ emrPatientId: 'p-park', reason: 'position_unknown' })
-  expect(await within(region).findByText('감시 중 2/3명 · 감시 안 됨 박OO')).toBeInTheDocument()
+  expect(await within(region).findByText('감시 중 2/3명 · 감시 안 됨 박정숙')).toBeInTheDocument()
 })

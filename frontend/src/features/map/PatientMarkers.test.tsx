@@ -19,10 +19,10 @@ const patient = (id: string, name: string): Patient => ({
 })
 
 const patients = [
-  patient('p-a', '김OO'),
-  patient('p-b', '박OO'),
-  patient('p-c', '이OO'),
-  patient('p-d', '최OO'),
+  patient('p-a', '김영자'),
+  patient('p-b', '박정숙'),
+  patient('p-c', '이순자'),
+  patient('p-d', '최옥순'),
 ]
 
 function renderMap() {
@@ -66,12 +66,15 @@ function renderMap() {
 test('위치 상태마다 다르게 그린다', () => {
   const markers = renderMap()
 
-  expect(markers.getByRole('button', { name: '김OO 측정' })).toHaveAttribute('data-state', 'valid')
-  expect(markers.getByRole('button', { name: '박OO 부정확 재생' })).toHaveAttribute(
+  expect(markers.getByRole('button', { name: '김영자 측정' })).toHaveAttribute(
+    'data-state',
+    'valid',
+  )
+  expect(markers.getByRole('button', { name: '박정숙 부정확 재생' })).toHaveAttribute(
     'data-state',
     'degraded',
   )
-  const stale = markers.getByRole('button', { name: '이OO 오래됨' })
+  const stale = markers.getByRole('button', { name: '이순자 오래됨' })
   expect(stale).toHaveAttribute('data-state', 'stale')
   expect(stale).toHaveTextContent('12초 전')
 })
@@ -79,26 +82,26 @@ test('위치 상태마다 다르게 그린다', () => {
 test('측정 좌표(m)를 뒤집은 SVG 좌표로 옮긴다', () => {
   const markers = renderMap()
   // y 5.4 → 7.4 - 5.4 = 2
-  expect(markers.getByRole('button', { name: '김OO 측정' })).toHaveStyle({
+  expect(markers.getByRole('button', { name: '김영자 측정' })).toHaveStyle({
     transform: 'translate(3px, 2px)',
   })
 })
 
 test('위치 미상은 점 없이 마지막 구역에 이름만 쓴다', () => {
   const markers = renderMap()
-  const lost = markers.getByRole('button', { name: '최OO 위치 미상' })
+  const lost = markers.getByRole('button', { name: '최옥순 위치 미상' })
 
   expect(lost.tagName).toBe('text')
-  expect(lost).toHaveTextContent('최OO · 위치 미상 (20초 전)')
+  expect(lost).toHaveTextContent('최옥순 · 위치 미상 (20초 전)')
   expect(markers.queryAllByRole('button').filter((m) => m.tagName === 'g')).toHaveLength(3)
 })
 
 test('재생 데이터에는 재생 배지를 붙인다', () => {
   const markers = renderMap()
   expect(
-    within(markers.getByRole('button', { name: /박OO/ })).getByText('재생'),
+    within(markers.getByRole('button', { name: /박정숙/ })).getByText('재생'),
   ).toBeInTheDocument()
-  expect(within(markers.getByRole('button', { name: /김OO/ })).queryByText('재생')).toBeNull()
+  expect(within(markers.getByRole('button', { name: /김영자/ })).queryByText('재생')).toBeNull()
 })
 
 test('조금 움직이면 같은 마커가 이어서 움직이고, 2 m 넘게 튀거나 구역이 바뀌면 새로 그린다', () => {
@@ -111,7 +114,7 @@ test('조금 움직이면 같은 마커가 이어서 움직이고, 2 m 넘게 �
     />
   )
   const { rerender } = render(one(3, 5.4))
-  const marker = () => screen.getByRole('button', { name: /김OO/ })
+  const marker = () => screen.getByRole('button', { name: /김영자/ })
   const first = marker()
   rerender(one(3.4, 5.6))
   expect(marker()).toBe(first) // 같은 요소: transition 으로 이어서 옮긴다
@@ -132,7 +135,7 @@ test('평면도에서는 문으로 구역이 바뀌면 이어서 옮기고, 벽�
     />
   )
   const { rerender } = render(one(13.6, 7.6, 'room-101'))
-  const marker = () => screen.getByRole('button', { name: /김OO/ })
+  const marker = () => screen.getByRole('button', { name: /김영자/ })
   const first = marker()
   rerender(one(13.7, 8.5, 'corridor')) // 305호 문(13.2~14.1, 8.1)으로 나감
   expect(marker()).toBe(first)

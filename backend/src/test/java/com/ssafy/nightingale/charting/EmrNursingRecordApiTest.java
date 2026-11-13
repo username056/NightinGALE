@@ -180,7 +180,7 @@ class EmrNursingRecordApiTest extends AbstractIntegrationTest {
         new EmrPatient(
             emrPatientId,
             WARD,
-            "김OO",
+            "김영자",
             LocalDate.parse("1938-05-14"),
             "F",
             "221호",

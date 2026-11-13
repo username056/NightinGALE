@@ -2,7 +2,7 @@
   {
     "emrPatientId": "P-0001",
     "wardId": "ward-3",
-    "name": "김OO",
+    "name": "김영자",
     "birthDate": "1938-05-14",
     "sex": "F",
     "roomName": "221호",
@@ -16,7 +16,7 @@
   {
     "emrPatientId": "P-0002",
     "wardId": "ward-3",
-    "name": "박OO",
+    "name": "박정숙",
     "birthDate": "1944-11-02",
     "sex": "M",
     "roomName": "221호",
@@ -30,7 +30,7 @@
   {
     "emrPatientId": "P-0003",
     "wardId": "ward-3",
-    "name": "이OO",
+    "name": "이순자",
     "birthDate": "1941-03-02",
     "sex": "F",
     "roomName": "222호",
@@ -44,7 +44,7 @@
   {
     "emrPatientId": "P-0004",
     "wardId": "ward-3",
-    "name": "최OO",
+    "name": "최옥순",
     "birthDate": "1936-07-23",
     "sex": "F",
     "roomName": "222호",
@@ -58,7 +58,7 @@
   {
     "emrPatientId": "P-0005",
     "wardId": "ward-3",
-    "name": "정OO",
+    "name": "정말순",
     "birthDate": "1940-01-30",
     "sex": "M",
     "roomName": "306호",
@@ -72,7 +72,7 @@
   {
     "emrPatientId": "P-0006",
     "wardId": "ward-2",
-    "name": "한OO",
+    "name": "한복례",
     "birthDate": "1947-09-11",
     "sex": "M",
     "roomName": "201호",

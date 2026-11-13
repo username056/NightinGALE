@@ -326,8 +326,8 @@ class ChartingSchemaIntegrationTest extends AbstractIntegrationTest {
         .isInstanceOf(DataIntegrityViolationException.class);
   }
 
-  // 같은 간호사가 김OO(첫 접수) 다음 박OO(두 번째 접수)를 라운딩한 상황.
-  // 김OO 초안 필드의 근거로 박OO 대화의 발화를 거는 것을 막는다.
+  // 같은 간호사가 김영자(첫 접수) 다음 박정숙(두 번째 접수)를 라운딩한 상황.
+  // 김영자 초안 필드의 근거로 박정숙 대화의 발화를 거는 것을 막는다.
   @Test
   void evidenceCannotUseAnotherCapturesUtteranceUnderTheFieldsCapture() {
     UUID firstCapture = readyCapture();

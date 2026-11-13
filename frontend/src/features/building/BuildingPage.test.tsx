@@ -40,7 +40,7 @@ test('시연 병동(3병동)은 같은 지도에 목 환자 4명을 보인다', 
     .toBe('/demo-wards/demo-3')
   expect(await screen.findByRole('heading', { name: '3병동' })).toBeInTheDocument()
   expect(screen.getByText('시연 · 목 환자')).toBeInTheDocument()
-  for (const name of ['정OO', '한OO', '윤OO', '오OO']) {
+  for (const name of ['강춘자', '윤덕희', '오분이', '송명자']) {
     expect((await screen.findAllByText(name)).length).toBeGreaterThan(0)
   }
 })

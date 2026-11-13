@@ -26,6 +26,7 @@ import { withDemoPositions } from '../map/demoPositions.ts'
 import { extendLayout } from '../map/extension.ts'
 import { MapLegend } from '../map/MapLegend.tsx'
 import { WardMap } from '../map/WardMap.tsx'
+import { EmrPatientView } from '../patients/EmrPatientView.tsx'
 import { PatientList } from '../patients/PatientList.tsx'
 import { usePatients } from '../patients/usePatients.ts'
 import { PendingList } from '../pending/PendingList.tsx'
@@ -127,6 +128,17 @@ function WardBody({
   const [patientId, setPatientId] = useState<string | null>(null)
   // 지도 카메라가 따라갈 환자. 경보 배너에서 고를 때만 정한다(마커를 누를 때는 지도가 움직이지 않는다)
   const [focusId, setFocusId] = useState<string | null>(null)
+  // 왼쪽에 EMR(환자 정보·간호기록)을 띄울 환자. 환자 목록에서 누를 때만 연다
+  const [emrId, setEmrId] = useState<string | null>(null)
+  const pickFromList = useCallback(
+    (id: string) => {
+      const next = patientId === id ? null : id
+      setPatientId(next)
+      setFocusId(null)
+      setEmrId(next)
+    },
+    [patientId],
+  )
   const togglePatient = useCallback(
     (id: string) => {
       if (patientId !== id) setOpen('patients')
@@ -135,11 +147,22 @@ function WardBody({
     },
     [patientId],
   )
-  // 미처리 항목을 고르면 오른쪽 패널이 열리므로 상자는 접는다
-  const select = useCallback((next: Selection | null) => {
-    setSelection(next)
-    if (next) setOpen(null)
+  // 오른쪽 상자 바꾸기. EMR 은 환자 목록에서 연 것이라, 상자를 닫거나(×·같은 버튼) 미처리·알림으로 바꾸면 같이 닫는다
+  const openTool = useCallback((key: ToolKey | null) => {
+    setOpen(key)
+    if (key !== 'patients') {
+      setEmrId(null)
+      setPatientId(null)
+    }
   }, [])
+  // 미처리 항목을 고르면 오른쪽 패널이 열리므로 상자는 접는다
+  const select = useCallback(
+    (next: Selection | null) => {
+      setSelection(next)
+      if (next) openTool(null)
+    },
+    [openTool],
+  )
   const [searchParams] = useSearchParams()
   // 시점 비교용: ?view=회전,내려다보는각(예: 30,50). 없거나 틀리면 기본 시점
   const picked = useMemo(() => viewFromParam(searchParams.get('view')), [searchParams])
@@ -157,6 +180,7 @@ function WardBody({
   const clearAll = useCallback(() => {
     setPatientId(null)
     setFocusId(null)
+    setEmrId(null)
     setSelection(null)
     setOpen(null)
   }, [])
@@ -222,17 +246,39 @@ function WardBody({
         </div>
         <MapLegend />
       </div>
+      {/* 환자 목록에서 고른 환자의 EMR(환자 정보·간호기록). 화면 왼쪽에 연다 */}
+      {emrId && (
+        <section className={styles.emr} aria-label="환자 EMR">
+          <header className={styles.emrHead}>
+            <h2 className={styles.emrTitle}>
+              {ward.patients.find((p) => p.emrPatientId === emrId)?.name ?? emrId} · EMR
+            </h2>
+            <button
+              type="button"
+              className={styles.emrClose}
+              aria-label="EMR 닫기"
+              onClick={() => setEmrId(null)}
+            >
+              ×
+            </button>
+          </header>
+          <div className={styles.emrBody} data-scroll-box>
+            <EmrPatientView key={emrId} emrPatientId={emrId} />
+          </div>
+        </section>
+      )}
+
       {/* 환자·미처리·알림: 화면 오른쪽 가장자리의 작은 버튼. 누르면 버튼이 왼쪽으로 비켜나고 오른쪽에서 목록이 들어온다 */}
       <WardTools
         open={open}
-        onOpen={setOpen}
+        onOpen={openTool}
         items={[
           {
             key: 'patients',
             label: '환자',
             count: ward.patients.length,
             content: (
-              <PatientList ward={ward} now={now} selectedId={patientId} onSelect={togglePatient} />
+              <PatientList ward={ward} now={now} selectedId={patientId} onSelect={pickFromList} />
             ),
           },
           {
