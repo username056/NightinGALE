@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 경보 → 웹 {@code SafetyEvent}: 위험 구역 접근은 kind {@code exit_approach}, 예전 패턴 변화 경보는 {@code
- * pattern_change}. 둘 다 근거 문구는 payload 의 summary. 낙상 경보의 근거 문구는 지금처럼 비어 있다. Docker 불필요.
+ * pattern_change}. 둘 다 근거 문구는 payload 의 summary. 낙상 경보의 근거 문구는 지금처럼 비어 있다. 구역(zoneId)은 위험 구역 접근 경보만
+ * payload 의 위험 구역 ID 를 싣는다. Docker 불필요.
  */
 class SafetyEventPayloadTest {
 
@@ -24,6 +25,41 @@ class SafetyEventPayloadTest {
 
     assertThat(payload.kind()).isEqualTo("exit_approach");
     assertThat(payload.evidence()).isEqualTo("관계자 외 출입 금지 출입문 2.1 m 접근");
+  }
+
+  /** 위험 구역 접근 경보는 다가간 위험 구역을 구역으로 싣는다(환자가 있던 구역 positionZoneId 가 아님) */
+  @Test
+  void exitApproachAlertCarriesTheRestrictedZone() {
+    SafetyEventPayload payload =
+        SafetyEventPayload.from(
+            alert(
+                AlertType.EXIT_APPROACH,
+                Map.of("zoneId", "staff-only", "positionZoneId", "corridor", "summary", "접근")));
+
+    assertThat(payload.zoneId()).isEqualTo("staff-only");
+  }
+
+  @Test
+  void exitApproachAlertWithoutZoneInPayloadHasNoZone() {
+    assertThat(
+            SafetyEventPayload.from(alert(AlertType.EXIT_APPROACH, Map.of("summary", "접근")))
+                .zoneId())
+        .isNull();
+    assertThat(SafetyEventPayload.from(alert(AlertType.EXIT_APPROACH, null)).zoneId()).isNull();
+  }
+
+  /** 낙상·패턴 변화 경보는 구역을 저장하지 않는다. payload 에 zoneId 가 있어도 싣지 않는다 */
+  @Test
+  void otherAlertsHaveNoZone() {
+    assertThat(
+            SafetyEventPayload.from(alert(AlertType.FALL_SUSPECT, Map.of("zoneId", "room-305")))
+                .zoneId())
+        .isNull();
+    assertThat(SafetyEventPayload.from(alert(AlertType.FALL, Map.of())).zoneId()).isNull();
+    assertThat(
+            SafetyEventPayload.from(alert(AlertType.BEHAVIOR, Map.of("zoneId", "room-305")))
+                .zoneId())
+        .isNull();
   }
 
   @Test
