@@ -165,9 +165,9 @@ curl -X POST localhost:8091/admin/reset
 
 | staffId | loginId | 이름 | 역할 | 병동 |
 |---|---|---|---|---|
-| N-001 | nurse01 | 간호사 A | NURSE | ward-3 |
-| N-002 | nurse02 | 간호사 B | NURSE | ward-3 |
-| N-003 | head01 | 수간호사 | HEAD_NURSE | ward-3 |
+| N-001 | nurse01 | 김나린 | NURSE | ward-3 |
+| N-002 | nurse02 | 최유정 | NURSE | ward-3 |
+| N-003 | head01 | 정지성 | HEAD_NURSE | ward-3 |
 
 우리 서버의 환자–태그 연결(`P-0003` ↔ `patient-tag-01`)과 폰 장비(`nurse1` ↔ `N-001`)가 이 ID 를 쓴다. 바꾸면 같이 바꾼다.
 
