@@ -156,6 +156,14 @@ new WebSocket(`wss://…/ws/wards/${wardId}`, ['bearer', accessToken])
   - 서버(`realtime.WardHandshakeInterceptor`)가 연결 순간에 토큰을 확인한다. 없거나 틀리거나 만료면 401, 토큰의 병동과 주소의 병동이 다르면 403 으로 연결을 거부한다. 응답 서브프로토콜은 `bearer`.
   - 연결 뒤 토큰이 만료되면 서버가 닫기 코드 `4401` 로 끊는다. 이 코드면 같은 토큰으로 재연결하지 말고 다시 로그인한다.
   - local(`permit-all`)은 토큰 없이도 연결된다. 토큰이 오면 검증은 한다.
+- 연결 기록(운영 INFO): 연결·종료마다 한 줄씩 남긴다(메시지마다 남기지 않는다). 끊김 원인은 `ws closed` 줄의 닫기 코드로 먼저 가른다. `1000` 앱·웹이 스스로 닫음(화면 이동과 앱 오류는 서버가 구분 못 함), `1006` 닫기 신호 없이 끊김(네트워크·앱 강제 종료), `4401` 토큰 만료, `4500` 서버가 끊음(못 따라옴·전송 실패). `client` 는 앱(`app`)·웹(`web`)과 접속 IP 라 Nginx 접속 기록과 시각·IP 로 맞춰 본다. 토큰 값은 남기지 않는다.
+
+```
+ws connected ward=ward-3 session=… nurse=N-001 client=app 203.0.113.10 subscribers=2
+ws closed ward=ward-3 session=… nurse=N-001 client=app 203.0.113.10 code=1006 (no close frame (network lost or app killed)) reason=- connectedFor=272s sent=540
+ws transport error ward=ward-3 session=… nurse=N-001 client=app 203.0.113.10: EOFException: …
+ws handshake rejected 401 /ws/wards/ward-3 client=web 203.0.113.20: … Jwt expired at …
+```
 
 **코드**
 
