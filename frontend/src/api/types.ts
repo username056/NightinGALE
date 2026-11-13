@@ -550,6 +550,8 @@ export interface LoginResponse {
 export interface DevEventRequest {
   kind: SafetyEventKind
   emrPatientId: string
+  /** 넘어진 곳 구역(목 전용). 서버 낙상 경보는 경보를 만들 때 태그가 있던 구역을 싣는다 */
+  zoneId?: string
 }
 
 // 아래 Dev* 는 목 전용 시연 API(/api/dev/*) 본문이다. 백엔드 개발용 입구는 /api/internal/dev/* 이고 서비스 키가

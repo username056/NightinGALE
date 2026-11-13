@@ -77,6 +77,12 @@ final class FallAlarmTracker {
     return last;
   }
 
+  /** 넘어진 곳의 구역을 붙여 둔다. 이후 묶이는 창도 같은 구역을 가져, 경보 payload 를 갈아끼워도 지워지지 않는다 */
+  FallAlarm locate(String zoneId) {
+    last = last.withZone(zoneId);
+    return last;
+  }
+
   /** 확인 기한 안에 근거가 없어 경보를 만들지 않는다. 이 사건은 잊고, 점수가 계속 높으면 다음 창부터 새 사건으로 센다. */
   void discard() {
     last = null;

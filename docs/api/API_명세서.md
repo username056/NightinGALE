@@ -525,7 +525,7 @@ STOMP 가 아니라 일반 WebSocket 이다. 병동 하나에 연결 하나를 �
 | `result` ? | `FALL`, `NOT_FALL`, `CHECKED`. 확인 전 null |
 | `emrPatientId` ?, `tagId` ? | 환자 미확인 경보면 환자 null. 앱이 방문 태그로 맞출 때 `tagId` 를 쓴다 |
 | `occurredAt` | 발생 시각 |
-| `zoneId` ? | 구역. 위험 구역 접근 경보는 다가간 위험 구역의 도면 구역 ID(예: `staff-only`). 낙상·패턴 변화는 구역을 저장하지 않아 null |
+| `zoneId` ? | 구역(도면 구역 ID). 위험 구역 접근은 다가간 위험 구역(예: `staff-only`), 낙상 계열은 넘어진 곳(경보를 만들 때 태그가 있던 구역, 예: `toilet`. 배정 병실 `roomLabel` 과 다를 수 있음, 위치를 모르면 null). 패턴 변화는 null |
 | `roomLabel` ?, `bedNo` ? | 발생 당시 병실·침상 |
 | `evidence` ? | 근거 문구. 위험 구역 접근은 예) "관계자 외 출입 금지 출입문 2.1 m 접근". 낙상은 null |
 | `arrivedBy` ?, `arrivedAt` ? | 첫 방문 간호사·시각 |

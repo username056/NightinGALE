@@ -112,6 +112,7 @@ final class TagPipeline {
     }
     try {
       if (alarm.alertId() == null) {
+        alarm = locate(alarm, batch);
         tracker.bind(writer.create(alarm, batch));
       } else if (!writer.update(alarm.alertId(), alarm)) {
         // 간호사가 이미 확인한 경보. 같은 사건으로 묶지 않고 새 경보를 만든다
@@ -120,6 +121,7 @@ final class TagPipeline {
         if (alarm.radar() != null) {
           fresh = tracker.confirm(alarm.radar());
         }
+        fresh = locate(fresh, batch);
         tracker.bind(writer.create(fresh, batch));
       }
       if (retrying != null) {
@@ -136,5 +138,13 @@ final class TagPipeline {
             e);
       }
     }
+  }
+
+  /** 넘어진 곳 구역을 아직 못 잡았으면 지금 태그 위치에서 잡는다. 한 번 잡으면 묶이는 창·재시도에서 바꾸지 않는다 */
+  private FallAlarm locate(FallAlarm alarm, TagSamples batch) {
+    if (alarm.zoneId() != null) {
+      return alarm;
+    }
+    return tracker.locate(writer.zoneOf(batch.tagId()));
   }
 }

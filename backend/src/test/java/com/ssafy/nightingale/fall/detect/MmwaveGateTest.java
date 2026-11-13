@@ -106,6 +106,7 @@ class MmwaveGateTest {
         0.95,
         FallTestData.score(0.95),
         List.of(),
+        null,
         null);
   }
 }

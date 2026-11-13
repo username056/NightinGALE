@@ -1,4 +1,4 @@
-import type { SafetyEvent, SafetyEventKind } from '../../api/types.ts'
+import type { Patient, SafetyEvent, SafetyEventKind, Zone } from '../../api/types.ts'
 
 type EventState = Pick<SafetyEvent, 'status' | 'kind' | 'arrivedAt'>
 
@@ -21,6 +21,28 @@ export const needsResponse = (event: EventState) =>
 export function eventPlace(event: Pick<SafetyEvent, 'roomLabel' | 'bedNo'>): string {
   const bed = event.bedNo !== null ? `${event.bedNo}번 침상` : null
   return [event.roomLabel, bed].filter(Boolean).join(' ')
+}
+
+/**
+ * 배너·OS 알림의 경보 장소.
+ * - 낙상 계열: 넘어진 곳(서버가 싣는 zoneId 구역)이 먼저. 환자 배정 병실과 다르면 괄호로 같이 보인다.
+ *   예) 화장실 (305호 1번 침상 환자). 같은 병실이면 305호 1번 침상
+ * - 그 밖, 또는 넘어진 곳을 모르면: 서버 병실·침상 → 환자 명단 병실·침상 → 구역
+ */
+export function alertPlace(
+  event: Pick<SafetyEvent, 'kind' | 'roomLabel' | 'bedNo' | 'zoneId'>,
+  patient: Pick<Patient, 'roomLabel' | 'bedLabel'> | undefined,
+  zones: readonly Pick<Zone, 'id' | 'label'>[],
+): string {
+  const zone = zones.find((z) => z.id === event.zoneId)?.label
+  // 서버 경보는 병실·침상이 비어 오기도 한다(낙상 계열). 그때는 환자 명단의 병실·침상
+  const assigned = eventPlace(event) || (patient ? `${patient.roomLabel} ${patient.bedLabel}` : '')
+  if (FALL_KINDS.includes(event.kind) && zone) {
+    const room = event.roomLabel ?? patient?.roomLabel
+    if (!assigned || room === zone) return assigned || zone
+    return `${zone} (${assigned} 환자)`
+  }
+  return assigned || zone || ''
 }
 
 export const EVENT_KIND_LABEL: Record<SafetyEventKind, string> = {
