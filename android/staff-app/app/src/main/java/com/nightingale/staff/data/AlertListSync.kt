@@ -28,7 +28,12 @@ object AlertListSync {
     /** 정상 응답이면 [server]로 교체하고 fresh, 오류([server] = null)면 지금 목록을 그대로 두고 fresh 아님 */
     fun reconcile(current: AlertLists, server: List<SafetyEvent>?): Result {
         if (server == null) return Result(current, fresh = false)
-        val all = server.distinctBy { it.id }
+        // 서버 목록(AlertSummaryResponse)에는 구역(zoneId)·사유(evidence)가 없다. 실시간 메시지·스냅샷으로 이미 받은 경보면 그 값을 남긴다
+        val known = (current.open + current.history).associateBy { it.id }
+        val all = server.distinctBy { it.id }.map { s ->
+            val k = known[s.id] ?: return@map s
+            s.copy(zoneId = s.zoneId ?: k.zoneId, evidence = s.evidence.ifBlank { k.evidence })
+        }
         val open = all.filter { isOpen(it) }
         val done = all.filter { !isOpen(it) }
         val serverIds = all.mapTo(HashSet()) { it.id }

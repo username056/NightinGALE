@@ -1,5 +1,11 @@
 package com.nightingale.staff.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
@@ -229,6 +235,7 @@ private fun AlertDetail(
     var confirmMsg by remember { mutableStateOf<String?>(null) }
     // ALM-04 현장 확인. FALL은 CONFIRMED, NOT_FALL·CHECKED는 같은 요청에서 CLOSED까지 처리한다
     fun confirm(result: String) {
+        if (busy) return   // 보내는 중 두 번 누름 막기(버튼은 회색으로 바꾸지 않는다)
         busy = true
         scope.launch {
             confirmMsg = try {
@@ -309,17 +316,33 @@ private fun AlertDetail(
         // 이 카드 아래 끝까지를 시트 접힌 높이로 써서 처음 열었을 때 확인 버튼이 보인다
         // 맨 위 상태 표시줄 여백(시트 위치에 따라 바뀜)은 빼고 잰다. 안 빼면 시트가 움직일 때마다 접힌 자리가 바뀌어 시트가 끌려가지 않는다
         AppCard(Modifier.onGloballyPositioned { onPeekMeasured(it.boundsInParent().bottom.toInt() - topInsetPx()) }, bordered = false) {
-            if (e.result == null && e.closedAt == null) {
-                CardHeading("현장 확인")
-                // 두 종류 모두 "확인" 버튼 하나. 서버는 낙상에 CHECKED 를 받지 않아 낙상은 NOT_FALL(낙상 아님: 바로 종료, 그 방문 녹음·후속 초안 삭제)로 보낸다.
-                // 낙상이 맞았던 경우는 앱에서 처리하지 않고, 녹음이 끝나면 구술이 후속 기록으로 붙어 웹에서 확정할 때 FALL 로 닫힌다
-                // 높이 40dp(공통 버튼 52dp보다 낮게): 시트가 절반 높이일 때 화면 아래 끝에 덜 붙도록
-                PrimaryButton("확인", Modifier.fillMaxWidth().height(40.dp), enabled = !busy) { confirm(if (approach) "CHECKED" else "NOT_FALL") }
-            } else {
-                // 확인한 뒤에는 버튼 대신 제목 줄 오른쪽에 확인 버튼과 같은 색(Blue) 원 안 흰 체크(글자 없이). 앱 확인·웹에서 낙상으로 확정해 닫힌 것 모두 같다
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("현장 확인", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Gray900)
+            // 확인 전후로 제목 줄(28dp, 체크 원 높이)은 같은 자리에 두고, 확인되면 버튼은 접히며 흐려지고 오른쪽에 체크 원이 커지며 나타난다.
+            // 처음 열 때 이미 확인된 알림이면 움직임 없이 체크만 보인다(AnimatedVisibility 는 처음 값으로는 움직이지 않는다).
+            // 시트 접힌 높이는 처음 잰 값으로 고정이라(AlertDetailSheet) 카드가 줄어도 시트는 그대로다
+            val done = e.result != null || e.closedAt != null
+            Row(Modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("현장 확인", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Gray900)
+                // 확인 버튼과 같은 색(Blue) 원 안 흰 체크(글자 없이). 앱 확인·웹에서 낙상으로 확정해 닫힌 것 모두 같다
+                AnimatedVisibility(done, enter = fadeIn(tween(220, delayMillis = 120)) + scaleIn(tween(260, delayMillis = 120), initialScale = 0.5f)) {
                     IconCircle(R.drawable.ic_check, Blue, White, size = 28)
+                }
+            }
+            AnimatedVisibility(!done, exit = fadeOut(tween(150)) + shrinkVertically(tween(280), shrinkTowards = Alignment.Top)) {
+                // 제목 줄 28dp + 8dp = 예전 제목(24dp) + 아래 여백 12dp 와 같은 자리에서 버튼이 시작한다.
+                // 높이 40dp(공통 버튼 52dp보다 낮게): 시트가 절반 높이일 때 화면 아래 끝에 덜 붙도록.
+                // 보내는 동안에도 버튼을 회색(비활성)으로 바꾸지 않는다(응답이 빠르면 회색이 깜빡였다 접혀 보인다). 두 번 누름은 confirm 이 막는다
+                Column(Modifier.padding(top = 8.dp)) {
+                    if (approach) {
+                        // 위험 구역 접근은 낙상 판정이 없어 "확인" 하나(CHECKED: 바로 종료)
+                        PrimaryButton("확인", Modifier.fillMaxWidth().height(40.dp)) { confirm("CHECKED") }
+                    } else {
+                        // 낙상 계열은 두 칸. 왼쪽 낙상 아님(NOT_FALL: 바로 종료, 그 방문 녹음·후속 초안 삭제, 회색),
+                        // 오른쪽 낙상 맞음(FALL: 확인됨으로 바뀌고 녹음·구술은 후속 기록으로 이어져 웹에서 초안을 확정하면 닫힌다, 파란색)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SecondaryButton("낙상 아님", Modifier.weight(1f).height(40.dp)) { confirm("NOT_FALL") }
+                            PrimaryButton("낙상 맞음", Modifier.weight(1f).height(40.dp)) { confirm("FALL") }
+                        }
+                    }
                 }
             }
             confirmMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it.startsWith("실패")) Red else Gray500, modifier = Modifier.padding(top = 8.dp)) }
@@ -328,11 +351,12 @@ private fun AlertDetail(
             CardHeading("대응")
             if (e.arrivedAt == null) {
                 Text("아직 도착 전", style = MaterialTheme.typography.titleMedium, color = Red)
-                Text("환자 태그에 30 cm 안으로 가면 자동으로 기록됩니다", style = MaterialTheme.typography.bodySmall, color = Gray700)
+                Text("환자 태그에 1 m 안으로 가면 자동으로 기록됩니다", style = MaterialTheme.typography.bodySmall, color = Gray700)
             } else {
                 // 도착 뒤: '도착 시간 03:04' / '간호사 홍길동' 두 줄. 환자 정보 카드의 발생 시각·위치·사유 줄과 같은 InfoRow(글자·색·간격·위치 같음)
                 InfoRow("도착 시간", e.arrivedAt.toTime(), labelWidth)
-                InfoRow("간호사", e.arrivedBy ?: "-", labelWidth)
+                // 서버는 간호사 EMR staffId(N-001)를 보낸다. 내 staffId면 로그인 때 받은 내 이름으로, 다른 간호사는 이름을 알 수 없어 받은 값 그대로
+                InfoRow("간호사", e.arrivedBy?.let { if (it == c.settings.staffId) c.settings.staffName else it } ?: "-", labelWidth)
             }
         }
         if (!approach) AppCard(bordered = false) {
@@ -344,7 +368,10 @@ private fun AlertDetail(
             )
         }
         Text(
-            if (e.result == null && e.closedAt == null) "확인을 누르면 알림이 종료됩니다."
+            if (e.result == null && e.closedAt == null) {
+                if (approach) "확인을 누르면 알림이 종료됩니다."
+                else "낙상 아님은 바로 종료되고, 낙상 맞음은 기록 초안을 확정하면 종료됩니다."
+            }
             else if (approach || e.result == "NOT_FALL") "확인되어 알림이 종료되었습니다."
             else if (e.status == "closed") "낙상 후처리 기록이 확정되어 알림이 종료되었습니다."
             else "낙상 후처리 기록 초안을 확정하면 이 알림이 닫힙니다.",
