@@ -50,10 +50,13 @@ public class WardSocketHandler extends TextWebSocketHandler implements RealtimeP
         .computeIfAbsent(wardId, k -> new ConcurrentHashMap<>())
         .put(session.getId(), subscriber);
     subscriber.start();
-    log.debug(
-        "ws connected ward={} session={} subscribers={}",
+    // 연결·종료는 몇 분에 한 번이라 운영(INFO)에도 남긴다. 끊김 원인을 찾을 때 Nginx 접속 기록과 시각·IP 로 맞춰 본다
+    log.info(
+        "ws connected ward={} session={} nurse={} client={} subscribers={}",
         wardId,
         session.getId(),
+        ConnectionLabels.nurseOf(session),
+        ConnectionLabels.clientOf(session),
         subscriberCount(wardId));
   }
 
@@ -61,13 +64,39 @@ public class WardSocketHandler extends TextWebSocketHandler implements RealtimeP
   public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
     String wardId = wardIdOf(session);
     Map<String, WardSubscriber> subscribers = subscribersByWard.get(wardId);
-    if (subscribers != null) {
-      WardSubscriber subscriber = subscribers.remove(session.getId());
-      if (subscriber != null) {
-        subscriber.stop();
-      }
+    WardSubscriber subscriber = subscribers == null ? null : subscribers.remove(session.getId());
+    if (subscriber != null) {
+      subscriber.stop();
     }
-    log.debug("ws closed ward={} session={} status={}", wardId, session.getId(), status);
+    // 못 따라와 서버가 먼저 목록에서 뺀 연결(4500)은 subscriber 가 없어 유지 시간·보낸 수를 모른다. 그 경우는 앞의 WARN 줄에 있다
+    log.info(
+        "ws closed ward={} session={} nurse={} client={} code={} ({}) reason={} connectedFor={}"
+            + " sent={}",
+        wardId,
+        session.getId(),
+        ConnectionLabels.nurseOf(session),
+        ConnectionLabels.clientOf(session),
+        status.getCode(),
+        ConnectionLabels.meaningOf(status.getCode()),
+        status.getReason() == null || status.getReason().isBlank() ? "-" : status.getReason(),
+        subscriber == null ? "-" : subscriber.connectedFor().toSeconds() + "s",
+        subscriber == null ? "-" : subscriber.sentCount());
+  }
+
+  /**
+   * 연결이 네트워크 오류로 깨졌을 때(폰 와이파이 끊김, 앱 강제 종료 등). 이어서 {@link #afterConnectionClosed} 가 닫기 코드와 함께 불린다.
+   * 기본 구현은 아무것도 남기지 않아 운영 로그에 흔적이 없었다.
+   */
+  @Override
+  public void handleTransportError(WebSocketSession session, Throwable exception) {
+    log.warn(
+        "ws transport error ward={} session={} nurse={} client={}: {}: {}",
+        wardIdOf(session),
+        session.getId(),
+        ConnectionLabels.nurseOf(session),
+        ConnectionLabels.clientOf(session),
+        exception.getClass().getSimpleName(),
+        exception.getMessage());
   }
 
   @Override
@@ -97,7 +126,12 @@ public class WardSocketHandler extends TextWebSocketHandler implements RealtimeP
       subscribers.forEach(
           (sessionId, subscriber) -> {
             if (!subscriber.offer(message)) {
-              log.warn("ws too slow, closing ward={} session={}", wardId, sessionId);
+              log.warn(
+                  "ws too slow, closing ward={} session={} connectedFor={}s sent={}",
+                  wardId,
+                  sessionId,
+                  subscriber.connectedFor().toSeconds(),
+                  subscriber.sentCount());
               subscribers.remove(sessionId);
               subscriber.close(CloseStatus.SESSION_NOT_RELIABLE);
             }
