@@ -88,6 +88,9 @@ backend/
 │   ├── device/        장치 등록(POST /api/devices), 병동 장치 목록(API-08), 연결 상태(15초 미수신이면 끊김, 바뀌면 device.status)
 │   ├── positioning/   위치 받기(POS-02). 위치 팀 프로그램이 MQTT `nightingale/positions` 로 보낸 계산된 위치를 구독(MqttPositionSubscriber)해 태그별 마지막 위치만 메모리에 두고(LivePositions), 환자 연결해 position.updated 로 전송(태그당 초당 2회). 수신이 끊기면 3초 stale·30초 unknown(PositionStateMonitor). 감시 공백(POS-07): 명단의 환자마다 1초에 한 번 감시 중/안 됨(위치 unknown·태그 미연결)을 다시 판단해 바뀐 환자만 monitoring.changed 로 전송(MonitoringMonitor, 마지막 상태는 MonitoringStates). DB 저장은 이상 탐지 설계 뒤
 │   ├── pattern/       이상행동 판정 결과 표시(BHV-03). 판정 한 건을 환자·항목별 마지막 1건으로 메모리에 두고(PatternStates) 환자 병동에 pattern.detected 로 보낸다(PatternService). 스냅샷 patterns 가 같은 메모리를 읽는다. 판정은 하지 않고, 판정 모듈(behavior)의 PatternJudgedEvent 를 BehaviorJudgmentListener 가 받아 넘긴다. 경보는 만들지 않는다(change 도 카드 문구만, 2026-11-10 결정: 경보는 위험 구역 접근만). 시연용 입구 POST /api/internal/dev/patterns
+│   ├── behavior/      이상행동 판정(보행 속도·활동 범위). 위치 이력(position_log) 저장, 02:00 하루 집계, 직전 14일 기준선 비교, 환자 이동 지표 조회(GET /api/patients/{id}/mobility). 판정 표시는 pattern 이 한다
+│   ├── approach/      위험 구역 접근·진입 경보. 1초마다 태그의 마지막 위치를 읽어 출입문 접근 반경 안·구역 안에 머무는지 판정하고 safety 로 경보를 만든다
+│   ├── route/         경로 판정. 이동 한 번이 그 태그의 평소 14일 이동과 다른지 GMS(LLM)로 판정한다(AI 추정, 경보 없음). 조회·지도 그림·간호사 평가(GET /api/patients/{id}/routes)
 │   ├── safety/        SafetyEvent(낙상 의심·이탈·장시간 미동·패턴 변화), 경보 수락·에스컬레이션
 │   ├── fall/          낙상 의심 감지. 가속도 수신(FD-01), 태그별 2초 창 → 낙상 AI 점수(FD-02) → 연속 판정·묶기 → 경보 생성
 │   ├── charting/      Visit·RecordingSession·Utterance·ChartDraft·NursingRecord·Consent
