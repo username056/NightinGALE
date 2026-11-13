@@ -12,6 +12,9 @@ val Green = Color(0xFF337D5B)
 val GreenLight = Color(0xFFE6F3EC)
 val Orange = Color(0xFFA8620F)
 val OrangeLight = Color(0xFFFBF1E3)
+val Navy = Color(0xFF0F2A4C)               // 로고 글자 남색. 경보 탭에서 고른 탭 바탕
+val Yellow = Color(0xFFF5C33B)             // 위험 구역 접근 경보 아이콘 원. 위에 올리는 아이콘은 진한 색(Gray900)으로 대비를 지킨다
+val YellowLight = Color(0xFFFFF4D2)        // 위험 구역 접근 새 알림 배너 바탕(연노랑)
 val Gray900 = Color(0xFF1E2A33)
 val Gray700 = Color(0xFF4B5965)
 val Gray500 = Color(0xFF7B8794)
@@ -20,9 +23,9 @@ val Gray200 = Color(0xFFDFE5EA)
 val Gray100 = Color(0xFFEDF1F4)
 val Gray50 = Color(0xFFF6F8FA)
 val White = Color(0xFFFFFFFF)
-val PageBackground = Color(0xFFFFFFFF)   // 화면 바탕. 카드는 Gray50으로 구분한다
+val PageBackground = Color(0xFFFFFFFF)   // 테마 기본 바탕·지도 도면 바깥. 탭 화면 바탕은 SectionBackground
 
-// 아주 연한 회색 바탕 위에 흰 상자를 얹어 구역을 나누는 화면(지도)용
+// 모든 탭 화면: 아주 연한 회색 바탕 위에 흰 상자(AppCard, 홈 지도·환자 목록)를 얹어 구역을 나눈다
 val SectionBackground = Color(0xFFF2F3F5)  // 연한 회색 바탕
 val CardBorder = Color(0xFFD3D8DF)         // 흰 상자 테두리. 바탕 위에서 상자가 또렷이 보이게
 
