@@ -244,3 +244,83 @@
   background: var(--color-surface);
   box-shadow: 0 1px 3px rgb(15 23 42 / 12%);
 }
+
+/* 환자 EMR(환자 정보·간호기록): 화면 왼쪽부터 넓게, 상단 바 아래부터 화면 아래까지. 불투명 면으로 경보 카드·지도 위에 겹쳐 연다 */
+.emr {
+  position: absolute;
+  top: calc(var(--stage-gap) * 2 + var(--topbar-height));
+  bottom: var(--stage-gap);
+  left: var(--stage-gap);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  /* 넓게: 오른쪽 환자 목록(380px)·버튼 묶음과 사이를 두고(화면이 넓으면 최대 760px) */
+  width: min(760px, calc(100% - var(--stage-gap) * 2 - 560px));
+  overflow: hidden;
+  /* 뒤 지도가 비치지 않게 불투명한 면 */
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  box-shadow:
+    0 24px 48px rgb(30 41 80 / 18%),
+    0 2px 6px rgb(30 41 80 / 8%);
+  animation: emr-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.emrHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 12px 10px 18px;
+  border-bottom: 1px solid var(--glass-line);
+}
+
+.emrTitle {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.emrClose {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--color-muted);
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.emrClose:hover {
+  color: var(--color-text);
+  background: var(--color-hover);
+}
+
+.emrBody {
+  flex: 1;
+  min-height: 0;
+  padding: 18px 22px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+@keyframes emr-in {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emr {
+    animation: none;
+  }
+}

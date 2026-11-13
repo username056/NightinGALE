@@ -37,12 +37,12 @@ test('병동 화면은 스냅샷의 환자와 미처리를 그린다', async () 
   renderApp('/wards/1', { signedIn: true })
 
   const patients = await screen.findByRole('region', { name: '환자' })
-  expect(within(patients).getByText('김OO')).toBeInTheDocument()
-  expect(within(patients).getByText('이OO')).toBeInTheDocument()
+  expect(within(patients).getByText('김영자')).toBeInTheDocument()
+  expect(within(patients).getByText('이순자')).toBeInTheDocument()
 
   const pending = screen.getByRole('region', { name: '미처리' })
   expect(await within(pending).findByText('"체위변경함"')).toBeInTheDocument()
-  expect(within(pending).getByText('김OO · 305호 2번 침상')).toBeInTheDocument()
+  expect(within(pending).getByText('김영자 · 305호 2번 침상')).toBeInTheDocument()
   expect(screen.getByText('열린 경보 없음')).toBeInTheDocument()
 })
 
@@ -56,7 +56,7 @@ test('WebSocket 으로 온 경보가 배너와 미처리에 반영된다', async
   expect(banner).toHaveTextContent('낙상 의심')
   expect(banner).toHaveTextContent('305호 2번 침상')
   // 현장 확인 전 경보는 미처리에 보이지만 열 수 없다(현장 확인은 앱이 한다)
-  const item = await screen.findByRole('button', { name: /낙상 의심 · 김OO/ })
+  const item = await screen.findByRole('button', { name: /낙상 의심 · 김영자/ })
   expect(item).toBeDisabled()
   expect(item).toHaveTextContent('현장 확인 전')
 
@@ -114,4 +114,34 @@ test('알림은 경보 이력(열림·종료 포함)을 최신순으로 보이�
   const history = await screen.findByRole('list', { name: '경보 이력' })
   expect(within(history).getByText('이탈 접근')).toBeInTheDocument()
   expect(within(history).getByText('대응 전')).toBeInTheDocument()
+})
+
+test('환자 목록에서 환자를 누르면 왼쪽에 그 환자의 EMR(환자 정보·간호기록)이 열리고 닫을 수 있다', async () => {
+  renderApp('/wards/1', { signedIn: true })
+  const patients = await screen.findByRole('region', { name: '환자' })
+  fireEvent.click(within(patients).getByText('김영자'))
+
+  const emr = await screen.findByRole('region', { name: '환자 EMR' })
+  expect(within(emr).getByRole('heading', { name: /김영자 · EMR/ })).toBeInTheDocument()
+
+  fireEvent.click(within(emr).getByRole('button', { name: 'EMR 닫기' }))
+  expect(screen.queryByRole('region', { name: '환자 EMR' })).not.toBeInTheDocument()
+})
+
+test('EMR 은 오른쪽 상자를 닫거나 미처리·알림으로 바꾸면 같이 닫힌다', async () => {
+  renderApp('/wards/1', { signedIn: true })
+  const patients = await screen.findByRole('region', { name: '환자' })
+  fireEvent.click(within(patients).getByText('김영자'))
+  await screen.findByRole('region', { name: '환자 EMR' })
+
+  // 미처리로 바꾸면 EMR 이 닫힌다
+  fireEvent.click(screen.getByRole('button', { name: /^미처리\d/ }))
+  expect(screen.queryByRole('region', { name: '환자 EMR' })).not.toBeInTheDocument()
+
+  // 다시 환자에서 열고, 오른쪽 상자 × 로 닫으면 EMR 도 닫힌다
+  fireEvent.click(screen.getByRole('button', { name: /^환자\d/ }))
+  fireEvent.click(within(patients).getByText('김영자'))
+  await screen.findByRole('region', { name: '환자 EMR' })
+  fireEvent.click(screen.getByRole('button', { name: '환자 닫기' }))
+  expect(screen.queryByRole('region', { name: '환자 EMR' })).not.toBeInTheDocument()
 })

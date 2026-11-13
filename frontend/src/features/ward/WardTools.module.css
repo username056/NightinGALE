@@ -25,12 +25,17 @@
   box-shadow: var(--shadow-glass);
   backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
   transform: translateY(-50%);
-  transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition:
+    transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-radius 0.2s ease;
 }
 
-/* 상자가 열리면 버튼 묶음이 상자 폭만큼 왼쪽으로 비켜난다 */
+/* 상자가 열리면 버튼 묶음이 상자 왼쪽 끝에 딱 붙어 하나의 판처럼 보인다(탭처럼 상자에서 튀어나온 모양) */
 .tools[data-open] .group {
-  transform: translate(calc(-1 * (var(--tool-panel-width) + 12px)), -50%);
+  border-right-color: transparent;
+  border-radius: 18px 0 0 18px;
+  box-shadow: -10px 10px 30px rgb(30 41 80 / 10%);
+  transform: translate(calc(-1 * var(--tool-panel-width) + 1px), -50%);
 }
 
 .button {
@@ -137,6 +142,25 @@
     visibility 0s;
 }
 
+/* 상자 안의 한 목록(환자·미처리·알림). 고른 것만 보인다 */
+.pane {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pane[data-active] {
+  display: flex;
+  animation: pane-in 0.18s ease-out;
+}
+
+@keyframes pane-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .head {
   display: flex;
   align-items: center;
@@ -188,6 +212,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .pane[data-active] {
+    animation: none;
+  }
+
   .drop,
   .drop[data-open],
   .group,
