@@ -29,6 +29,24 @@ class WardStoreEventTest {
         assertEquals("NOT_FALL", store.state.value.history.single { it.id == update.id }.result)
     }
 
+    @Test fun realtimeUpdateKeepsConfirmedAtFromConfirmResponse() = runBlocking {
+        val fake = FakeApi(this)
+        val store = WardStore(this) { fake }
+        val confirmed = SafetyEvent(
+            id = "alert-1", kind = "fall", status = "confirmed", result = "FALL",
+            emrPatientId = "P1", occurredAt = "2026-11-11T01:00:00Z", zoneId = null,
+            roomLabel = null, bedLabel = null, evidence = "", arrivedBy = null, arrivedAt = null,
+            closedAt = null, draftId = null, tagId = "patient-tag-01", confirmedAt = "2026-11-11T01:03:00Z",
+        )
+        // 낙상 맞음 응답으로 확인 시각을 받은 뒤, 확인 시각이 없는 실시간 갱신(safety.event.updated)이 와도 남는다
+        store.putEvent(confirmed)
+        store.putEvent(confirmed.copy(confirmedAt = null, arrivedAt = "2026-11-11T01:04:00Z"))
+
+        val e = store.state.value.history.single { it.id == "alert-1" }
+        assertEquals("2026-11-11T01:03:00Z", e.confirmedAt)
+        assertEquals("2026-11-11T01:04:00Z", e.arrivedAt)
+    }
+
     @Test fun reconnectBurstDoesNotDropMoreThanThirtyTwoUpdates() = runBlocking {
         val fake = FakeApi(this)
         val store = WardStore(this) { fake }

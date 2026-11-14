@@ -82,6 +82,17 @@ class AlertListSyncTest {
     }
 
     @Test
+    fun serverListFillsOrKeepsConfirmedAt() {
+        val known = alert("a1", status = "confirmed", result = "FALL").copy(confirmedAt = "2026-11-11T01:03:00Z")
+        // 목록에 확인 시각이 오면 그 값
+        val r = AlertListSync.reconcile(AlertLists(emptyList(), listOf(known)), listOf(known.copy(confirmedAt = "2026-11-11T01:03:30Z")))
+        assertEquals("2026-11-11T01:03:30Z", r.lists.history.single().confirmedAt)
+        // 비어 오면(가짜 서버 목록 등) 받아 둔 값
+        val r2 = AlertListSync.reconcile(AlertLists(emptyList(), listOf(known)), listOf(known.copy(confirmedAt = null)))
+        assertEquals("2026-11-11T01:03:00Z", r2.lists.history.single().confirmedAt)
+    }
+
+    @Test
     fun duplicateServerRowsAndHistoryLimit() {
         val many = (0 until 60).map { i -> alert("c$i", status = "closed", closedAt = "x", at = "2026-11-11T01:%02d:00Z".format(i)) }
         val r = AlertListSync.reconcile(AlertLists(emptyList(), emptyList()), many + many.take(3))
