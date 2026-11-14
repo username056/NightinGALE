@@ -157,14 +157,15 @@ fun AlertsScreen(c: AppContainer, readIds: Set<String>, onOpen: (String?) -> Uni
                                     }
                                 } else {
                                     // 현장 확인을 마친 알림: 확인 버튼 색(Blue) 원 안에 흰 체크(다른 카드 아이콘 원과 같은 44dp, 알림 상세의 확인 표시와 같은 모양),
-                                    // 종류 이름·환자 이름 두 줄, 오른쪽에 확인(종료) 날짜·시각
+                                    // 종류 이름·환자 이름 두 줄, 오른쪽에 현장 확인 날짜·시각(모르면 종료 시각).
+                                    // 낙상 맞음은 웹에서 초안을 확정할 때까지 종료 시각이 없어, 종료 시각만 보면 비어 보였다
                                     IconCircle(R.drawable.ic_check, Blue, White)
                                     Spacer(Modifier.width(14.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(eventKindLabel(e.kind), style = MaterialTheme.typography.titleMedium, color = Gray900)
                                         Text(p?.name ?: e.emrPatientId, style = MaterialTheme.typography.bodyMedium, color = Gray700)
                                     }
-                                    e.closedAt?.let { Text(it.toDateTime(), style = MaterialTheme.typography.bodyMedium, color = Gray700) }
+                                    (e.confirmedAt ?: e.closedAt)?.let { Text(it.toDateTime(), style = MaterialTheme.typography.bodyMedium, color = Gray700) }
                                 }
                             }
                         }
@@ -247,7 +248,7 @@ private fun AlertDetail(
                 }
                 // 실시간 갱신이 응답보다 먼저 올 수 있어, 누른 시점의 e 가 아니라 지금 store 값 위에 응답을 얹는다
                 val latest = c.store.state.value.let { s -> (s.openEvents + s.history).firstOrNull { it.id == e.id } } ?: e
-                c.store.putEvent(latest.copy(status = r.status.lowercase(), result = r.result ?: result, closedAt = r.closedAt ?: latest.closedAt))
+                c.store.putEvent(latest.copy(status = r.status.lowercase(), result = r.result ?: result, closedAt = r.closedAt ?: latest.closedAt, confirmedAt = r.confirmedAt ?: latest.confirmedAt))
                 null   // 성공하면 따로 문구 없이 카드 오른쪽 '확인됨'으로 보인다
             } catch (ex: Exception) { "실패: ${ex.message}" }
             busy = false

@@ -232,15 +232,18 @@ class WardStore(private val scope: CoroutineScope, private val apiProvider: () -
     }
     fun putVisit(v: Visit) = _state.update { it.copy(visits = upsert(it.visits, v) { x -> x.id }) }
     /** 경보 갱신. 현장 확인(낙상 맞음/아님)이 끝났거나 닫히면 열린 목록에서 빼고 경보 내역으로 옮긴다(하단 배지도 같이 줄어든다) */
-    fun putEvent(e: SafetyEvent) {
+    fun putEvent(incoming: SafetyEvent) {
         _state.update { s ->
+            // 실시간 메시지에는 확인 시각이 없다. 이미 받은 확인 시각(현장 확인 응답·경보 목록)은 남긴다
+            val e = incoming.confirmedAt?.let { incoming }
+                ?: incoming.copy(confirmedAt = (s.openEvents + s.history).firstOrNull { it.id == incoming.id }?.confirmedAt)
             val closed = e.closedAt != null || e.status == "closed" || e.status == "confirmed" || e.result != null
             if (closed) s.copy(
                 openEvents = s.openEvents.filter { it.id != e.id },
                 history = upsert(s.history, e) { x -> x.id }.sortedByDescending { it.occurredAt }.take(50),
             ) else s.copy(openEvents = upsert(s.openEvents, e) { x -> x.id })
         }
-        eventUpdateChannel.trySend(e)
+        eventUpdateChannel.trySend(incoming)
     }
 
     private fun <T> upsert(list: List<T>, item: T, key: (T) -> String): List<T> {

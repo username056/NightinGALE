@@ -74,6 +74,11 @@ data class SafetyEvent(
     val draftId: String?,
     /** 경보를 낸 환자 태그 코드(patient-tag-01). 환자 미확인 경보를 방문 태그로 맞출 때 쓴다. 태그 없는 경보(이상행동)는 null */
     val tagId: String? = null,
+    /**
+     * 현장 확인 시각. 현장 확인 응답(ALM-04)·경보 목록에서 채운다. 실시간 메시지(safety.event.*)에는 없어 받은 값을 지우지 않는다(WardStore.putEvent).
+     * 낙상 맞음(FALL)은 웹에서 초안을 확정할 때까지 closedAt 이 없어, 확인한 카드의 시각은 이 값을 쓴다
+     */
+    val confirmedAt: String? = null,
 )
 
 /**
@@ -252,7 +257,7 @@ data class AlertSummaryDto(
         status = status?.lowercase() ?: "open", result = result,
         emrPatientId = emrPatientId ?: "", occurredAt = occurredAt ?: "", zoneId = null, roomLabel = roomName,
         bedLabel = bedNo?.let { "${it}번 침상" }, evidence = "",
-        arrivedBy = arrivedBy, arrivedAt = arrivedAt, closedAt = closedAt, draftId = null, tagId = tagId,
+        arrivedBy = arrivedBy, arrivedAt = arrivedAt, closedAt = closedAt, draftId = null, tagId = tagId, confirmedAt = confirmedAt,
     )
 }
 /** POST /api/alerts/{id}/confirm. result: 낙상 계열은 FALL / NOT_FALL, 위험 구역 접근은 CHECKED (다르면 409) */
