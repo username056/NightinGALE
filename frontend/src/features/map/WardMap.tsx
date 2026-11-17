@@ -11,13 +11,13 @@ import {
   isoPoint,
   isoViewBoxOf,
   isoWallFaces,
-  polygonArea,
   type IsoView,
   type Point,
 } from '../../lib/geometry.ts'
 import { FloorPlanLayer } from './FloorPlanLayer.tsx'
 import { PatientMarkers } from './PatientMarkers.tsx'
 import { projectionOf, svgPoint, svgPolygon, zoneLabelPoint } from './projection.ts'
+import { zoneUse } from './zoneUse.ts'
 import styles from './WardMap.module.css'
 import { NO_ZOOM, wheelFactor, zoomAt, type Zoom } from './zoom.ts'
 
@@ -40,6 +40,12 @@ const SLAB_M = 0.28
 const FOCUS_ZOOM = 1.35
 const FOCUS_AT_Y = 0.56
 const NO_CAMERA = 'translate(0px, 0px) scale(1) translate(0px, 0px)'
+/** 이보다 깊은 실(m)은 이름을 위쪽 벽에서 LABEL_TOP_INSET_M 안쪽에 둔다 */
+const LABEL_TOP_MIN_M = 4
+const LABEL_TOP_INSET_M = 1.1
+/** 지도가 깔리는 무대의 기준 크기(app/Stage.tsx 와 같다). 글자를 px 크기로 맞출 때 쓴다 */
+const STAGE_W = 1280
+const STAGE_H = 720
 
 /** 벽 선분(위에서 본 SVG 좌표). 뒤쪽 바깥 벽이면 높게 */
 function raisedWalls(walls: { id: string; a: Point; b: Point }[]) {
@@ -132,6 +138,9 @@ export function WardMap({
     (x) => focusId && x.emrPatientId === focusId && x.x !== null && x.y !== null,
   )
   const [vbX, vbY, vbW, vbH] = viewBox.split(' ').map(Number)
+  // 화면 px 하나가 viewBox 로 몇 단위인가. 지도는 무대(기준 1280×720)를 채우고 viewBox 를 비율 그대로 맞춘다(meet).
+  // 이름판·구역 이름 같은 글자는 이 값을 곱해 도면 크기(m)와 상관없이 같은 px 크기로 그린다
+  const unit = Math.max(vbW / STAGE_W, vbH / STAGE_H)
   const camera = focus
     ? (() => {
         const at = isoPoint(p(focus.x!, focus.y!), view)
@@ -158,6 +167,8 @@ export function WardMap({
         viewBox={viewBox}
         preserveAspectRatio="xMidYMid meet"
         onWheel={onWheel}
+        // CSS 의 글자 크기는 calc(var(--u) * Npx) 로 화면 px 를 맞춘다
+        style={{ '--u': unit } as CSSProperties}
         role="img"
         aria-label="병동 지도"
         onClick={(e) => {
@@ -195,6 +206,7 @@ export function WardMap({
                     key={z.id}
                     className={styles.zone}
                     data-kind={z.kind}
+                    data-use={zoneUse(z)}
                     points={svgPolygon(projection, z.polygon)}
                   >
                     <title>{z.label}</title>
@@ -300,28 +312,24 @@ export function WardMap({
               <g aria-label="구역 이름">
                 {layout.zones.map((z) => {
                   if (layout.plan) {
-                    // 평면도 표현: 실 이름·면적을 실 가운데에, 모든 실 같은 크기로
+                    // 평면도 표현: 모든 실 같은 크기로(면적은 간호사에게 필요 없어 뺐다).
+                    // 깊은 실은 이름을 화면 위쪽 벽 가까이에 둔다. 가운데에 두면 환자 이름판(마커 위로 선다)에 가렸다
                     const mid = centroid(z.polygon)
                     const c = svgPoint(projection, mid.x, mid.y)
+                    const ys = z.polygon.map(([, y]) => svgPoint(projection, mid.x, y).y)
+                    const [top, bottom] = [Math.min(...ys), Math.max(...ys)]
+                    const y = bottom - top > LABEL_TOP_MIN_M ? top + LABEL_TOP_INSET_M : c.y
                     return (
-                      <g key={z.id}>
-                        <text
-                          x={c.x}
-                          y={c.y - 0.2}
-                          textAnchor="middle"
-                          className={styles.zoneLabel}
-                        >
-                          {z.label}
-                        </text>
-                        <text
-                          x={c.x}
-                          y={c.y + 0.25}
-                          textAnchor="middle"
-                          className={styles.zoneArea}
-                        >
-                          {polygonArea(z.polygon).toFixed(1)} m²
-                        </text>
-                      </g>
+                      <text
+                        key={z.id}
+                        x={c.x}
+                        y={y}
+                        textAnchor="middle"
+                        className={styles.zoneLabel}
+                        data-use={zoneUse(z)}
+                      >
+                        {z.label}
+                      </text>
                     )
                   }
                   const at = zoneLabelPoint(projection, z)
@@ -333,6 +341,7 @@ export function WardMap({
                       textAnchor={at.anchor}
                       className={styles.zoneLabel}
                       data-kind={z.kind}
+                      data-use={zoneUse(z)}
                     >
                       {z.label}
                     </text>
@@ -350,6 +359,7 @@ export function WardMap({
                 selectedId={selectedId}
                 onSelect={onSelect}
                 view={view}
+                unit={unit}
               />
             </g>
           </g>

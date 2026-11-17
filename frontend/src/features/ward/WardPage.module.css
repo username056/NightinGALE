@@ -1,7 +1,9 @@
-/* 1280×720 무대(app/Stage.tsx) 하나에 지도를 바닥으로 깔고 카드를 띄운다(디자인 v2).
-   쿼터뷰 도면은 마름모라 화면 네 모서리가 빈다. 카드는 그 빈 모서리에 놓아 도면을 덜 가린다.
-   - 왼쪽 위: 경보 · 오른쪽 아래: 범례. 미처리·환자는 상단 바 버튼을 누르면 아래로 펼친다(WardTools)
-   - 초안·확인 필요 패널은 오른쪽에서 밀려 들어오고, 지도는 왼쪽으로 비켜난다 */
+/* 무대(app/Stage.tsx, 기준 1280×720) 하나에 병동 지도를 바닥으로 깔고 그 위에 상자를 띄운다(디자인 v2).
+   - 위: 상단 바 · 왼쪽 위: 경보 카드 · 오른쪽 아래: 범례(입체·평면 전환)
+   - 오른쪽 가장자리: 환자·미처리·알림 서랍(WardTools). 손잡이를 누르면 서랍이 통째로 끌려 나오고,
+     목록에서 연 상세(환자 EMR·초안·확인 필요)는 서랍이 왼쪽으로 넓어지며 연다. 화면 왼쪽(경보 카드)은 가리지 않는다
+   상자는 모두 반투명 유리(--glass-*: 반투명 면 + 뒤 블러)로 통일한다.
+   유리 블러(backdrop-filter)는 조상 요소의 opacity·filter 가 꺼 버리므로, 유리를 감싼 요소에는 opacity 를 걸지 않는다 */
 .page {
   position: relative;
   width: 100%;
@@ -11,7 +13,7 @@
   background: var(--map-backdrop);
 }
 
-/* 지도 위에 뜬 유리 카드 */
+/* 지도 위에 뜬 상자(유리) */
 .card,
 .top {
   background: var(--glass-bg);
@@ -135,132 +137,4 @@
   color: var(--color-accent);
   background: var(--color-surface);
   box-shadow: 0 1px 3px rgb(15 23 42 / 12%);
-}
-
-/* 환자 EMR(환자 정보·간호기록): 화면 왼쪽부터 넓게, 상단 바 아래부터 화면 아래까지. 불투명 면으로 경보 카드·지도 위에 겹쳐 연다 */
-.emr {
-  position: absolute;
-  top: calc(var(--stage-gap) * 2 + var(--topbar-height));
-  bottom: var(--stage-gap);
-  left: var(--stage-gap);
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  /* 넓게: 오른쪽 환자 목록(380px)·버튼 묶음과 사이를 두고(화면이 넓으면 최대 760px) */
-  width: min(760px, calc(100% - var(--stage-gap) * 2 - 560px));
-  overflow: hidden;
-  /* 뒤 지도가 비치지 않게 불투명한 면 */
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-panel);
-  box-shadow:
-    0 24px 48px rgb(30 41 80 / 18%),
-    0 2px 6px rgb(30 41 80 / 8%);
-  animation: emr-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.emrHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 12px 10px 18px;
-  border-bottom: 1px solid var(--glass-line);
-}
-
-.emrTitle {
-  flex: 1;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.emrClose {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  font: inherit;
-  font-size: 18px;
-  line-height: 1;
-  color: var(--color-muted);
-  background: transparent;
-  border: none;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.emrClose:hover {
-  color: var(--color-text);
-  background: var(--color-hover);
-}
-
-.emrBody {
-  flex: 1;
-  min-height: 0;
-  padding: 18px 22px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-
-.emr[data-leaving] {
-  pointer-events: none;
-  animation: left-out 0.26s cubic-bezier(0.4, 0, 1, 1) forwards;
-}
-
-@keyframes emr-in {
-  from {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .emr,
-  .emr[data-leaving] {
-    animation: none;
-  }
-}
-
-/* 미처리 상세(초안·확인 필요): EMR 과 같은 자리·모양으로 화면 왼쪽에 연다. 오른쪽 목록과 겹치지 않는 폭 */
-.left {
-  position: absolute;
-  top: calc(var(--stage-gap) * 2 + var(--topbar-height));
-  bottom: var(--stage-gap);
-  left: var(--stage-gap);
-  z-index: 5;
-  width: min(760px, calc(100% - var(--stage-gap) * 2 - 560px));
-  min-height: 0;
-  animation: emr-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-/* 안쪽 패널(SidePanel)도 EMR 처럼 불투명한 면. SidePanel 의 유리 배경(.panel)보다 우선하도록 선택자를 한 단계 더 구체적으로 */
-.left.left > * {
-  background: var(--color-surface);
-  border-color: var(--color-border);
-  box-shadow:
-    0 24px 48px rgb(30 41 80 / 18%),
-    0 2px 6px rgb(30 41 80 / 8%);
-  backdrop-filter: none;
-}
-
-/* 닫힐 때: 왼쪽으로 흐려지며 빠진다. 시간은 WardPage.tsx 의 PANEL_LEAVE_MS 와 같다 */
-.left[data-leaving] {
-  pointer-events: none;
-  animation: left-out 0.26s cubic-bezier(0.4, 0, 1, 1) forwards;
-}
-
-@keyframes left-out {
-  to {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .left,
-  .left[data-leaving] {
-    animation: none;
-  }
 }

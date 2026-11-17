@@ -38,14 +38,23 @@ const STARS = Array.from({ length: 90 }, (_, i) => ({
 
 export interface BuildingPhotoProps {
   sky: SkyPhase
-  hovered: number | null
-  onHover(level: number | null): void
-  onPick(floor: Floor): void
+  hovered?: number | null
+  onHover?(level: number | null): void
+  onPick?(floor: Floor): void
   /** 들어가는 중인 층. 그 층으로 확대한다 */
-  entering: Floor | null
+  entering?: Floor | null
+  /** 사진·하늘만 그린다(층 영역·이름표 없이). 로그인 화면 배경 */
+  bare?: boolean
 }
 
-export function BuildingPhoto({ sky, hovered, onHover, onPick, entering }: BuildingPhotoProps) {
+export function BuildingPhoto({
+  sky,
+  hovered = null,
+  onHover = () => {},
+  onPick = () => {},
+  entering = null,
+  bare = false,
+}: BuildingPhotoProps) {
   const grade = GRADES[sky]
   const focus = entering ? floorPolygons(entering.level).focus : null
   const focusFloor = hovered !== null ? floorPolygons(hovered) : null
@@ -163,35 +172,36 @@ export function BuildingPhoto({ sky, hovered, onHover, onPick, entering }: Build
         />
 
         {/* 층: 누르는 영역 + 가리킨 층 강조 */}
-        {FLOORS.map((floor) => {
-          const p = floorPolygons(floor.level)
-          const on = hovered === floor.level
-          return (
-            <g
-              key={floor.level}
-              className={styles.floor}
-              data-hover={on || undefined}
-              onMouseEnter={() => onHover(floor.level)}
-              onClick={() => onPick(floor)}
-            >
-              <polygon points={p.front} />
-              <polygon points={p.side} />
-              <foreignObject
-                x={p.label[0]}
-                y={p.label[1] - 20}
-                width="220"
-                height="40"
-                className={styles.labelBox}
+        {!bare &&
+          FLOORS.map((floor) => {
+            const p = floorPolygons(floor.level)
+            const on = hovered === floor.level
+            return (
+              <g
+                key={floor.level}
+                className={styles.floor}
+                data-hover={on || undefined}
+                onMouseEnter={() => onHover(floor.level)}
+                onClick={() => onPick(floor)}
               >
-                <div className={styles.tag} data-hover={on || undefined}>
-                  <span className={styles.level}>{floorLabel(floor)}</span>
-                  <span className={styles.name}>{floor.name}</span>
-                  {floor.home && <span className={styles.mine}>내 병동</span>}
-                </div>
-              </foreignObject>
-            </g>
-          )
-        })}
+                <polygon points={p.front} />
+                <polygon points={p.side} />
+                <foreignObject
+                  x={p.label[0]}
+                  y={p.label[1] - 20}
+                  width="220"
+                  height="40"
+                  className={styles.labelBox}
+                >
+                  <div className={styles.tag} data-hover={on || undefined}>
+                    <span className={styles.level}>{floorLabel(floor)}</span>
+                    <span className={styles.name}>{floor.name}</span>
+                    {floor.home && <span className={styles.mine}>내 병동</span>}
+                  </div>
+                </foreignObject>
+              </g>
+            )
+          })}
       </svg>
     </div>
   )

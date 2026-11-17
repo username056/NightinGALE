@@ -1,79 +1,300 @@
+/* 로그인 화면: 흐린 병원 사진(건물 화면과 같은 사진·하늘) 위 가운데 유리 카드 */
 .page {
+  position: relative;
   display: grid;
   place-items: center;
   height: 100%;
-  background: var(--map-backdrop);
+  overflow: hidden;
+  background: #9cc3ea;
+}
+
+/* 배경 사진. 흐리고 살짝 어둡게, 가장자리가 비치지 않게 조금 키운다.
+   유리 카드의 블러가 꺼지지 않게 카드는 이 요소 밖(형제)에 둔다 */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  filter: blur(10px) saturate(1.1) brightness(0.92);
+  transform: scale(1.06);
+  transition:
+    filter 0.45s ease,
+    transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* 가운데를 조금 밝혀 카드가 떠 보이게 */
+.backdrop::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: radial-gradient(60% 70% at 50% 50%, rgb(255 255 255 / 18%), transparent 70%);
+}
+
+:global([data-mode='night']) .backdrop::after {
+  background: radial-gradient(60% 70% at 50% 50%, rgb(6 10 20 / 30%), rgb(6 10 20 / 55%));
 }
 
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  width: 360px;
-  padding: 32px;
+  gap: 14px;
+  width: 380px;
+  padding: 34px 34px 26px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  border-radius: 20px;
-  box-shadow: var(--shadow-glass);
-  backdrop-filter: blur(var(--glass-blur));
+  border-radius: 24px;
+  box-shadow:
+    var(--shadow-glass),
+    0 30px 60px rgb(15 30 70 / 22%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+  animation: card-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes card-in {
+  from {
+    transform: translateY(14px) scale(0.98);
+  }
+}
+
+/* 로그인 성공: 카드는 위로 빠지고 사진의 흐림이 걷힌다(그대로 건물 화면으로 이어진다). 시간은 LoginPage.tsx 의 LEAVE_MS */
+.page[data-leaving] .backdrop {
+  filter: none;
+  transform: none;
+}
+
+.page[data-leaving] .card {
+  animation: card-out 0.4s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes card-out {
+  to {
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    backdrop-filter: blur(0) saturate(1);
+    transform: translateY(-12px) scale(0.98);
+  }
+}
+
+.page[data-leaving] .card > * {
+  animation: fade-out 0.3s ease-in forwards;
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+.logo {
+  --logo-h: 46px;
+  margin-bottom: 8px;
+  color: #0f2a4c;
+}
+
+:global([data-mode='night']) .logo {
+  color: var(--color-text);
 }
 
 .title {
-  margin: 0 0 8px;
-  font-size: 20px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.hospital {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-muted);
 }
 
 .field {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 14px;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 600;
   color: var(--color-muted);
 }
 
-.field input {
-  padding: 8px 10px;
-  font-size: 16px;
-  color: inherit;
-  font-family: inherit;
+/* 입력 칸: 앞 아이콘 + 입력 (+ 비밀번호 보기) */
+.input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 10px 0 12px;
   background: var(--input-bg);
   border: 1px solid var(--input-border);
-  border-bottom-color: var(--input-border-bottom);
-  border-radius: var(--radius-control);
+  border-radius: 12px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+}
+
+.input:focus-within {
+  background: var(--color-surface);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 4px var(--tint-accent);
+}
+
+.input svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.input:focus-within svg {
+  stroke: var(--color-accent);
+}
+
+.input input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  font-family: inherit;
+  font-size: 16px;
+  color: var(--color-text);
+  background: transparent;
+  border: none;
+  outline: none;
+}
+
+.reveal {
+  flex: none;
+  padding: 3px 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.reveal:hover {
+  color: var(--color-text);
+  background: var(--color-hover);
+}
+
+/* 안내 한 줄 자리(비어 있어도 높이를 지킨다) */
+.message {
+  min-height: 20px;
+  margin: -4px 0 -2px;
+}
+
+.message p {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .error {
-  margin: 0;
   color: var(--color-critical);
-  font-size: 14px;
 }
 
 /* 토큰 만료로 로그아웃됨 */
 .notice {
-  margin: 0;
   color: var(--color-warning);
-  font-size: 14px;
+}
+
+.caps {
+  color: var(--color-warning);
 }
 
 .submit {
-  padding: 10px;
-  font-size: 16px;
-  font-weight: var(--button-weight);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
   font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
   color: var(--color-on-accent);
-  background: var(--color-accent);
+  background: linear-gradient(
+    135deg,
+    var(--color-accent),
+    color-mix(in srgb, var(--color-accent) 70%, #0b5ce2)
+  );
   border: none;
-  border-radius: var(--radius-button);
+  border-radius: 12px;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--color-accent) 35%, transparent);
   cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.submit:hover:not(:disabled) {
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--color-accent) 45%, transparent);
+  transform: translateY(-1px);
 }
 
 .submit:disabled {
-  opacity: 0.6;
   cursor: default;
+  opacity: 0.85;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgb(255 255 255 / 40%);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .hint {
-  margin: 0;
-  font-size: 13px;
+  margin: 4px 0 0;
+  font-size: 12px;
   color: var(--color-muted);
+  text-align: center;
+}
+
+.hint code {
+  padding: 1px 6px;
+  font-family: inherit;
+  font-weight: 600;
+  color: var(--color-text);
+  background: var(--input-bg);
+  border-radius: var(--radius-tag);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .spinner,
+  .page[data-leaving] .card,
+  .page[data-leaving] .card > * {
+    animation: none;
+  }
+
+  .backdrop {
+    transition: none;
+  }
 }
