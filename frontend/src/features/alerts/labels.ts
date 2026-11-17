@@ -6,8 +6,8 @@ const FALL_KINDS: SafetyEventKind[] = ['fall', 'fall_suspected']
 
 /**
  * 현장 대응은 끝났고 후속 기록 확정만 남은 경보. 환자 카드에만 보이고, 대시보드에서 후속 기록을 확정하면 닫힌다.
- * - 앱이 현장 확인한 경보(confirmed)
- * - 낙상 경보는 앱에 "낙상 맞음"이 없어 OPEN 으로 남는다. 간호사가 도착(arrivedAt)했으면 대응 중으로 본다
+ * - 앱이 현장 확인한 경보(confirmed. 앱의 "낙상 맞음")
+ * - 앱이 확인하기 전(OPEN)이라도 간호사가 도착(arrivedAt)한 낙상 경보는 대응 중으로 본다
  */
 export const awaitingFollowup = (event: EventState) =>
   event.status === 'confirmed' ||

@@ -4,7 +4,7 @@
    - 강조색은 인디고-바이올렛 한 가지. 넓은 색 면은 경보에만 쓴다
    - 경보 색은 IEC 60601-1-8 우선순위를 그대로 따른다: 높음(낙상) 장미빨강, 중간(이탈 접근) 호박, 낮음(패턴 변화) 청록.
      호박·청록 배너는 어두운 글자를 쓴다. 일반 주의는 주황
-   - 글꼴은 Pretendard, 시각·숫자는 JetBrains Mono(index.html 에서 불러온다)
+   - 글꼴은 Pretendard. 상단 바 현재 시각만 JetBrains Mono(index.html 에서 불러온다). 다른 숫자는 tabular-nums 로 폭만 맞춘다
    - 야간([data-mode='night'], platform/display.ts)은 같은 이름의 변수만 바꾼다 */
 :root {
   --color-bg: #e6ebf3;
@@ -52,11 +52,16 @@
 
   /* 도면 바닥. 무대 바탕은 가운데가 밝은 원형 그러데이션 */
   --map-backdrop: radial-gradient(120% 90% at 50% 45%, #f4f7fb 0%, #e3e9f2 60%, #d6deea 100%);
+  /* 공간 쓰임별 바닥(features/map/zoneUse.ts): 병실 · 복도 · 업무(간호사실·처치실) · 휴게 · 화장실 · 비상계단 */
   --map-room: #ffffff;
-  --map-corridor: #eef2f8;
-  --map-exit: #fff3e4;
-  --map-toilet: #eaf0f7;
-  --map-zone-stroke: #d3dbe7;
+  --map-corridor: #e9eef6;
+  --map-staff: #e6edfc;
+  --map-lounge: #e8f5ee;
+  --map-toilet: #e3f1f4;
+  --map-exit: #fdeedd;
+  --map-zone-stroke: #cfd8e5;
+  /* 바닥에 눕힌 방 이름 */
+  --map-label: #6b7894;
   --map-wall: #8a99b3;
   --map-plan-wall: #4b5a76;
   --map-device: #8b5cf6;
@@ -173,11 +178,14 @@
   --alert-pattern-ink: #67e8f9;
 
   --map-backdrop: radial-gradient(120% 90% at 50% 45%, #121c33 0%, #0a1222 55%, #050913 100%);
-  --map-room: #16213a;
-  --map-corridor: #0f1930;
-  --map-exit: #251a12;
-  --map-toilet: #132038;
+  --map-room: #17223c;
+  --map-corridor: #0e172c;
+  --map-staff: #172347;
+  --map-lounge: #13283a;
+  --map-toilet: #11263a;
+  --map-exit: #2a1d14;
   --map-zone-stroke: #26375a;
+  --map-label: #7f8fb0;
   --map-wall: #4a5f8a;
   --map-plan-wall: #9fb0d4;
   --map-device: #a78bfa;

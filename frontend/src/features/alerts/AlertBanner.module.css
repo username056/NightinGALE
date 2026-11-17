@@ -1,135 +1,156 @@
 /* 종류별 색은 index.css 의 --alert-* */
-/* 경보 카드(왼쪽 위). 여러 줄로 쌓는다:
-   1줄 표시등·종류·외 n건 / 2줄 환자·장소 / 3줄 근거 / 4줄 시각·도착 상태·소리 꺼짐 */
+/* 경보 카드(왼쪽 위). 경보 색 머리띠 + 흰 몸통.
+   - 머리띠: 우선순위 표시등 · 경보 종류 · 외 n건. 경보 색은 이 띠와 카드 테두리·빛에만 써서 "무엇이 났는지"가 먼저 보인다
+   - 몸통: 환자 이름(가장 크게) · 장소 → 근거 → 발생 시각과 도착 상태. 다른 상자와 같은 유리 면 */
 .wrap {
   position: relative;
 }
 
-.banner,
-.other {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  font-size: 13px;
-}
-
 .banner {
-  padding: 14px 16px;
+  --alert-color: var(--alert-fall);
+  --alert-on: var(--alert-text);
+  --alert-ink: var(--alert-fall-ink);
+
   overflow: hidden;
+  color: var(--color-text);
+  background: var(--glass-bg);
+  border: 2px solid var(--alert-color);
   border-radius: var(--radius-panel);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--alert-color) 18%, transparent),
+    0 14px 36px color-mix(in srgb, var(--alert-color) 30%, transparent);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
 }
 
-.banner > *,
-.other > * {
-  order: 5;
+.banner[data-kind='exit_approach'],
+.other[data-kind='exit_approach'] {
+  --alert-color: var(--alert-exit);
+  --alert-on: var(--alert-exit-text);
+  --alert-ink: var(--alert-exit-ink);
 }
 
-.banner > .lamp,
-.other > .lamp {
-  order: 1;
+.banner[data-kind='pattern_change'],
+.other[data-kind='pattern_change'] {
+  --alert-color: var(--alert-pattern);
+  --alert-on: var(--alert-pattern-text);
+  --alert-ink: var(--alert-pattern-ink);
 }
 
-.banner > .kind,
-.other > .kind {
-  order: 2;
-}
-
-.banner > .more {
-  order: 3;
-}
-
-.banner > .who,
-.other > .who {
-  order: 4;
-  flex-basis: 100%;
-  font-size: 17px;
-}
-
-.other > .who {
-  font-size: 14px;
-}
-
-.banner > .evidence,
-.other > .evidence {
-  flex-basis: 100%;
-  white-space: normal;
-}
-
-.banner {
-  --glow: var(--alert-fall);
-  color: var(--alert-text);
-  background: var(--alert-fall);
-  box-shadow: 0 10px 30px color-mix(in srgb, var(--glow) 45%, transparent);
-}
-
-.banner[data-kind='exit_approach'] {
-  --glow: var(--alert-exit);
-  color: var(--alert-exit-text);
-  background: var(--alert-exit);
-}
-
-.banner[data-kind='pattern_change'] {
-  --glow: var(--alert-pattern);
-  color: var(--alert-pattern-text);
-  background: var(--alert-pattern);
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px 9px 14px;
+  color: var(--alert-on);
+  background: var(--alert-color);
 }
 
 .kind {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 18px;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px 14px;
+  font-size: 13px;
+}
+
+/* 환자: 이름은 크게, 장소는 한 단계 작고 옅게 */
 .who {
-  font-weight: 600;
+  display: block;
+  text-align: left;
 }
 
-/* 근거는 길 수 있어 남는 폭만 쓰고 줄인다 */
+.name {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.place {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
 .evidence {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  opacity: 0.9;
+  color: var(--color-muted);
+  white-space: normal;
+}
+
+/* 시각 · 도착 상태 · 소리 꺼짐 */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 2px;
 }
 
 .time {
   font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+}
+
+.waiting,
+.overdue,
+.arrived {
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: var(--radius-pill);
 }
 
 .waiting {
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: var(--alert-ink);
+  background: color-mix(in srgb, var(--alert-color) 14%, transparent);
+}
+
+.overdue {
+  font-variant-numeric: tabular-nums;
+  color: var(--alert-on);
+  background: var(--alert-color);
+}
+
+.arrived {
+  color: var(--color-ok);
+  background: var(--tint-ok);
 }
 
 .soundOff {
-  padding: 2px 8px;
-  font-size: 13px;
-  font-weight: 600;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 700;
   color: var(--color-text);
   background: var(--color-highlight);
-  border-radius: var(--radius-tag);
+  border-radius: var(--radius-pill);
 }
 
 .more {
   margin-left: auto;
   padding: 2px 10px;
   font: inherit;
+  font-size: 12px;
   font-weight: 700;
   color: inherit;
-  /* 배너 글자색을 따라 옅게. 노랑 배너(어두운 글자)에서도 보인다 */
-  background: color-mix(in srgb, currentColor 20%, transparent);
-  border: 1px solid color-mix(in srgb, currentColor 60%, transparent);
-  border-radius: var(--radius-button);
+  /* 머리띠 글자색을 따라 옅게. 노랑 띠(어두운 글자)에서도 보인다 */
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+  border-radius: var(--radius-pill);
   cursor: pointer;
 }
 
+/* 다른 열린 경보: 카드 아래로 펼친다. 왼쪽 경보 색 띠 + 작은 머리 + 몸통 */
 .others {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 8px);
   right: 0;
   left: 0;
   z-index: 3;
@@ -141,46 +162,64 @@
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-popover);
-  backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
 }
 
 .other {
+  --alert-color: var(--alert-fall);
+  --alert-on: var(--alert-text);
+  --alert-ink: var(--alert-fall-ink);
+
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   padding: 10px 14px;
-  color: var(--color-text);
-  border-left: 6px solid var(--alert-fall);
+  font-size: 13px;
+  border-left: 5px solid var(--alert-color);
 }
 
 .other + .other {
   border-top: 1px solid var(--color-border);
 }
 
-.other[data-kind='exit_approach'] {
-  border-left-color: var(--alert-exit);
+.otherHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--alert-ink);
 }
 
-.other[data-kind='pattern_change'] {
-  border-left-color: var(--alert-pattern);
+.other .kind {
+  font-size: 14px;
 }
 
-/* 우선순위 표시등(IEC 60601-1-8). 배너에서는 높음 2Hz, 중간 0.625Hz 로 깜빡이고 낮음은 켜져 있다.
+.other .name {
+  font-size: 16px;
+}
+
+.other .place {
+  font-size: 13px;
+}
+
+/* 우선순위 표시등(IEC 60601-1-8). 카드에서는 높음 2Hz, 중간 0.625Hz 로 깜빡이고 낮음은 켜져 있다.
    켜짐 비율은 50%(표준 범위 20~60%). 움직임 줄이기 설정이면 깜빡이지 않는다 */
 .lamp {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 1px 7px 1px 5px;
+  padding: 1px 8px 1px 6px;
   font-size: 12px;
   font-weight: 700;
-  border-radius: var(--radius-tag);
-  background: color-mix(in srgb, currentColor 16%, transparent);
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: var(--radius-pill);
 }
 
 .lamp::before {
   content: '';
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+  width: 9px;
+  height: 9px;
   background: currentColor;
+  border-radius: 50%;
 }
 
 .banner .lamp[data-priority='high']::before {
@@ -197,25 +236,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .banner .lamp::before {
-    animation: none;
-  }
-}
-
-.other .lamp {
-  color: var(--alert-fall-ink);
-}
-
-.other[data-kind='exit_approach'] .lamp {
-  color: var(--alert-exit-ink);
-}
-
-.other[data-kind='pattern_change'] .lamp {
-  color: var(--alert-pattern-ink);
-}
-
-/* 미도착 경보 강화. 1단계는 느린 맥박, 2단계는 빠른 맥박. 움직임 줄이기 설정이면 굵은 테두리로만 */
+/* 미도착 경보 강화: 카드 둘레 빛이 맥박처럼 커진다. 1단계 느리게, 2단계 빠르게 */
 .banner[data-escalation='1'] {
   animation: escalate 1.6s ease-in-out infinite;
 }
@@ -225,45 +246,26 @@
 }
 
 @keyframes escalate {
-  0%,
-  100% {
-    box-shadow:
-      inset 0 0 0 0 transparent,
-      0 10px 30px color-mix(in srgb, var(--glow) 45%, transparent);
-  }
-
   50% {
     box-shadow:
-      inset 0 0 0 5px color-mix(in srgb, currentColor 75%, transparent),
-      0 12px 44px color-mix(in srgb, var(--glow) 80%, transparent);
+      0 0 0 10px color-mix(in srgb, var(--alert-color) 32%, transparent),
+      0 16px 48px color-mix(in srgb, var(--alert-color) 60%, transparent);
   }
-}
-
-.overdue {
-  padding: 1px 8px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  border: 1px solid currentColor;
-  border-radius: var(--radius-tag);
-}
-
-.overdue[data-escalation='2'] {
-  background: color-mix(in srgb, currentColor 22%, transparent);
-  border-width: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .banner .lamp::before,
   .banner[data-escalation='1'],
   .banner[data-escalation='2'] {
     animation: none;
   }
 
   .banner[data-escalation='1'] {
-    box-shadow: inset 0 0 0 3px currentColor;
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--alert-color) 35%, transparent);
   }
 
   .banner[data-escalation='2'] {
-    box-shadow: inset 0 0 0 6px currentColor;
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--alert-color) 45%, transparent);
   }
 }
 
@@ -271,11 +273,18 @@
 .locate {
   padding: 0;
   font: inherit;
-  font-weight: 600;
   color: inherit;
   background: none;
   border: none;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.locate .name {
+  text-decoration: underline dotted 2px;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 4px;
+}
+
+.locate:hover .name {
+  color: var(--alert-ink);
 }

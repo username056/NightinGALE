@@ -1,41 +1,68 @@
-/* 화면 오른쪽 가장자리의 작은 세로 버튼(미처리·환자)과 그 왼쪽으로 펼쳐지는 목록 상자 */
-/* 오른쪽 세로 띠(상단 바 아래 ~ 화면 아래). 버튼 묶음은 그 세로 가운데, 상자는 띠 전체 높이로 오른쪽 끝에 붙는다 */
+/* 오른쪽 서랍: 화면 오른쪽 끝에 붙은 손잡이(환자·미처리·알림 버튼)와 그 뒤 화면 밖에 숨은 목록 상자.
+   손잡이와 상자는 한 판(.slider)이라, 버튼을 누르면 판 전체가 왼쪽으로 끌려 나오고 닫으면 그대로 밀려 들어간다.
+   움직임은 판 하나의 transform 뿐이다(손잡이·상자가 따로 움직이거나 흐려지지 않는다) */
 .tools {
-  --tool-panel-width: 380px;
+  /* 목록·상세 폭. 판 폭(--tool-panel-width)은 이 둘 사이를 오간다 */
+  --tool-list-width: 380px;
+  --tool-detail-width: 760px;
+  --tool-panel-width: var(--tool-list-width);
   position: absolute;
   top: calc(var(--stage-gap) * 2 + var(--topbar-height));
-  right: var(--stage-gap);
+  right: 0;
   bottom: var(--stage-gap);
   z-index: 5;
   width: 0;
 }
 
+/* 판은 오른쪽 끝(화면 오른쪽 끝)에 붙여 둔다.
+   닫힘: 자기 폭만큼 오른쪽으로 밀려 상자는 화면 밖, 손잡이만 화면 끝에 붙어 보인다.
+   열림: 여백만큼만 안쪽으로 들어와 상자 오른쪽에 다른 상자와 같은 여백이 남는다.
+   넓어지고 좁아질 때는 폭만 바뀐다. 오른쪽 끝은 그대로라 왼쪽 선만 움직인다(위치·크기가 같이 변해 어수선하지 않게) */
+.slider {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--tool-panel-width);
+  transform: translateX(100%);
+  /* 닫힐 때: 처음엔 빠르게, 끝에서 살짝 감속하며 들어간다 */
+  transition:
+    transform 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.36s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 상세가 열리면 판이 왼쪽으로 넓어진다 */
+.tools[data-wide] {
+  --tool-panel-width: var(--tool-detail-width);
+}
+
+.tools[data-open] .slider {
+  transform: translateX(calc(-1 * var(--stage-gap)));
+  /* 열릴 때: 손으로 당긴 듯 빠르게 나와 부드럽게 멈춘다 */
+  transition:
+    transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 0.36s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 손잡이: 상자 왼쪽에 붙은 탭. 오른쪽 면은 상자(닫히면 화면 끝)에 붙어 둥글리지 않는다 */
 .group {
   position: absolute;
   top: 50%;
-  right: 0;
+  right: 100%;
   z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 6px;
+  margin-right: -1px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  border-radius: 18px;
-  box-shadow: var(--shadow-glass);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
-  transform: translateY(-50%);
-  transition:
-    transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-radius 0.2s ease;
-}
-
-/* 상자가 열리면 버튼 묶음이 상자 왼쪽 끝에 딱 붙어 하나의 판처럼 보인다(탭처럼 상자에서 튀어나온 모양) */
-.tools[data-open] .group {
   border-right-color: transparent;
   border-radius: 18px 0 0 18px;
-  box-shadow: -10px 10px 30px rgb(30 41 80 / 10%);
-  transform: translate(calc(-1 * var(--tool-panel-width) + 1px), -50%);
+  /* 그림자는 왼쪽으로만. 오른쪽(상자 쪽)으로 번지면 판이 둘로 보인다 */
+  box-shadow: -8px 8px 24px rgb(30 41 80 / 12%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+  transform: translateY(-50%);
 }
 
 .button {
@@ -87,7 +114,7 @@
   min-width: 17px;
   height: 17px;
   padding: 0 4px;
-  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums;
   font-size: 10px;
   font-weight: 700;
   color: var(--color-muted);
@@ -102,44 +129,26 @@
   border-color: transparent;
 }
 
-/* 펼쳐지는 상자: 화면 오른쪽 끝에 붙어 오른쪽에서 밀려 들어온다 */
+/* 목록 상자: 서랍 판의 몸통. 손잡이 쪽(왼쪽) 위 모서리는 손잡이와 이어지게 그대로 둥글린다 */
 .drop {
-  --tool-panel-width: 380px;
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  width: var(--tool-panel-width);
   overflow: hidden;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-panel);
-  box-shadow:
-    var(--shadow-glass),
-    0 24px 48px rgb(30 41 80 / 14%);
+  box-shadow: var(--shadow-glass);
   backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
-  /* 닫힘: 오른쪽 밖으로 빠져 있다. 다 빠진 뒤 visibility 를 끈다 */
+  /* 닫혀 화면 밖에 있는 동안은 초점·스크린 리더가 닿지 않게. 다 들어간 뒤 끈다 */
   visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(calc(100% + var(--stage-gap) + 8px));
-  transition:
-    opacity 0.25s ease-in,
-    transform 0.3s cubic-bezier(0.4, 0, 1, 1),
-    visibility 0s linear 0.3s;
+  transition: visibility 0s linear 0.32s;
 }
 
 .drop[data-open] {
   visibility: visible;
-  opacity: 1;
-  pointer-events: auto;
-  transform: none;
-  transition:
-    opacity 0.3s ease-out,
-    transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
-    visibility 0s;
+  transition: none;
 }
 
 /* 상자 안의 한 목록(환자·미처리·알림). 고른 것만 보인다 */
@@ -152,6 +161,19 @@
 
 .pane[data-active] {
   display: flex;
+}
+
+/* 내용은 판 폭을 따라가지 않고 목록·상세 각자의 최종 폭으로 그려 오른쪽 끝에 붙인다.
+   판이 넓어지고 좁아지는 동안 글이 다시 줄바꿈되며 밀리지 않고, 판의 왼쪽 선이 내용을 드러내거나 덮기만 한다
+   (-2px 는 상자 테두리 두 줄) */
+.pane > .head,
+.pane > .body {
+  align-self: flex-end;
+  width: calc(var(--tool-list-width) - 2px);
+}
+
+/* 열린 채로 다른 목록으로 바꿀 때만 내용을 살짝 바꿔 보인다. 서랍을 열 때는 내용이 판과 함께 그대로 끌려 나온다 */
+.pane[data-active][data-swapped] {
   animation: pane-in 0.18s ease-out;
 }
 
@@ -178,7 +200,7 @@
 
 .headCount {
   flex: 1;
-  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--color-muted);
 }
@@ -211,14 +233,71 @@
   scrollbar-width: thin;
 }
 
+/* 상세: 열리면 목록(머리·몸통)을 숨기고 상세만 보인다 */
+.pane[data-detail] > .head,
+.pane[data-detail] > .body {
+  display: none;
+}
+
+.detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-self: flex-end;
+  width: calc(var(--tool-detail-width) - 2px);
+  min-height: 0;
+  /* 상세가 열리거나 다른 항목으로 바뀌면 내용만 짧게 나타난다(판은 넓어지며 그대로) */
+  animation: pane-in 0.22s ease-out;
+}
+
+.back,
+.next {
+  flex: none;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-accent);
+  background: var(--tint-accent);
+  border: none;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.back:hover,
+.next:hover {
+  background: var(--color-selected);
+}
+
+.detailTitle {
+  flex: 1;
+  min-width: 0;
+  margin: 0 0 0 4px;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.detailBody {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .pane[data-active] {
+  .pane[data-active],
+  .detail {
     animation: none;
   }
 
+  .slider,
+  .tools[data-open] .slider,
   .drop,
-  .drop[data-open],
-  .group,
   .button {
     transition: none;
   }

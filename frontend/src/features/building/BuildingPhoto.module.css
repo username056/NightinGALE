@@ -101,7 +101,7 @@
   min-width: 30px;
   height: 22px;
   padding: 0 6px;
-  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   font-weight: 700;
   color: var(--color-muted);
