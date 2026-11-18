@@ -11,7 +11,7 @@
 SHA-256:
 
 ```
-a22d3e3086059133ccf397d8f368acb9625a386427360ac8e4c121941ade3094  nightingale-staff.apk
+2f4d767e513431713bc648a1bd0d88619ab38d3bd52237ecc76b61e8956aad8a  nightingale-staff.apk
 b1c08f4fe57a18ffeb24926377b8f2e7df89ff8067f195ed664686988faa0df0  dashboard-server.zip
 eadb267d12dae2a1565ad001ef41e6dacce7bc478b77d13bb6550a4b921e974a  dashboard-mock.zip
 ```
@@ -79,6 +79,8 @@ mv /srv/nightingale/frontend.next /srv/nightingale/frontend
 cd android/staff-app
 ./gradlew :app:assembleDebug
 ```
+
+주의: Android Studio 의 Run 이나 `-Pandroid.injected.*` 속성으로 만든 APK(`app/build/intermediates/apk/`)는 매니페스트에 `android:testOnly="true"` 가 들어가, 폰의 설치 화면과 `adb install` 이 거부한다(`INSTALL_FAILED_TEST_ONLY`). 배포할 APK 는 명령줄 `assembleDebug` 의 `app/build/outputs/apk/debug/` 결과를 쓴다. 확인: `aapt2 dump xmltree --file AndroidManifest.xml <apk> | grep testOnly` 가 아무것도 찍지 않아야 한다.
 
 이 폴더의 APK 는 위 결과에서 `lib/x86_64/` 를 빼고 `zipalign -P 16 4` 로 정렬한 뒤 `apksigner` 로 같은 debug 키에 다시 서명했다. 실기기에 필요한 arm64 라이브러리와 코드는 그대로다.
 
