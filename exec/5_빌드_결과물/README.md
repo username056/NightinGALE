@@ -40,7 +40,31 @@ unzip exec/5_빌드_결과물/dashboard-mock.zip -d dashboard-mock
 npx serve -s dashboard-mock -l 4173      # http://localhost:4173, nurse01 / demo1234
 ```
 
-실서버용은 백엔드와 같은 도메인에서 서빙한다. 운영 서버는 `infra/server/deploy-frontend.sh` 가 같은 방식으로 빌드한 결과를 `/srv/nightingale/frontend` 에 넣고, Nginx 가 `try_files $uri $uri/ /index.html` 로 서빙한다(`infra/nginx/nightingale.conf`). 이 zip 으로 바꿔 넣을 때(이전 버전은 `frontend.prev` 에 남긴다):
+실서버용(`dashboard-server.zip`)은 API 를 같은 출처의 `/api`, `/ws` 로 보낸다. 정적 파일만 띄우면 서버에 닿지 않으므로 `/api`, `/ws`, `/actuator` 를 백엔드로 넘겨 주는 곳에서 서빙한다.
+
+### 로컬 PC 에서 실서버·로컬 백엔드에 붙이기
+
+레포의 `frontend` 에서 `vite preview` 로 띄우면 `vite.config.ts` 의 프록시를 그대로 쓴다. 붙을 서버는 `DEV_PROXY_TARGET` 으로 고른다. 필요: Node.js 24, pnpm 11.17.0.
+
+```bash
+cd frontend
+pnpm install --frozen-lockfile
+unzip ../exec/5_빌드_결과물/dashboard-server.zip -d ../dashboard-server
+```
+
+| 붙을 서버 | 실행 (`frontend` 에서) | 열 주소 |
+|---|---|---|
+| 운영 서버 | `DEV_PROXY_TARGET=https://server.example.com pnpm exec vite preview --outDir ../dashboard-server --port 3000` | http://localhost:3000 |
+| 로컬 백엔드 (`localhost:8080`, 1_빌드_배포_매뉴얼 4.1절로 띄움) | `pnpm exec vite preview --outDir ../dashboard-server --port 3000` | http://localhost:3000 |
+
+- 운영 서버는 CORS 허용 출처가 `https://server.example.com` 뿐이다. 프록시가 원격 서버로 보낼 때만 `Origin` 을 그 서버 주소로 바꿔서 POST·WebSocket 이 403 으로 막히지 않는다. 그래서 운영 서버에는 프록시 없이 직접 붙을 수 없다.
+- 로컬 백엔드의 허용 출처는 `http://localhost:5173`, `http://localhost:3000` 이다(`application.yaml` 의 `CORS_ALLOWED_ORIGINS`).
+- PowerShell 에서는 `$env:DEV_PROXY_TARGET='https://server.example.com'; pnpm exec vite preview --outDir ../dashboard-server --port 3000`.
+- 소스를 고치며 볼 때는 빌드 없이 `pnpm dev` 로 같은 일을 한다(1_빌드_배포_매뉴얼 4.5절 표).
+
+### 서버에 올리기
+
+운영 서버는 `infra/server/deploy-frontend.sh` 가 같은 방식으로 빌드한 결과를 `/srv/nightingale/frontend` 에 넣고, Nginx 가 `try_files $uri $uri/ /index.html` 로 서빙한다(`infra/nginx/nightingale.conf`). 이 zip 으로 바꿔 넣을 때(이전 버전은 `frontend.prev` 에 남긴다):
 
 ```bash
 rm -rf /srv/nightingale/frontend.next && unzip dashboard-server.zip -d /srv/nightingale/frontend.next

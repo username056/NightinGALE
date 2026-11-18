@@ -89,7 +89,7 @@ VITE_USE_MOCK=false pnpm dev
 
 ### C. 빌드 없이 실행
 
-[5_빌드_결과물/](5_빌드_결과물/README.md) 의 APK 를 `adb install -r` 로 설치하고, 목 모드 대시보드 zip 을 풀어 `npx serve -s` 로 띄운다.
+[5_빌드_결과물/](5_빌드_결과물/README.md) 의 APK 를 `adb install -r` 로 설치하고, 목 모드 대시보드 zip 을 풀어 `npx serve -s` 로 띄운다. 실서버용 zip 을 로컬 PC 에서 운영 서버나 로컬 백엔드에 붙이는 방법도 같은 README 에 있다.
 
 ## 주요 버전
 
