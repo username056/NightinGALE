@@ -11,6 +11,8 @@ build/
 local.properties
 *.apk
 *.aab
+# 제출용 빌드 결과물은 커밋한다 (exec/5_빌드_결과물/README.md)
+!exec/5_빌드_결과물/*.apk
 
 # Node
 node_modules/
