@@ -69,7 +69,7 @@
 | Embedded | Arduino Portenta C33 + UWB Shield, Arduino Stella, DFRobot C4001 |
 | Infra | AWS Lightsail(Ubuntu 24.04), Docker Compose, Nginx, Let's Encrypt, GitLab CI(Runner), Mattermost 알림 |
 
-자세한 버전은 [포팅 매뉴얼](docs/포팅매뉴얼/포팅_매뉴얼.md)에 있습니다.
+자세한 버전은 [포팅 매뉴얼](exec/1_빌드_배포_매뉴얼.md)에 있습니다.
 
 ## ERD
 
@@ -83,7 +83,7 @@
 |---|---|
 | ERD·테이블 명세 | [docs/설계(ERD)/ERD_현재.md](docs/설계(ERD)/ERD_현재.md) |
 | API 명세서 | [docs/api/API_명세서.md](docs/api/API_명세서.md), 실행 중인 서버의 Swagger |
-| 포팅 매뉴얼 | [docs/포팅매뉴얼/포팅_매뉴얼.md](docs/포팅매뉴얼/포팅_매뉴얼.md) |
+| 포팅 매뉴얼(제출용 exec) | [exec/README.md](exec/README.md) |
 | 시스템 아키텍처 | [docs/계획서/시스템_아키텍처.png](docs/계획서/시스템_아키텍처.png) |
 | 기능별 개발 계획서 | [docs/계획서/](docs/계획서/) (낙상, UWB 위치추적, 차팅, 웹 대시보드) |
 | 이상행동 기능·기술·근거 | [docs/이상행동/README.md](docs/이상행동/README.md) (기능별 폴더: 1_위험구역, 2_보행속도저하, 3_이동경로이상) |
@@ -106,7 +106,7 @@
 
 ## 실행
 
-각 폴더의 README를 봅니다. 서버 배포는 [infra/README.md](infra/README.md), 전체 정리는 [포팅 매뉴얼](docs/포팅매뉴얼/포팅_매뉴얼.md)에 있습니다.
+각 폴더의 README를 봅니다. 서버 배포는 [infra/README.md](infra/README.md), 전체 정리는 [포팅 매뉴얼](exec/1_빌드_배포_매뉴얼.md)에 있습니다.
 
 | 대상 | 명령 | 문서 |
 |---|---|---|
