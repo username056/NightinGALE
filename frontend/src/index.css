@@ -62,6 +62,8 @@
   --map-zone-stroke: #cfd8e5;
   /* 바닥에 눕힌 방 이름 */
   --map-label: #6b7894;
+  /* 2병동 지도 화장실(옅은 노랑, WardMap data-zone='home-toilet') */
+  --map-toilet-home: #fff6cc;
   --map-wall: #8a99b3;
   --map-plan-wall: #4b5a76;
   --map-device: #8b5cf6;
@@ -184,6 +186,7 @@
   --map-lounge: #13283a;
   --map-toilet: #11263a;
   --map-exit: #2a1d14;
+  --map-toilet-home: #3a3418;
   --map-zone-stroke: #26375a;
   --map-label: #7f8fb0;
   --map-wall: #4a5f8a;

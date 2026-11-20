@@ -14,6 +14,8 @@ export interface Zone {
   /** 화면 표시 이름. 예) 305호 */
   label: string
   polygon: Coord[]
+  /** 이름을 그릴 자리(웹 그림 전용, 서버는 보내지 않음). 없으면 구역 가운데 */
+  labelAt?: Coord
 }
 
 export interface Wall {
