@@ -203,8 +203,8 @@ function WardBody({
   )
   const mapLayout = useMemo(() => {
     const drawn = homeWardMapLabels(layout)
-    // 앵커는 2병동 지도에 그리지 않는다
-    return { ...drawn, anchors: [] }
+    // 앵커와 서버 판정용 출입문(doors, 실제 좌표라 늘린 지도와 자리가 다르다)은 2병동 지도에 그리지 않는다
+    return { ...drawn, anchors: [], doors: [] }
   }, [layout])
   // 실제 서버 모드 시연: 태그 없는 환자를 정해 둔 자리(222호·휴게실)에 목 마커로 세운다
   const positions = useMemo(() => {
