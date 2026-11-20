@@ -234,6 +234,10 @@ function WardBody({
       ...ward,
       // 목록의 구역 이름도 그린 지도 이름(221호·스테이션 등)을 쓴다
       layout: mapLayout,
+      // 2병동 시연: 태그를 찬 환자만 목록에 둔다(태그 없는 환자는 지도에도 서지 않는다)
+      patients: isLabLayout(ward.layout)
+        ? ward.patients.filter((p) => p.tagId !== null)
+        : ward.patients,
       positions: Object.fromEntries(positions.map((p) => [p.targetId, p])),
     }),
     [ward, positions, mapLayout],
@@ -332,7 +336,7 @@ function WardBody({
           {
             key: 'patients',
             label: '환자',
-            count: ward.patients.length,
+            count: listWard.patients.length,
             content: (
               <PatientList
                 ward={listWard}

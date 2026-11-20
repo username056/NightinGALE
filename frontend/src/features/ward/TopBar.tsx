@@ -9,6 +9,10 @@ import { WardSwitch } from '../building/WardSwitch.tsx'
 import { inUseDevices } from '../devices/inUse.ts'
 import { AnchorSignals } from '../devices/AnchorSignals.tsx'
 import { SensorStatus } from '../devices/SensorStatus.tsx'
+import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { clearAllPending } from '../pending/clearAll.ts'
+import { refreshPending } from '../pending/usePending.ts'
 import styles from './TopBar.module.css'
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
@@ -124,10 +128,38 @@ export function TopBar({ ward, status, now, onSignOut, onBuilding }: TopBarProps
           </button>
         ))}
       </div>
-      <span>{nurse?.name}</span>
+      <ClearPendingName wardId={ward?.wardId ?? null} name={nurse?.name ?? ''} />
       <button type="button" className={styles.link} onClick={onSignOut}>
         로그아웃
       </button>
     </header>
+  )
+}
+
+/**
+ * 간호사 이름. 시연 정리용으로 누르면 병동 미처리를 서버에서 바로 모두 정리한다(features/pending/clearAll.ts, 되돌릴 수 없음).
+ * 화면에는 아무 표시도 하지 않는다(이름 그대로). 끝나면 미처리 목록을 다시 불러온다
+ */
+function ClearPendingName({ wardId, name }: { wardId: string | null; name: string }) {
+  const queryClient = useQueryClient()
+  const [busy, setBusy] = useState(false)
+
+  const onClick = async () => {
+    if (!wardId || busy) return
+    setBusy(true)
+    try {
+      await clearAllPending(wardId)
+    } catch {
+      // 표시하지 않는다. 미처리 목록은 그대로 남아 보인다
+    } finally {
+      setBusy(false)
+      void refreshPending(queryClient)
+    }
+  }
+
+  return (
+    <button type="button" className={styles.link} onClick={() => void onClick()}>
+      {name}
+    </button>
   )
 }

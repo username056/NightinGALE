@@ -18,4 +18,12 @@ export const config = {
   homeStretch: env.VITE_HOME_STRETCH !== 'false',
   /** 2병동 지도 마커를 1€ 필터로 부드럽게 거른다(늘리기를 켰을 때만). 기본은 켬, 'false' 로 끈다(서버 위치 그대로) */
   homeSmooth: env.VITE_HOME_SMOOTH !== 'false',
+  /**
+   * 새 경보에 경보음을 낼지. 실제 서버 모드는 기본 끔(시연 화면에서 소리 없이 경보 카드만), 'true' 로 켠다.
+   * 목 모드는 기본 켬('false' 로 끈다)
+   */
+  alertSound:
+    env.VITE_ALERT_SOUND === undefined || env.VITE_ALERT_SOUND === ''
+      ? env.VITE_USE_MOCK !== 'false'
+      : env.VITE_ALERT_SOUND === 'true',
 }
