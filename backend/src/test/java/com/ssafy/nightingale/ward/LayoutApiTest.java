@@ -103,7 +103,7 @@ class LayoutApiTest extends AbstractIntegrationTest {
         .andExpect(jsonPath("$.plan.walls", hasSize(17)))
         .andExpect(jsonPath("$.plan.openings[2].kind").value("double"))
         .andExpect(jsonPath("$.mapTransform.rotDeg").value(180.0))
-        .andExpect(jsonPath("$.anchorsMeasured.B", contains(4.1, -0.34)))
+        .andExpect(jsonPath("$.anchorsMeasured.B", contains(5.23, 0)))
         .andExpect(jsonPath("$.signalAnchors[0].aliases", contains("c33-02")))
         .andExpect(jsonPath("$.settings.bedRadiusM").value(1.5))
         .andExpect(jsonPath("$.settings.nightStart").value("22:00"));

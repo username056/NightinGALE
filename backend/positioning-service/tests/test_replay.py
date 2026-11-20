@@ -18,10 +18,16 @@ FIXTURES = sorted((Path(__file__).parent / "fixtures").glob("corridor_*.csv"))
 LAYOUT = Path(os.environ.get("LAYOUT_PATH") or Path(__file__).resolve().parents[3] / "frontend" / "src" / "mocks" / "data" / "lab-layout.json")
 
 
+# fixtures 를 녹화할 때(11/09)의 앵커 실측 좌표(앵커 좌표계, m)
+ANCHORS_2026_11_09 = {"A": (0.0, 0.0), "B": (4.1, -0.34), "C": (2.8, 7.75)}
+
+
 def tracker(**kw):
     solve_xy, PositionFilter = load()
     # ng-relay 의 방 경계(--room)와 같게 둔다. ng-relay 는 앵커 하나가 빠지면 제자리라 비교할 때는 missing_two 를 끈다
     lay = layout_mod.load(LAYOUT, room=(-0.3, -0.34, 7.0, 7.75))
+    # 기록은 11/09 앵커 배치로 잰 거리다. 공통 도면의 앵커는 11/20 에 옮겼으므로 기록 당시 좌표로 되돌려 푼다
+    lay.anchors = dict(ANCHORS_2026_11_09)
     return TagTracker(lay, Settings(**{"missing_two": False, **kw}), solve_xy, PositionFilter), lay
 
 

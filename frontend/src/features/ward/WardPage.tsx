@@ -24,7 +24,9 @@ import { DraftPanel } from '../drafts/DraftPanel.tsx'
 import { sameSelection, selectionOf, type Selection } from '../drafts/selection.ts'
 import { config } from '../../config.ts'
 import { withDemoPositions } from '../map/demoPositions.ts'
-import { homeWardLayout, homeWardMapLabels } from '../map/extension.ts'
+import { homeWardLayout, homeWardMapLabels, isLabLayout } from '../map/extension.ts'
+import { homeStretch, stretchPositions } from '../map/homeStretch.ts'
+import { pointInPolygon } from '../../lib/geometry.ts'
 import { MapLegend } from '../map/MapLegend.tsx'
 import { WardMap } from '../map/WardMap.tsx'
 import { EmrPatientView } from '../patients/EmrPatientView.tsx'
@@ -188,18 +190,41 @@ function WardBody({
   // 지도: 실측 도면이면 오른쪽(화장실)을 빼고 위쪽 줄 방을 키워 그린다(표시 전용, 좌표·앵커는 그대로)
   const layout = useMemo(() => homeWardLayout(ward.layout), [ward.layout])
   // 그릴 때만 방 이름을 바꾸고 빗금 벽체를 화장실로(시연용 배치). 위치·목 마커는 위 배치를 쓴다
-  const mapLayout = useMemo(() => homeWardMapLabels(layout), [layout])
+  // 2병동 시연: 실험 방(앵커가 둘러싼 범위)의 움직임을 지도 전체로 늘리고 부드럽게 그린다(homeStretch, 그림 전용)
+  const stretch = useMemo(
+    () => (isLabLayout(ward.layout) ? homeStretch(layout) : null),
+    [ward.layout, layout],
+  )
+  const mapLayout = useMemo(() => {
+    const drawn = homeWardMapLabels(layout)
+    return stretch ? { ...drawn, anchors: stretch.anchors } : drawn
+  }, [layout, stretch])
   // 실제 서버 모드 시연: 태그 없는 환자를 정해 둔 자리(222호·휴게실)에 목 마커로 세운다
   const positions = useMemo(() => {
-    const real = Object.values(ward.positions)
+    // 늘린 위치의 구역은 그린 지도 기준으로 다시 잡는다(목록의 "위치"가 지도와 같게)
+    const real = stretchPositions(Object.values(ward.positions), stretch).map((p) =>
+      stretch && p.x !== null && p.y !== null
+        ? {
+            ...p,
+            zoneId:
+              mapLayout.zones.find((z) => pointInPolygon({ x: p.x!, y: p.y! }, z.polygon))?.id ??
+              null,
+          }
+        : p,
+    )
     return config.demoMarkers ? withDemoPositions(real, ward.patients, layout, now) : real
     // 시각(now)이 바뀔 때마다 다시 만들지 않는다(목 마커는 움직이지 않음)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ward.positions, ward.patients, layout])
+  }, [ward.positions, ward.patients, layout, stretch, mapLayout])
   // 환자 목록의 "위치"도 지도와 같은 위치를 본다(시연 목 마커 포함). 지도에 서 있는데 목록이 "태그 없음"이면 어긋나 보인다
   const listWard = useMemo(
-    () => ({ ...ward, positions: Object.fromEntries(positions.map((p) => [p.targetId, p])) }),
-    [ward, positions],
+    () => ({
+      ...ward,
+      // 목록의 구역 이름도 그린 지도 이름(221호·스테이션 등)을 쓴다
+      layout: mapLayout,
+      positions: Object.fromEntries(positions.map((p) => [p.targetId, p])),
+    }),
+    [ward, positions, mapLayout],
   )
 
   // 서랍 상세: 환자 목록에서 연 EMR
