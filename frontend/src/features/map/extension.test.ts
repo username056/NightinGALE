@@ -119,7 +119,9 @@ test('2병동 지도 그림: 방 이름 바꾸기, 휴게실·비상계단 지�
   expect(Math.max(...ys('room-101'))).toBe(6.85)
   // 문: 출입 금지 칸 문은 오른쪽 벽(x 0) 위쪽, 복도 쪽 입구는 벽으로 막음. 휴게실 문·옛 출입 금지 문은 없음
   const door = (id: string) => map.plan!.openings.find((o) => o.id === id)
-  expect(door('door-restricted')).toMatchObject({ a: [0, 14], b: [0, 15.8] })
+  // 출입 금지 문은 y 14 부터 맨 위 벽까지(위쪽 벽 없음)
+  expect(door('door-restricted')).toMatchObject({ a: [0, 14], b: [0, 17.6] })
+  expect(map.plan!.walls.some((w) => w.id === 'restricted-right-high')).toBe(false)
   expect(map.plan!.walls.find((w) => w.id === 'restricted-corridor')).toMatchObject({
     a: [0, 6.85],
     b: [0, 11.85],

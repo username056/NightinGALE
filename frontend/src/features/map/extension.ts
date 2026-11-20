@@ -216,7 +216,8 @@ const HOME_LABELS: Record<string, string> = {
 /** 2병동 지도에서 그리지 않는 구역(휴게실 자리는 빈 공간, 비상계단은 출입 금지 칸에 합친다) */
 const HOME_HIDDEN = new Set(['staff-only', 'stairs'])
 /** 관계자 외 출입 금지 칸(왼쪽 긴 칸)의 문: 오른쪽 벽(x 0) 위쪽, 빈 공간(옛 휴게실) 쪽으로 낸다(y) */
-const RESTRICTED_DOOR: [number, number] = [14.0, 15.8]
+/** 관계자 외 출입 금지 칸 문 아래 끝(y). 문은 여기서 칸 맨 위 벽까지(위쪽 벽 없음) */
+const RESTRICTED_DOOR_FROM = 14.0
 
 /** 2병동 지도에서 휴게실(서버 staff-only)과 화장실(빗금 벽체 자리) 사이 벽. 아래 221호·스테이션 경계와 같은 줄 */
 const LOUNGE_TOILET_X = 7.3
@@ -235,7 +236,7 @@ const ROOM221_DOOR: [number, number] = [4.3, 7.0]
  * 2병동 지도 그림용 이름·칸 바꾸기(homeWardLayout 뒤에 그릴 때만). 시연용 배치이고 서버 구역 id·좌표는 그대로다.
  *  - 구역 이름을 HOME_LABELS 로 바꾸고, 휴게실(staff-only)·비상계단(stairs)은 그리지 않는다
  *  - 관계자 외 출입 금지(왼쪽 긴 칸, lounge)는 비상계단 자리까지 아래로 늘린다. 복도와 트여 있던 입구는 벽으로 막고,
- *    오른쪽 벽 위쪽(RESTRICTED_DOOR)에 문을 낸다
+ *    오른쪽 벽 위쪽(RESTRICTED_DOOR_FROM ~ 맨 위)을 통째로 문으로 낸다
  *  - 위쪽 줄: 옛 휴게실 자리(x 0~7.3)는 앞 벽을 없애 복도에 합친다(복도가 ㄱ자). 빗금 벽체와 남은 폭을 합친 x 7.3~14.6 은
  *    화장실이고 복도 쪽에 문을 낸다
  *  - 스테이션(room-101)은 복도 쪽 벽·문을 없애 트인 공간으로 그린다(이름·바닥색은 남겨 복도와 구분). 221호와 맞닿은 벽·바깥벽은 둔다
@@ -327,8 +328,7 @@ export function homeWardMapLabels(layout: WardLayout): WardLayout {
         wall('lounge-toilet', [LOUNGE_TOILET_X, y], [LOUNGE_TOILET_X, top]),
         // 출입 금지 칸 오른쪽 벽: 복도 쪽 입구를 막고 위쪽에만 문
         wall('restricted-corridor', [0, LOWER_FRONT_Y], [0, y], 0.25),
-        wall('restricted-right-low', [0, y], [0, RESTRICTED_DOOR[0]], 0.25),
-        wall('restricted-right-high', [0, RESTRICTED_DOOR[1]], [0, top], 0.25),
+        wall('restricted-right-low', [0, y], [0, RESTRICTED_DOOR_FROM], 0.25),
       ],
       openings: [
         ...plan.openings
@@ -354,8 +354,8 @@ export function homeWardMapLabels(layout: WardLayout): WardLayout {
         },
         {
           id: 'door-restricted',
-          a: [0, RESTRICTED_DOOR[0]],
-          b: [0, RESTRICTED_DOOR[1]],
+          a: [0, RESTRICTED_DOOR_FROM],
+          b: [0, top],
           kind: 'double',
           side: 1,
         },
