@@ -4,7 +4,7 @@
 // 아무도 도착하지 않은 채 오래되면 배너가 맥박처럼 강해진다(alerts/escalation.ts).
 // 경보가 없으면 "전원 감시 중 · n명"처럼 정상이라는 것도 보인다.
 // 도착·현장 확인은 서버가 safety.event.updated 로 알려 준 값을 그대로 쓴다.
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { SafetyEvent } from '../../api/types.ts'
 import { formatAgo, formatTime } from '../../lib/time.ts'
 import { useSoundUnlocked } from '../../platform/index.ts'
@@ -17,7 +17,7 @@ import {
   byPriority,
   EVENT_KIND_LABEL,
   EVENT_PRIORITY,
-  eventPlace,
+  alertPlace,
   needsResponse,
   PRIORITY_LABEL,
 } from './labels.ts'
@@ -38,6 +38,7 @@ export function AlertBanner({ ward, now, onLocate }: Props) {
 
   const [top, ...rest] = events
 
+  // 카드 = 경보 색 머리띠(표시등·종류·외 n건) + 흰 몸통(환자 → 장소·근거 → 시각·도착 상태)
   return (
     <div className={styles.wrap}>
       <div
@@ -47,28 +48,37 @@ export function AlertBanner({ ward, now, onLocate }: Props) {
         data-escalation={escalationOf(top, now)}
         role="alert"
       >
-        <EventLine event={top} ward={ward} now={now} onLocate={onLocate} />
-        {!soundOn && (
-          <span className={styles.soundOff} title="화면을 한 번 누르면 경보음이 켜집니다">
-            소리 꺼짐
-          </span>
-        )}
-        {rest.length > 0 && (
-          <button
-            type="button"
-            className={styles.more}
-            aria-expanded={showOthers}
-            onClick={() => setShowOthers((v) => !v)}
-          >
-            외 {rest.length}건
-          </button>
-        )}
+        <div className={styles.head}>
+          <EventHead event={top} />
+          {rest.length > 0 && (
+            <button
+              type="button"
+              className={styles.more}
+              aria-expanded={showOthers}
+              onClick={() => setShowOthers((v) => !v)}
+            >
+              외 {rest.length}건
+            </button>
+          )}
+        </div>
+        <div className={styles.body}>
+          <EventBody event={top} ward={ward} now={now} onLocate={onLocate}>
+            {!soundOn && (
+              <span className={styles.soundOff} title="화면을 한 번 누르면 경보음이 켜집니다">
+                소리 꺼짐
+              </span>
+            )}
+          </EventBody>
+        </div>
       </div>
       {showOthers && rest.length > 0 && (
         <ul className={styles.others} aria-label="다른 열린 경보">
           {rest.map((e) => (
             <li key={e.id} className={styles.other} data-kind={e.kind}>
-              <EventLine event={e} ward={ward} now={now} onLocate={onLocate} />
+              <div className={styles.otherHead}>
+                <EventHead event={e} />
+              </div>
+              <EventBody event={e} ward={ward} now={now} onLocate={onLocate} />
             </li>
           ))}
         </ul>
@@ -77,28 +87,9 @@ export function AlertBanner({ ward, now, onLocate }: Props) {
   )
 }
 
-function EventLine({
-  event,
-  ward,
-  now,
-  onLocate,
-}: {
-  event: SafetyEvent
-  ward: WardState
-  now: number
-  onLocate?(emrPatientId: string): void
-}) {
-  const patient = ward.patients.find((p) => p.emrPatientId === event.emrPatientId)
-  const zone = ward.layout.zones.find((z) => z.id === event.zoneId)
-  // 서버 경보는 병실·침상이 비어 오기도 한다. 그때는 환자 명단의 병실·침상, 그다음 구역 이름
-  const place =
-    eventPlace(event) ||
-    (patient ? `${patient.roomLabel} ${patient.bedLabel}` : '') ||
-    zone?.label ||
-    ''
+/** 머리: 우선순위 표시등 + 경보 종류 */
+function EventHead({ event }: { event: SafetyEvent }) {
   const priority = EVENT_PRIORITY[event.kind]
-  const escalation = escalationOf(event, now)
-
   return (
     <>
       <span className={styles.lamp} data-priority={priority}>
@@ -108,6 +99,39 @@ function EventLine({
         <AlertIcon kind={event.kind} />
         {EVENT_KIND_LABEL[event.kind]}
       </strong>
+    </>
+  )
+}
+
+/** 몸통: 환자 이름(크게) · 장소, 근거, 발생 시각과 도착 상태 */
+function EventBody({
+  event,
+  ward,
+  now,
+  onLocate,
+  children,
+}: {
+  event: SafetyEvent
+  ward: WardState
+  now: number
+  onLocate?(emrPatientId: string): void
+  /** 시각 줄 끝에 덧붙일 것(소리 꺼짐) */
+  children?: ReactNode
+}) {
+  const patient = ward.patients.find((p) => p.emrPatientId === event.emrPatientId)
+  // 낙상은 넘어진 곳(구역)이 먼저, 그 밖은 병실·침상이 먼저(alerts/labels.ts)
+  const place = alertPlace(event, patient, ward.layout.zones)
+  const escalation = escalationOf(event, now)
+  const name = patient?.name ?? event.emrPatientId ?? '환자 미확인'
+  const who = (
+    <>
+      <span className={styles.name}>{name}</span>
+      {place && <span className={styles.place}> · {place}</span>}
+    </>
+  )
+
+  return (
+    <>
       {onLocate && event.emrPatientId ? (
         <button
           type="button"
@@ -115,31 +139,30 @@ function EventLine({
           title="지도에서 보기"
           onClick={() => onLocate(event.emrPatientId!)}
         >
-          {patient?.name ?? event.emrPatientId}
-          {place && ` · ${place}`}
+          {who}
         </button>
       ) : (
-        <span className={styles.who}>
-          {patient?.name ?? event.emrPatientId ?? '환자 미확인'}
-          {place && ` · ${place}`}
-        </span>
+        <span className={styles.who}>{who}</span>
       )}
       {event.evidence && <span className={styles.evidence}>{event.evidence}</span>}
-      <time className={styles.time} dateTime={event.occurredAt}>
-        {formatTime(event.occurredAt)} ({formatAgo(event.occurredAt, now)})
-      </time>
-      {event.arrivedBy && event.arrivedAt ? (
-        <span className={styles.arrived}>
-          {nurseName(ward.nurses, event.arrivedBy)} 도착 · {formatTime(event.arrivedAt)}
-        </span>
-      ) : escalation > 0 ? (
-        // 오래 기다릴수록 강하게. 얼마나 기다렸는지 같이 쓴다
-        <span className={styles.overdue} data-escalation={escalation}>
-          도착 대기 {formatWaiting(event.occurredAt, now)}
-        </span>
-      ) : (
-        <span className={styles.waiting}>도착 대기</span>
-      )}
+      <span className={styles.meta}>
+        <time className={styles.time} dateTime={event.occurredAt}>
+          {formatTime(event.occurredAt)} ({formatAgo(event.occurredAt, now)})
+        </time>
+        {event.arrivedBy && event.arrivedAt ? (
+          <span className={styles.arrived}>
+            {nurseName(ward.nurses, event.arrivedBy)} 도착 · {formatTime(event.arrivedAt)}
+          </span>
+        ) : escalation > 0 ? (
+          // 오래 기다릴수록 강하게. 얼마나 기다렸는지 같이 쓴다
+          <span className={styles.overdue} data-escalation={escalation}>
+            도착 대기 {formatWaiting(event.occurredAt, now)}
+          </span>
+        ) : (
+          <span className={styles.waiting}>도착 대기</span>
+        )}
+        {children}
+      </span>
     </>
   )
 }

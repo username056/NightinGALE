@@ -95,10 +95,15 @@ public class WardHandshakeInterceptor implements HandshakeInterceptor {
     return token.isBlank() ? null : token;
   }
 
+  /** 거절 사유는 운영(INFO)에도 남긴다. 401·403 은 Nginx 접속 기록에 코드만 남아 이유를 알 수 없었다. 토큰 값은 적지 않는다 */
   private static boolean reject(
       ServerHttpResponse response, HttpStatus status, String reason, ServerHttpRequest request) {
-    log.debug(
-        "ws handshake rejected {} {}: {}", status.value(), request.getURI().getPath(), reason);
+    log.info(
+        "ws handshake rejected {} {} client={}: {}",
+        status.value(),
+        request.getURI().getPath(),
+        ConnectionLabels.clientOf(request.getHeaders(), request.getRemoteAddress()),
+        reason);
     response.setStatusCode(status);
     return false;
   }

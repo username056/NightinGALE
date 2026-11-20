@@ -29,6 +29,14 @@ test('배너는 종류·환자·위치·시각·도착 대기를 보여 주고 �
   expect(await within(banner).findByText(/^간호사 A 도착 · \d{2}:\d{2}$/)).toBeInTheDocument()
 })
 
+test('낙상 경보는 넘어진 곳을 먼저 보이고, 배정 병실과 다르면 괄호로 같이 보인다', async () => {
+  const { region } = await openWard()
+  ctx.ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-park', zoneId: 'toilet' })
+
+  const banner = await within(region).findByRole('alert')
+  expect(banner).toHaveTextContent('박정숙 · 화장실 (305호 1번 침상 환자)')
+})
+
 test('간호사가 도착한 낙상 경보는 배너에서 빠지고 환자 카드에 후속 기록 대기로 남는다', async () => {
   const { region } = await openWard()
   ctx.ward.createEvent({ kind: 'fall_suspected', emrPatientId: 'p-kim' })

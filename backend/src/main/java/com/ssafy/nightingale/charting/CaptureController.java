@@ -54,6 +54,7 @@ public class CaptureController {
               + "같은 clientCaptureId 를 다시 보내면 새로 만들지 않고 처음 접수 ID 를 202 로 돌려준다(본문이 달라도 처음 접수 기준). "
               + "candidateTagIds 는 가까운 순서이고 등록되지 않은 태그도 그대로 저장한다. "
               + "FALL_FOLLOWUP 은 낙상 경보에만 붙고, 경보당 하나다. 이미 후속 기록이 붙은 경보면 ROUNDING 으로 저장한다. "
+              + "visitId 의 방문이 낙상에 대응한 방문(낙상 순간 곁에 있었거나 낙상 뒤 그 환자에게 처음 온 방문)이 아니면(visitId 없음 포함) ROUNDING 으로 저장한다. "
               + "환자 미확인 경보는 후보 태그에 경보 태그가 있어야 한다. "
               + "오류: 400 COMMON_INVALID_REQUEST·CHARTING_UTTERANCE_OUT_OF_AUDIO, 401 COMMON_UNAUTHORIZED, "
               + "403 COMMON_FORBIDDEN·CHARTING_AUDIO_NOT_OWNED, 404 CHARTING_AUDIO_NOT_FOUND·ALERT_NOT_FOUND, "

@@ -53,25 +53,33 @@
   fill-opacity: 0.88;
 }
 
+/* 바닥은 공간 쓰임(zoneUse.ts)별로 은은하게 나눈다. 병실이 가장 밝고, 복도는 차분한 회청색,
+   간호사실·처치실은 파랑, 휴게실은 초록, 화장실은 청록, 비상계단은 주황 기운 */
 .zone {
   stroke: var(--map-zone-stroke);
   stroke-width: 0.02;
-}
-
-.zone[data-kind='room'] {
   fill: var(--map-room);
 }
 
-.zone[data-kind='corridor'] {
+.zone[data-use='corridor'] {
   fill: var(--map-corridor);
 }
 
-.zone[data-kind='exit'] {
-  fill: var(--map-exit);
+.zone[data-use='staff'],
+.zone[data-use='restricted'] {
+  fill: var(--map-staff);
 }
 
-.zone[data-kind='toilet'] {
+.zone[data-use='lounge'] {
+  fill: var(--map-lounge);
+}
+
+.zone[data-use='toilet'] {
   fill: var(--map-toilet);
+}
+
+.zone[data-use='exit'] {
+  fill: var(--map-exit);
 }
 
 /* 2병동 지도의 화장실(옛 빗금 벽체 자리, homeWardMapLabels)은 옅은 노랑 */
@@ -135,8 +143,9 @@
   stroke-width: 0.04;
 }
 
+/* 지도 글자는 화면 px 로 맞춘다(--u: px 하나의 viewBox 단위, WardMap.tsx) */
 .small {
-  font-size: 0.34px;
+  font-size: calc(var(--u) * 11px);
   fill: var(--color-muted);
   text-anchor: middle;
 }
@@ -145,19 +154,44 @@
   text-anchor: start;
 }
 
+/* 방 이름: 바닥에 눕힌 채로 읽히게. 크고 굵게, 바닥색 테두리로 선·문 위에서도 또렷하게.
+   환자 이름판(흰 판·진한 글자)보다는 한 단계 옅은 색이라 이름판이 먼저 보인다 */
 .zoneLabel {
-  font-size: 0.44px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  fill: var(--color-muted);
-  /* 바닥에 칠한 글씨처럼 옅게. 환자 이름판이 먼저 보이게 한다 */
-  opacity: 0.55;
+  font-size: calc(var(--u) * 17px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  fill: var(--map-label);
+  stroke: var(--map-room);
+  stroke-width: calc(var(--u) * 3px);
+  stroke-linejoin: round;
+  paint-order: stroke;
   dominant-baseline: middle;
   pointer-events: none;
 }
 
+.zoneLabel[data-use='corridor'] {
+  stroke: var(--map-corridor);
+}
+
+.zoneLabel[data-use='staff'],
+.zoneLabel[data-use='restricted'] {
+  stroke: var(--map-staff);
+}
+
+.zoneLabel[data-use='lounge'] {
+  stroke: var(--map-lounge);
+}
+
+.zoneLabel[data-use='toilet'] {
+  stroke: var(--map-toilet);
+}
+
+.zoneLabel[data-use='exit'] {
+  stroke: var(--map-exit);
+}
+
 .zoneLabel[data-kind='exit'] {
-  font-size: 0.36px;
+  font-size: calc(var(--u) * 14px);
 }
 
 /* ---- 평면도 표현(layout.plan) ---- */
@@ -198,12 +232,6 @@
 .planHatch {
   stroke: var(--map-zone-stroke);
   stroke-width: 0.03;
-}
-
-.zoneArea {
-  font-size: 0.32px;
-  fill: var(--color-muted);
-  pointer-events: none;
 }
 
 /* 카메라: 고른 환자로 옮겨 확대한다. 단위는 viewBox(m) */

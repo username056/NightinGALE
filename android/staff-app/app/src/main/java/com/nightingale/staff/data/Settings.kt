@@ -57,6 +57,11 @@ class Settings(context: Context) {
         get() = isDebugBuild && p.getBoolean("keepRecordings", false)
         set(v) = p.edit { putBoolean("keepRecordings", v) }
 
+    /** 이 폰에서 상세를 열어 본 경보 id(경보 탭의 안읽음·읽음). 서버에는 보내지 않는다 */
+    var readAlertIds: Set<String>
+        get() = p.getStringSet("readAlertIds", emptySet())?.toSet() ?: emptySet()
+        set(v) = p.edit { putStringSet("readAlertIds", v) }
+
     /** true면 앱 안의 가짜 서버. 기본은 실서버(server.example.com). 설정 탭에서 바꾼다 */
     var useFake: Boolean
         get() = p.getBoolean("useFake", false)

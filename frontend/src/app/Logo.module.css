@@ -1,0 +1,72 @@
+/* 로고 크기는 --logo-h(기호 높이) 하나로 정한다. 기호 555×524, 글씨 959×164 비율 */
+.logo {
+  --logo-h: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--logo-h) * 0.22);
+}
+
+.symbol {
+  position: relative;
+  flex: none;
+  width: calc(var(--logo-h) * 555 / 524);
+  height: var(--logo-h);
+}
+
+.symbol img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 심전도가 차오르기 전 연한 빈 선. 다 차면 가려진다 */
+.track {
+  opacity: 0;
+}
+
+/* 글씨: 그림 모양대로 글자색을 칠한다 */
+.wordmark {
+  flex: none;
+  width: calc(var(--logo-h) * 0.62 * 959 / 164);
+  height: calc(var(--logo-h) * 0.62);
+  background: currentColor;
+  mask: var(--wordmark) center / contain no-repeat;
+}
+
+/* 차오르기: 빈 선이 먼저 보이고, 그 위로 선이 왼쪽부터 채워진다 */
+.logo[data-draw] .track {
+  opacity: 1;
+}
+
+.logo[data-draw] .line {
+  animation: draw 0.9s cubic-bezier(0.45, 0, 0.25, 1) 0.15s both;
+}
+
+.logo[data-draw] .wordmark {
+  animation: word-in 0.5s ease-out 0.55s both;
+}
+
+@keyframes draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes word-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo[data-draw] .line,
+  .logo[data-draw] .wordmark {
+    animation: none;
+  }
+}

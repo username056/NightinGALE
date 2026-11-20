@@ -38,16 +38,6 @@
   letter-spacing: -0.02em;
 }
 
-/* 병동 이름 앞 로고 점: 강조색 그러데이션 */
-.ward::before {
-  content: '';
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
-  background: linear-gradient(135deg, var(--color-accent), var(--alert-pattern));
-  box-shadow: 0 4px 12px var(--tint-accent);
-}
-
 /* 상태 색(--c)을 꽉 찬 바탕으로 쓰거나(기본), 점으로만 쓴다(--status-tint: 0%) */
 .status {
   --c: var(--color-muted);

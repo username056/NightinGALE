@@ -215,7 +215,25 @@ test('라운딩 기록에는 오경보로 종료가 없다', async () => {
   expect(within(panel).getByRole('button', { name: '초안 폐기' })).toBeEnabled()
 })
 
-test('미처리 상세는 EMR 처럼 왼쪽에 열리고 오른쪽 목록은 그대로, 다른 목록으로 바꾸거나 상자를 닫으면 같이 닫힌다', async () => {
+test('상세의 다음 항목은 열 수 있는 다음 미처리로 넘어가고, ← 목록은 미처리 목록으로 돌아간다', async () => {
+  const { panel } = await openSeedDraft()
+  fireEvent.click(within(panel).getByRole('button', { name: '다음 항목 →' }))
+  // 시드에서 검토 대기 다음은 전송 실패 초안(이순자)
+  await waitFor(() => expect(screen.getByRole('region', { name: '간호기록 초안' })).not.toBe(panel))
+
+  fireEvent.click(
+    within(screen.getByRole('region', { name: '간호기록 초안' })).getByRole('button', {
+      name: '미처리 목록으로',
+    }),
+  )
+  expect(screen.queryByRole('region', { name: '간호기록 초안' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^미처리\d/ })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  )
+})
+
+test('미처리 상세는 미처리 서랍에서 열리고, 다른 목록으로 바꾸거나 서랍을 닫으면 같이 닫힌다', async () => {
   renderApp('/wards/1', { signedIn: true })
   await screen.findByText('실시간')
   const pendingButton = screen.getByRole('button', { name: /^미처리\d/ })
@@ -227,7 +245,7 @@ test('미처리 상세는 EMR 처럼 왼쪽에 열리고 오른쪽 목록은 그
   }
 
   await openSeed()
-  // 오른쪽 미처리 목록은 열린 채로 남는다
+  // 미처리 서랍은 열린 채로(상세로 바뀌었을 뿐)
   expect(pendingButton).toHaveAttribute('aria-expanded', 'true')
 
   // 환자로 바꾸면 미처리 상세가 닫힌다

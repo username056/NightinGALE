@@ -117,19 +117,31 @@ test('알림은 경보 이력(열림·종료 포함)을 최신순으로 보이�
   expect(within(history).getByText('대응 전')).toBeInTheDocument()
 })
 
-test('환자 목록에서 환자를 누르면 왼쪽에 그 환자의 EMR(환자 정보·간호기록)이 열리고 닫을 수 있다', async () => {
+test('환자 목록에서 환자를 누르면 서랍이 그 환자의 EMR(환자 정보·간호기록)로 바뀌고, ← 목록으로 돌아가거나 닫을 수 있다', async () => {
   renderApp('/wards/1', { signedIn: true })
   const patients = await screen.findByRole('region', { name: '환자' })
+  fireEvent.click(screen.getByRole('button', { name: /^환자\d/ }))
   fireEvent.click(within(patients).getByText('김영자'))
 
   const emr = await screen.findByRole('region', { name: '환자 EMR' })
   expect(within(emr).getByRole('heading', { name: /김영자 · EMR/ })).toBeInTheDocument()
 
-  fireEvent.click(within(emr).getByRole('button', { name: 'EMR 닫기' }))
-  // 왼쪽으로 빠지는 애니메이션(0.26초) 뒤에 사라진다
+  // ← 목록: EMR 만 닫고 환자 목록으로 돌아간다
+  fireEvent.click(within(emr).getByRole('button', { name: '환자 목록으로' }))
+  expect(screen.queryByRole('region', { name: '환자 EMR' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^환자\d/ })).toHaveAttribute('aria-expanded', 'true')
+
+  fireEvent.click(within(patients).getByText('김영자'))
+  fireEvent.click(
+    within(await screen.findByRole('region', { name: '환자 EMR' })).getByRole('button', {
+      name: 'EMR 닫기',
+    }),
+  )
+  // × 는 서랍을 닫는다. 밀려 들어가는 동안(0.32초)은 그대로 두었다가 사라진다
   await waitFor(() =>
     expect(screen.queryByRole('region', { name: '환자 EMR' })).not.toBeInTheDocument(),
   )
+  expect(screen.getByRole('button', { name: /^환자\d/ })).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('EMR 간호기록의 알림을 누르면 그 환자의 경보 이력만 보인다', async () => {
@@ -158,7 +170,6 @@ test('EMR 은 오른쪽 상자를 닫거나 미처리·알림으로 바꾸면 �
 
   // 미처리로 바꾸면 EMR 이 닫힌다
   fireEvent.click(screen.getByRole('button', { name: /^미처리\d/ }))
-  // 왼쪽으로 빠지는 애니메이션(0.26초) 뒤에 사라진다
   await waitFor(() =>
     expect(screen.queryByRole('region', { name: '환자 EMR' })).not.toBeInTheDocument(),
   )
@@ -168,7 +179,7 @@ test('EMR 은 오른쪽 상자를 닫거나 미처리·알림으로 바꾸면 �
   fireEvent.click(within(patients).getByText('김영자'))
   await screen.findByRole('region', { name: '환자 EMR' })
   fireEvent.click(screen.getByRole('button', { name: '환자 닫기' }))
-  // 왼쪽으로 빠지는 애니메이션(0.26초) 뒤에 사라진다
+  // 서랍이 밀려 들어간 뒤(0.32초) 사라진다
   await waitFor(() =>
     expect(screen.queryByRole('region', { name: '환자 EMR' })).not.toBeInTheDocument(),
   )

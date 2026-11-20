@@ -140,6 +140,7 @@ class FallAlarmTrackerTest {
         .containsEntry("firstWindowEndAt", "2026-11-03T05:00:00.200Z")
         .containsEntry("clockBasis", "server")
         .containsEntry("nAlarms", 1)
+        .containsEntry("zoneId", null)
         .containsEntry("zoneState", "unknown")
         .containsEntry("radar", null)
         .containsKeys("lastWindowEndAt", "evidence", "zoneAgeMs", "accelQuality");

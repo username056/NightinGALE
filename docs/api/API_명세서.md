@@ -409,6 +409,7 @@ NightinGALE 이 열거나 부르는 HTTP API, WebSocket 메시지, MQTT 토픽�
 | `clientCaptureId` | 필수. 같은 직원이 같은 값으로 다시 보내면 처음 `captureId` 를 준다 |
 | `candidateTagIds` | 필수(빈 배열 가능). 1.5 m 안의 환자 태그를 가까운 순서로. 중복이면 400 |
 | `alertId` | `FALL_FOLLOWUP` 이면 필수, `ROUNDING` 이면 null |
+| `visitId` ? | 녹음한 방문 ID(`POST /api/visits` 응답). `FALL_FOLLOWUP` 은 이 방문이 낙상에 대응한 방문(낙상 순간 곁에 있었거나, 낙상 뒤 그 환자·태그에 처음 온 방문)일 때만 후속 기록이 된다. 아니면(없음·다른 방문·다른 간호사 방문) `ROUNDING` 으로 저장 |
 | `audio.audioAssetId` | 본인이 올리고 READY 인 음성 |
 | `utterances[]` | 1개 이상. `sequence` 는 1부터 배열 순서대로. `endMs` 는 `startMs` 이상이고 음성 길이를 넘지 않는다. `confidence` 는 0~1 또는 null |
 
@@ -525,7 +526,7 @@ STOMP 가 아니라 일반 WebSocket 이다. 병동 하나에 연결 하나를 �
 | `result` ? | `FALL`, `NOT_FALL`, `CHECKED`. 확인 전 null |
 | `emrPatientId` ?, `tagId` ? | 환자 미확인 경보면 환자 null. 앱이 방문 태그로 맞출 때 `tagId` 를 쓴다 |
 | `occurredAt` | 발생 시각 |
-| `zoneId` ? | 지금은 항상 null |
+| `zoneId` ? | 구역(도면 구역 ID). 위험 구역 접근은 다가간 위험 구역(예: `staff-only`), 낙상 계열은 넘어진 곳(경보를 만들 때 태그가 있던 구역, 예: `toilet`. 배정 병실 `roomLabel` 과 다를 수 있음, 위치를 모르면 null). 패턴 변화는 null |
 | `roomLabel` ?, `bedNo` ? | 발생 당시 병실·침상 |
 | `evidence` ? | 근거 문구. 위험 구역 접근은 예) "관계자 외 출입 금지 출입문 2.1 m 접근". 낙상은 null |
 | `arrivedBy` ?, `arrivedAt` ? | 첫 방문 간호사·시각 |

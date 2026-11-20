@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -33,6 +34,12 @@ final class WardSubscriber {
   private final Instant expiresAt;
   private final Thread sender;
 
+  /** 연결된 시각. 운영 로그에 연결 유지 시간을 적는 데 쓴다 */
+  private final Instant connectedAt = Instant.now();
+
+  /** 실제로 보낸 메시지 수. 전송 스레드만 올리고 로그 쓰는 쪽이 읽는다 */
+  private final AtomicLong sent = new AtomicLong();
+
   /**
    * @param expiresAt 토큰 만료 시각. null 이면 끊지 않는다(토큰 없이 연결된 permit-all)
    */
@@ -51,6 +58,16 @@ final class WardSubscriber {
   /** 줄에 넣는다. 기다리지 않는다. 줄이 꽉 찼으면(클라이언트가 못 따라옴) false. */
   boolean offer(TextMessage message) {
     return outbox.offer(message);
+  }
+
+  /** 연결된 뒤 지난 시간 */
+  Duration connectedFor() {
+    return Duration.between(connectedAt, Instant.now());
+  }
+
+  /** 지금까지 보낸 메시지 수 */
+  long sentCount() {
+    return sent.get();
   }
 
   /** 전송을 멈춘다. 연결이 이미 닫혔을 때 부른다. */
@@ -78,7 +95,7 @@ final class WardSubscriber {
       while (true) {
         TextMessage message = next();
         if (expired()) {
-          log.debug("ws token expired ward={} session={}", wardId, session.getId());
+          log.info("ws token expired, closing ward={} session={}", wardId, session.getId());
           close(TOKEN_EXPIRED);
           return;
         }
@@ -89,6 +106,7 @@ final class WardSubscriber {
           return;
         }
         session.sendMessage(message);
+        sent.incrementAndGet();
       }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();

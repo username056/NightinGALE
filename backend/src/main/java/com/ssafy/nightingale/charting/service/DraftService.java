@@ -3,6 +3,7 @@ package com.ssafy.nightingale.charting.service;
 import com.ssafy.nightingale.charting.AudioAssetStatus;
 import com.ssafy.nightingale.charting.ChartingFieldLimits;
 import com.ssafy.nightingale.charting.DraftStatus;
+import com.ssafy.nightingale.charting.FieldSource;
 import com.ssafy.nightingale.charting.GenerationState;
 import com.ssafy.nightingale.charting.PatientMatchMethod;
 import com.ssafy.nightingale.charting.PatientMatchStatus;
@@ -351,9 +352,25 @@ public class DraftService {
     List<FieldView> result = new ArrayList<>();
     for (FieldDefinition definition : templateCatalog.get(capture.getTemplateType()).fields()) {
       DraftField field = storedByKey.get(definition.key());
-      result.add(fieldView(definition, field, evidenceByField, ai));
+      String preset =
+          ai ? templateCatalog.aiPreset(capture.getTemplateType(), definition.key()) : null;
+      result.add(
+          preset != null
+              ? presetView(definition, preset)
+              : fieldView(definition, field, evidenceByField, ai));
     }
     return result;
+  }
+
+  /** 양식이 정해 주는 AI 참고값(예: 낙상 후속 기록 Focus "낙상"). 발화 근거는 없다 */
+  private static FieldView presetView(FieldDefinition definition, String value) {
+    return new FieldView(
+        definition.key(),
+        definition.label(),
+        value,
+        definition.required(),
+        FieldSource.PATIENT_INFO,
+        List.of());
   }
 
   private static FieldView fieldView(

@@ -114,6 +114,22 @@ class CaptureRestoreTest {
         assertEquals(1200L, u["endMs"].asLong)
     }
 
+    @Test fun bodySendsOnlyServerVisitIds() {
+        val rec = record("a.m4a", alertId = "alert-1")
+        val visit = "3c1f2e4d-5a6b-4c7d-8e9f-0a1b2c3d4e5f"
+        val withVisit = JsonParser.parseString(
+            CaptureRestore.captureBody(rec.resultJson, rec.clientCaptureId, rec.alertId, rec.tagCode, "asset-9", visit),
+        ).asJsonObject
+        assertEquals(visit, withVisit["visitId"].asString)
+        // 가짜 서버·시험 녹음 방문 ID 는 서버 방문이 아니라 보내지 않는다
+        for (fake in listOf("visit-1a2b3c4d", "test", null)) {
+            val body = JsonParser.parseString(
+                CaptureRestore.captureBody(rec.resultJson, rec.clientCaptureId, rec.alertId, rec.tagCode, "asset-9", fake),
+            ).asJsonObject
+            assertFalse(body.has("visitId"))
+        }
+    }
+
     @Test fun bodyWithoutAlertIsRoundingWithExplicitNull() {
         val rec = record("a.m4a", alertId = null, tagCode = null)
         val raw = CaptureRestore.captureBody(rec.resultJson, rec.clientCaptureId, null, null, "asset-9")

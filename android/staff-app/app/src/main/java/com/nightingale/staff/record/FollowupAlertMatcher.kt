@@ -10,7 +10,9 @@ import java.time.Instant
  *   - 낙상 계열(fall·fall_suspected)만. 이탈 접근·이상행동 경보는 후속 기록 대상이 아니다
  *   - 아직 후속 기록을 받을 수 있는 경보만: 닫히지 않았고 낙상 아님(NOT_FALL)으로 확인되지 않은 것(OPEN, CONFIRMED+FALL)
  *   - 대상: 방문 환자·경보 환자를 둘 다 알면 환자로. 한쪽이라도 모르면 방문 태그 = 경보 tagId
- *   - 시각: 태그·폰 시계 차이를 감안해 녹음이 끝난 뒤 2분 안에 난 경보까지 본다. 과거 쪽 한도는 두지 않는다
+ *   - 시각: 태그·폰 시계 차이를 감안해 녹음이 끝난 뒤 2분 안에 난 경보까지 본다
+ *   - 대응한 방문만: 녹음 중(시작 -2분 뒤)에 난 낙상이거나, 녹음 전에 난 낙상이면 이 방문보다 먼저 도착한 기록이 없을 때(이 방문이 첫 도착).
+ *     경보가 열려 있다고 몇 시간 뒤 다른 방문 녹음이 붙지 않게. 서버도 같은 기준으로 visitId 를 다시 확인한다
  *   - 여럿이면 가장 최근에 난 경보
  */
 object FollowupAlertMatcher {
@@ -43,14 +45,27 @@ object FollowupAlertMatcher {
     }
 
     /**
+     * 이 녹음(방문)이 그 낙상에 대응한 것인지. 녹음 중에 난 낙상이거나, 녹음 전에 난 낙상이면 이 방문 전에 도착한 기록이 없을 때.
+     * 도착(arrivedAt)은 서버가 첫 방문 시작 때 남기므로, 이 방문이 첫 도착이면 녹음 시작 즈음이거나 아직 안 왔다. 시각을 못 읽으면 막지 않는다
+     */
+    fun respondedInVisit(e: SafetyEvent, startedAt: String?, tolerance: Duration = CLOCK_TOLERANCE): Boolean {
+        val began = parse(startedAt) ?: return true
+        val occurred = parse(e.occurredAt) ?: return true
+        if (!occurred.isBefore(began.minus(tolerance))) return true
+        val arrived = parse(e.arrivedAt) ?: return true
+        return !arrived.isBefore(began.minus(tolerance))
+    }
+
+    /**
      * 녹음을 붙일 낙상 경보 ID. 후보는 지금 믿을 수 있는 경보 목록(열린 경보 + 경보 내역)이어야 한다.
-     * 같은 대상의 후속 기록 대기 낙상 경보 중 녹음이 끝나기 전(+2분)에 난 가장 최근 것. 없으면 null(일반 라운딩 구술)
+     * 같은 대상의 후속 기록 대기 낙상 경보 중 녹음이 끝나기 전(+2분)에 났고 이 방문이 대응한 가장 최근 것. 없으면 null(일반 라운딩 구술)
      */
     fun followupAlertFor(
         candidates: Collection<SafetyEvent>,
         patientId: String?,
         tag: String?,
         endedAt: String?,
+        startedAt: String? = null,
         tolerance: Duration = CLOCK_TOLERANCE,
     ): String? = candidates
         .asSequence()
@@ -58,6 +73,7 @@ object FollowupAlertMatcher {
         .filter { awaitsFollowup(it) }
         .filter { sameTarget(it, patientId, tag) }
         .filter { occurredInTime(it, endedAt, tolerance) }
+        .filter { respondedInVisit(it, startedAt, tolerance) }
         .maxByOrNull { parse(it.occurredAt) ?: Instant.EPOCH }
         ?.id
 

@@ -31,14 +31,25 @@ export function nurseName(nurses: Nurse[], staffId: string | null): string | nul
 }
 
 /**
- * 편집창에 처음 넣을 값. 간호사 작성본이 비어 있으면 AI 참고본을 쓴다(앱 Models.mergeFields 와 같음).
- * 서버 작성본은 처음에 모두 null 이다
+ * 편집창에 처음 넣을 값. 간호사 작성본이 비어 있으면 양식 값(낙상 후속 Focus), 그다음 AI 참고본을 쓴다
+ * (앱 Models.mergeFields 와 같음). 서버 작성본은 처음에 모두 null 이다
  */
 export function initialValues(draft: Draft): FieldValues {
   const ai = new Map(draft.aiFields.map((f) => [f.fieldKey, f.value]))
   return Object.fromEntries(
-    draft.fields.map((f) => [f.fieldKey, f.value ?? ai.get(f.fieldKey) ?? '']),
+    draft.fields.map((f) => [
+      f.fieldKey,
+      f.value ?? presetOf(draft.templateType, f.fieldKey) ?? ai.get(f.fieldKey) ?? '',
+    ]),
   )
+}
+
+/** 낙상 후속 기록의 Focus. 서버 TemplateCatalog.FALL_FOCUS 와 같다 */
+export const FALL_FOCUS = '낙상'
+
+/** 양식이 정해 주는 값. 낙상 후속 기록은 대화 내용과 상관없이 Focus 를 "낙상"으로 미리 채운다(간호사가 고칠 수 있음) */
+function presetOf(templateType: TemplateType, fieldKey: string): string | undefined {
+  return templateType === 'FALL_FOLLOWUP' && fieldKey === 'focus' ? FALL_FOCUS : undefined
 }
 
 /** 서버 작성본과 다른 칸. 저장할 때 이것만 보낸다 */

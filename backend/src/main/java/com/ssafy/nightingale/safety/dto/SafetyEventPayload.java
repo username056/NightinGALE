@@ -29,7 +29,8 @@ import java.util.UUID;
  * @param tagId 경보를 낸 환자 태그 코드(예: patient-tag-01). 앱이 환자 미확인 경보를 방문 태그로 맞출 때 쓴다. 태그 없이 나는 경보(이상행동)는
  *     null
  * @param occurredAt 발생 시각(UTC)
- * @param zoneId 구역. 경보에 구역 정보가 없어 null
+ * @param zoneId 구역(payload 의 {@code zoneId}). 위험 구역 접근 경보는 다가간 위험 구역, 낙상 계열은 넘어진 곳(경보를 만들 때 태그가 있던
+ *     구역, 모르면 null)의 도면 구역 ID. 패턴 변화 경보는 구역을 저장하지 않아 null
  * @param roomLabel 발생 당시 병실. EMR roomName 그대로(예: 305호)
  * @param bedNo 발생 당시 침상 번호
  * @param evidence 근거 문구. 위험 구역 접근·패턴 변화 경보는 payload 의 {@code summary}, 낙상 경보는 만드는 곳이 정해지기 전까지 null
@@ -66,7 +67,7 @@ public record SafetyEventPayload(
         alert.getEmrPatientId(),
         alert.getTagId(),
         alert.getOccurredAt(),
-        null,
+        zoneIdOf(alert),
         alert.getRoomName(),
         alert.getBedNo(),
         evidenceOf(alert),
@@ -98,6 +99,27 @@ public record SafetyEventPayload(
     }
     return alert.getPayload().get("summary") instanceof String summary ? summary : null;
   }
+
+  /**
+   * 만드는 곳이 payload 에 저장한 {@code zoneId} 를 구역으로 쓴다.
+   *
+   * <ul>
+   *   <li>위험 구역 접근({@code approach.ApproachAlertWriter}): 다가간 위험 구역(환자가 있던 구역 {@code
+   *       positionZoneId} 가 아님)
+   *   <li>낙상 계열({@code fall.detect.FallAlertWriter}): 넘어진 곳. 환자 배정 병실({@code roomLabel})과 다를 수 있다
+   *   <li>그 밖의 경보는 구역을 저장하지 않아 null
+   * </ul>
+   */
+  private static String zoneIdOf(Alert alert) {
+    if (!ZONE_IN_PAYLOAD.contains(alert.getType()) || alert.getPayload() == null) {
+      return null;
+    }
+    return alert.getPayload().get("zoneId") instanceof String zoneId ? zoneId : null;
+  }
+
+  /** payload 의 zoneId 를 구역으로 내보내는 경보 유형 */
+  private static final Set<AlertType> ZONE_IN_PAYLOAD =
+      EnumSet.of(AlertType.EXIT_APPROACH, AlertType.FALL_SUSPECT, AlertType.FALL);
 
   /** payload 의 summary 를 근거 문구로 쓰는 경보 유형 */
   private static final Set<AlertType> SUMMARY_AS_EVIDENCE =

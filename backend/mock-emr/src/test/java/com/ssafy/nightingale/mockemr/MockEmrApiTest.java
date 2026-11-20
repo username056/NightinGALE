@@ -38,7 +38,7 @@ class MockEmrApiTest {
         .perform(verify("{\"loginId\":\"nurse01\",\"password\":\"demo1234\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.staffId").value("N-001"))
-        .andExpect(jsonPath("$.name").value("간호사 A"))
+        .andExpect(jsonPath("$.name").value("김나린"))
         .andExpect(jsonPath("$.role").value("NURSE"))
         .andExpect(jsonPath("$.wardId").value("ward-3"))
         .andExpect(jsonPath("$.password").doesNotExist())
@@ -134,7 +134,7 @@ class MockEmrApiTest {
         .perform(get("/api/staff").param("wardId", "ward-3"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[*].staffId", contains("N-001", "N-002", "N-003")))
-        .andExpect(jsonPath("$[0].name").value("간호사 A"))
+        .andExpect(jsonPath("$[0].name").value("김나린"))
         .andExpect(jsonPath("$[2].role").value("HEAD_NURSE"))
         .andExpect(jsonPath("$[0].password").doesNotExist())
         .andExpect(jsonPath("$[0].loginId").doesNotExist());

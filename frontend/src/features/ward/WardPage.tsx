@@ -1,5 +1,7 @@
-// 병동 화면. 쿼터뷰 지도를 바닥에 깔고 상단 바·경보·미처리·환자·범례를 카드로 띄운다(디자인 v2).
-import { useCallback, useEffect, useMemo, useState } from 'react'
+// 병동 화면(디자인 v2). 병동 지도를 바닥에 깔고, 그 위에 상단 바·경보 카드(왼쪽 위)·범례(오른쪽 아래)를 띄운다.
+// 환자·미처리·알림은 오른쪽 서랍(WardTools). 목록에서 연 상세(환자 EMR·미처리 상세)도 그 서랍이 넓어지며 연다.
+// 화면 왼쪽(경보 카드·지도)은 서랍이 넓어져도 가리지 않는다.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { useNow } from '../../hooks/useNow.ts'
 import { useTween } from '../../platform/animation.ts'
@@ -19,8 +21,7 @@ import { useAlertSound } from '../alerts/useAlertSound.ts'
 import { useAuth } from '../auth/session.ts'
 import { BindingPanel } from '../drafts/BindingPanel.tsx'
 import { DraftPanel } from '../drafts/DraftPanel.tsx'
-import type { Selection } from '../drafts/selection.ts'
-import { SidePanel } from '../drafts/SidePanel.tsx'
+import { sameSelection, selectionOf, type Selection } from '../drafts/selection.ts'
 import { config } from '../../config.ts'
 import { withDemoPositions } from '../map/demoPositions.ts'
 import { homeWardLayout, homeWardMapLabels } from '../map/extension.ts'
@@ -32,7 +33,7 @@ import { usePatients } from '../patients/usePatients.ts'
 import { PendingList } from '../pending/PendingList.tsx'
 import { usePending } from '../pending/usePending.ts'
 import { TopBar } from './TopBar.tsx'
-import { WardTools, type ToolKey } from './WardTools.tsx'
+import { WardTools, type ToolDetail, type ToolKey } from './WardTools.tsx'
 import styles from './WardPage.module.css'
 
 function viewFromParam(value: string | null): IsoView {
@@ -43,25 +44,8 @@ function viewFromParam(value: string | null): IsoView {
     : DEFAULT_VIEW
 }
 
-/** 패널이 빠지는 시간(ms). WardPage.module.css 의 slide-out 과 같게 */
-const PANEL_LEAVE_MS = 260
-
-/**
- * 값이 null 이 된 뒤에도 ms 동안 마지막 값을 들고 있다(닫히는 애니메이션용).
- * 열려 있는 동안 다른 값으로 바뀌면 바로 그 값을 쓴다
- */
-function useLeaving<T>(value: T | null, ms: number) {
-  const [kept, setKept] = useState<T | null>(value)
-  // 새 값은 렌더 중에 바로 맞춘다(렌더 중 상태 조정)
-  if (value !== null && value !== kept) setKept(value)
-  const leaving = value === null && kept !== null
-  useEffect(() => {
-    if (!leaving) return
-    const timer = setTimeout(() => setKept(null), ms)
-    return () => clearTimeout(timer)
-  }, [leaving, ms])
-  return { shown: value ?? kept, leaving }
-}
+/** 서랍이 밀려 들어가는 시간(ms). WardTools.module.css 의 .slider 닫힘 전환과 같게 */
+const DRAWER_CLOSE_MS = 320
 
 export function WardPage() {
   const { wardId = '' } = useParams()
@@ -128,19 +112,19 @@ function WardBody({
   const [patientId, setPatientId] = useState<string | null>(null)
   // 지도 카메라가 따라갈 환자. 경보 배너에서 고를 때만 정한다(마커를 누를 때는 지도가 움직이지 않는다)
   const [focusId, setFocusId] = useState<string | null>(null)
-  // 왼쪽에 EMR(환자 정보·간호기록)을 띄울 환자. 환자 목록에서 누를 때만 연다
+  // 서랍에 EMR(환자 정보·간호기록)을 띄울 환자. 환자 목록에서 누를 때만 연다
   const [emrId, setEmrId] = useState<string | null>(null)
-  const pickFromList = useCallback(
-    (id: string) => {
-      const next = patientId === id ? null : id
-      setPatientId(next)
-      setFocusId(null)
-      setEmrId(next)
-      // 왼쪽 상자는 하나만: 미처리 상세가 열려 있으면 닫는다
-      if (next) setSelection(null)
-    },
-    [patientId],
-  )
+  const pickFromList = useCallback((id: string) => {
+    setPatientId(id)
+    setFocusId(null)
+    setEmrId(id)
+    setSelection(null)
+  }, [])
+  // EMR 에서 ← 목록
+  const backFromEmr = useCallback(() => {
+    setEmrId(null)
+    setPatientId(null)
+  }, [])
   const togglePatient = useCallback(
     (id: string) => {
       if (patientId !== id) setOpen('patients')
@@ -149,17 +133,25 @@ function WardBody({
     },
     [patientId],
   )
-  // 오른쪽 상자 바꾸기. 왼쪽 상자(환자 EMR·미처리 상세)는 그 목록에서 연 것이라, 상자를 닫거나(×·같은 버튼·Esc)
-  // 다른 목록으로 바꾸면 같이 닫는다
+  // 서랍 바꾸기. 상세(환자 EMR·미처리 상세)는 그 목록에서 연 것이라, 다른 목록으로 바꾸면 바로 닫는다.
+  // 서랍을 닫을 때(×·같은 버튼·Esc·지도 빈 곳)는 밀려 들어가는 동안 상세를 그대로 두고, 다 들어간 뒤 닫는다(아래 효과)
+  const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(closing.current), [])
   const openTool = useCallback((key: ToolKey | null) => {
+    clearTimeout(closing.current)
     setOpen(key)
-    if (key !== 'patients') {
-      setEmrId(null)
-      setPatientId(null)
+    if (key !== 'patients') setPatientId(null)
+    if (!key) {
+      closing.current = setTimeout(() => {
+        setEmrId(null)
+        setSelection(null)
+      }, DRAWER_CLOSE_MS)
+      return
     }
+    if (key !== 'patients') setEmrId(null)
     if (key !== 'pending') setSelection(null)
   }, [])
-  // 미처리 항목을 고르면 그 상세(초안·확인 필요)를 EMR 처럼 왼쪽에 연다. 오른쪽 목록은 그대로 둔다
+  // 미처리 항목을 고르면 그 상세(초안·확인 필요)를 서랍에 연다
   const select = useCallback((next: Selection | null) => {
     setSelection(next)
     if (next) setEmrId(null)
@@ -179,12 +171,9 @@ function WardBody({
   }, [])
   // 지도 빈 곳을 누르면 기본 화면으로: 고른 환자·열린 패널을 모두 푼다
   const clearAll = useCallback(() => {
-    setPatientId(null)
     setFocusId(null)
-    setEmrId(null)
-    setSelection(null)
-    setOpen(null)
-  }, [])
+    openTool(null)
+  }, [openTool])
 
   // 환자별로 가장 급한 경보 종류. 지도 마커 모양·색을 정한다
   const alerted = useMemo(() => {
@@ -207,12 +196,58 @@ function WardBody({
     // 시각(now)이 바뀔 때마다 다시 만들지 않는다(목 마커는 움직이지 않음)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ward.positions, ward.patients, layout])
+  // 환자 목록의 "위치"도 지도와 같은 위치를 본다(시연 목 마커 포함). 지도에 서 있는데 목록이 "태그 없음"이면 어긋나 보인다
+  const listWard = useMemo(
+    () => ({ ...ward, positions: Object.fromEntries(positions.map((p) => [p.targetId, p])) }),
+    [ward, positions],
+  )
 
-  // 오른쪽 패널이 열리면 지도를 왼쪽으로 밀어 가려지는 부분을 줄인다
-  // 닫힌 패널도 빠지는 애니메이션 동안은 그린다
-  const { shown, leaving } = useLeaving(selection, PANEL_LEAVE_MS)
-  // EMR 도 미처리 상세처럼 닫을 때 왼쪽으로 흐려지며 빠진 뒤 사라진다
-  const emr = useLeaving(emrId, PANEL_LEAVE_MS)
+  // 서랍 상세: 환자 목록에서 연 EMR
+  const emrDetail: ToolDetail | null = emrId
+    ? {
+        id: emrId,
+        label: '환자 EMR',
+        title: `${ward.patients.find((p) => p.emrPatientId === emrId)?.name ?? emrId} · EMR`,
+        closeLabel: 'EMR 닫기',
+        onBack: backFromEmr,
+        content: (
+          <EmrPatientView
+            key={emrId}
+            emrPatientId={emrId}
+            alerts={<AlertHistory ward={ward} now={now} emrPatientId={emrId} />}
+          />
+        ),
+      }
+    : null
+  // 서랍 상세: 미처리에서 연 초안·확인 필요. 다음 항목은 열 수 있는 미처리를 차례로(끝이면 처음으로)
+  const openable = pendingItems.map(selectionOf).filter((s): s is Selection => s !== null)
+  const at = openable.findIndex((s) => sameSelection(s, selection))
+  const nextItem = openable.length > 1 && at >= 0 ? openable[(at + 1) % openable.length] : null
+  const pendingDetail: ToolDetail | null = !selection
+    ? null
+    : {
+        id: selection.kind === 'draft' ? selection.draftId : selection.dictationId,
+        label: selection.kind === 'draft' ? '간호기록 초안' : '확인 필요',
+        title: selection.kind === 'draft' ? '간호기록 초안' : '확인 필요',
+        closeLabel: '닫기',
+        onBack: close,
+        onNext: nextItem ? () => select(nextItem) : undefined,
+        content:
+          selection.kind === 'draft' ? (
+            <DraftPanel key={selection.draftId} draftId={selection.draftId} ward={ward} />
+          ) : (
+            <BindingPanel
+              item={pendingItems.find(
+                (i): i is Extract<typeof i, { kind: 'binding_needed' }> =>
+                  i.kind === 'binding_needed' && i.dictationId === selection.dictationId,
+              )}
+              pendingItems={pendingItems}
+              nurses={ward.nurses}
+              now={now}
+              onDraftReady={openDraft}
+            />
+          ),
+      }
 
   return (
     <>
@@ -251,37 +286,8 @@ function WardBody({
         </div>
         <MapLegend />
       </div>
-      {/* 환자 목록에서 고른 환자의 EMR(환자 정보·간호기록). 화면 왼쪽에 연다 */}
-      {emr.shown && (
-        <section
-          className={styles.emr}
-          aria-label="환자 EMR"
-          data-leaving={emr.leaving || undefined}
-        >
-          <header className={styles.emrHead}>
-            <h2 className={styles.emrTitle}>
-              {ward.patients.find((p) => p.emrPatientId === emr.shown)?.name ?? emr.shown} · EMR
-            </h2>
-            <button
-              type="button"
-              className={styles.emrClose}
-              aria-label="EMR 닫기"
-              onClick={() => setEmrId(null)}
-            >
-              ×
-            </button>
-          </header>
-          <div className={styles.emrBody} data-scroll-box>
-            <EmrPatientView
-              key={emr.shown}
-              emrPatientId={emr.shown}
-              alerts={<AlertHistory ward={ward} now={now} emrPatientId={emr.shown} />}
-            />
-          </div>
-        </section>
-      )}
-
-      {/* 환자·미처리·알림: 화면 오른쪽 가장자리의 작은 버튼. 누르면 버튼이 왼쪽으로 비켜나고 오른쪽에서 목록이 들어온다 */}
+      {/* 환자·미처리·알림: 화면 오른쪽 끝의 서랍. 손잡이를 누르면 목록 상자가 통째로 끌려 나오고,
+          목록에서 항목을 열면 서랍이 왼쪽으로 넓어지며 그 상세(EMR·초안·확인 필요)로 바뀐다 */}
       <WardTools
         open={open}
         onOpen={openTool}
@@ -291,8 +297,14 @@ function WardBody({
             label: '환자',
             count: ward.patients.length,
             content: (
-              <PatientList ward={ward} now={now} selectedId={patientId} onSelect={pickFromList} />
+              <PatientList
+                ward={listWard}
+                now={now}
+                selectedId={patientId}
+                onSelect={pickFromList}
+              />
             ),
+            detail: emrDetail,
           },
           {
             key: 'pending',
@@ -308,6 +320,7 @@ function WardBody({
                 onSelect={select}
               />
             ),
+            detail: pendingDetail,
           },
           {
             key: 'alerts',
@@ -315,36 +328,12 @@ function WardBody({
             // 대응할 경보 수(열린 경보). 이력은 상자 안에서 본다
             count: Object.values(ward.openEvents).filter(needsResponse).length,
             urgent: Object.values(ward.openEvents).some(needsResponse),
+            // 상자 안은 이력이라, 제목 옆 숫자가 무엇인지 밝힌다
+            summary: `열린 경보 ${Object.values(ward.openEvents).filter(needsResponse).length}건`,
             content: <AlertHistory ward={ward} now={now} />,
           },
         ]}
       />
-
-      {/* 미처리 항목을 누르면 오른쪽 카드가 빠진 뒤 열린다. 닫으면 먼저 빠지고, 그 뒤 카드가 돌아온다 */}
-      {shown?.kind === 'binding' && (
-        <div className={styles.left} data-leaving={leaving || undefined}>
-          <SidePanel key={shown.dictationId} title="확인 필요" onClose={close}>
-            <BindingPanel
-              item={pendingItems.find(
-                (i): i is Extract<typeof i, { kind: 'binding_needed' }> =>
-                  i.kind === 'binding_needed' && i.dictationId === shown.dictationId,
-              )}
-              pendingItems={pendingItems}
-              nurses={ward.nurses}
-              now={now}
-              onDraftReady={openDraft}
-            />
-          </SidePanel>
-        </div>
-      )}
-      {shown?.kind === 'draft' && (
-        // 구술 원문과 DAR 을 나란히 두려고 오른쪽 열보다 넓게 연다
-        <div className={styles.left} data-leaving={leaving || undefined}>
-          <SidePanel key={shown.draftId} title="간호기록 초안" onClose={close}>
-            <DraftPanel key={shown.draftId} draftId={shown.draftId} ward={ward} />
-          </SidePanel>
-        </div>
-      )}
     </>
   )
 }

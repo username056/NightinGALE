@@ -1,4 +1,5 @@
-/* 알림(경보 이력) 목록. 왼쪽 색 띠는 경보 종류(배너와 같은 우선순위 색) */
+/* 알림(경보 이력) 목록. 경보 색(배너와 같은 우선순위 색)은 아직 대응 전(OPEN)인 경보에만 쓴다.
+   확인·종료된 경보는 회색 띠로 가라앉혀, 이력 속에서 지금 열린 경보가 바로 보이게 한다 */
 .list {
   display: flex;
   flex-direction: column;
@@ -10,6 +11,7 @@
 
 .item {
   --tone: var(--alert-pattern);
+  --bar: var(--color-border);
   position: relative;
   padding: 10px 12px 10px 16px;
   background: var(--color-surface);
@@ -24,8 +26,15 @@
   left: 6px;
   width: 3px;
   content: '';
-  background: var(--tone);
+  background: var(--bar);
   border-radius: 2px;
+}
+
+/* 대응 전: 경보 색 띠·옅은 경보 색 바탕 */
+.item[data-status='OPEN'] {
+  --bar: var(--tone);
+  background: color-mix(in srgb, var(--tone) 7%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--tone) 35%, var(--color-border));
 }
 
 .item[data-tone='fall'] {
@@ -36,9 +45,10 @@
   --tone: var(--alert-exit);
 }
 
-/* 끝난 경보는 조금 흐리게 */
-.item[data-status='CLOSED'] {
-  opacity: 0.72;
+/* 끝난 경보는 한 단계 더 가라앉힌다 */
+.item[data-status='CLOSED'] .type,
+.item[data-status='CLOSED'] .who {
+  color: var(--color-muted);
 }
 
 .head {
@@ -69,7 +79,7 @@
 
 .time {
   margin-left: auto;
-  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--color-muted);
 }

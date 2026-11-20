@@ -1,4 +1,4 @@
-/* 단위는 m(viewBox). 상태별 색은 index.css 의 --position-* */
+/* 마커 점·후광은 m(viewBox), 이름판·위치 미상 글자는 화면 px(PatientMarkers 가 unit 으로 맞춘다). 상태별 색은 index.css 의 --position-* */
 /* 새 위치까지 이어서 움직이는 시간. 재생(0.2초 간격)은 0.2초, 실험실 평면도(서버 0.5초 간격)는 지도가 0.6초로 바꾼다 */
 .marker {
   transition: transform var(--marker-move, 0.2s) linear;
@@ -26,8 +26,9 @@
 
 /* 이름판. 화면에 똑바로 서고, 상태·경보 색 테두리를 두른다 */
 .name {
-  font-size: 0.4px;
+  font-size: 15px;
   font-weight: 700;
+  letter-spacing: -0.01em;
   fill: var(--color-text);
   text-anchor: middle;
   dominant-baseline: central;
@@ -35,15 +36,15 @@
 }
 
 .plate {
-  fill: var(--glass-bg);
+  fill: var(--color-surface);
   stroke: var(--position-valid);
-  stroke-width: 0.035;
-  filter: drop-shadow(0 0.06px 0.12px rgb(15 23 42 / 25%));
+  stroke-width: 1.5;
+  filter: drop-shadow(0 2px 4px rgb(15 23 42 / 22%));
 }
 
 .stem {
   stroke: var(--position-valid);
-  stroke-width: 0.04;
+  stroke-width: 1.6;
   opacity: 0.7;
 }
 
@@ -81,20 +82,20 @@
 }
 
 .replay {
-  font-size: 0.26px;
+  font-size: 10px;
   font-weight: 700;
   fill: var(--color-accent);
   dominant-baseline: central;
 }
 
 .age {
-  font-size: 0.32px;
+  font-size: 12px;
   fill: var(--position-stale);
   text-anchor: middle;
 }
 
 .lost {
-  font-size: 0.36px;
+  font-size: 13px;
   font-style: italic;
   fill: var(--position-unknown);
 }
@@ -122,7 +123,7 @@
 /* 고른 환자: 이름판 테두리를 굵게. 경보가 없으면 강조색으로 채운다 */
 .marker[aria-pressed='true'] .plate {
   stroke: var(--color-accent);
-  stroke-width: 0.08;
+  stroke-width: 2.5;
 }
 
 .marker[aria-pressed='true']:not([data-alert]) .plate {

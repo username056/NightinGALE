@@ -21,16 +21,16 @@ data class ProximityState(
     val running: Boolean = false,
     val tagId: String = "",
     val distanceM: Float? = null,
-    val nearSinceMs: Long? = null,       // 30 cm 안에 들어온 시각
-    val farSinceMs: Long? = null,        // 방문 중 30 cm 밖으로 나간 시각
+    val nearSinceMs: Long? = null,       // 1 m 안에 들어온 시각
+    val farSinceMs: Long? = null,        // 방문 중 1 m 밖으로 나간 시각
     val visit: Visit? = null,            // 열린 방문
     val message: String = "",
 )
 
 /**
  * UWB 근접 → 방문 자동 기록 (차팅 계획서 F1 근접 규칙)
- *   시작: 환자 태그와 30 cm 이내가 10초 이어지면 방문 시작 (→ 서버 방문 API, 열린 경보면 서버가 도착 기록)
- *   종료: 30 cm 밖이 15초 이어지거나 다른 환자 방문이 시작되면 종료. 30분이 지나면 자동 종료
+ *   시작: 환자 태그와 1 m 이내가 1초 이어지면 방문 시작 (→ 서버 방문 API, 열린 경보면 서버가 도착 기록)
+ *   종료: 1 m 밖이 1초 이어지거나 다른 환자 방문이 시작되면 종료. 30분이 지나면 자동 종료
  * 측거가 끊겨 값이 안 오면(마지막 값이 5초 넘음) 거리를 모르는 것으로 보고 "밖"으로 센다.
  * onVisitStart/onVisitEnd에 VisitRecorder가 붙어 방문 동안 녹음한다. 녹음이 끝나면 CaptureQueue가 STT한다.
  */
@@ -66,7 +66,7 @@ class ProximityMonitor(
         job = scope.launch { while (true) { delay(1000); tick() } }
     }
 
-    /** BLE가 끊겼을 때: 측거만 멈추고 감시는 유지한다(값이 안 오면 "밖"으로 세어 15초 뒤 방문이 끝난다). 재시도도 멈춘다 */
+    /** BLE가 끊겼을 때: 측거만 멈추고 감시는 유지한다(값이 5초 넘게 안 오면 "밖"으로 세어, 그 뒤 1초, 끊긴 지 약 6초 뒤 방문이 끝난다). 재시도도 멈춘다 */
     fun pauseRanging(why: String) {
         params = null
         ranger.stop()
@@ -153,9 +153,9 @@ class ProximityMonitor(
 
     companion object {
         private const val TAG = "Proximity"
-        const val NEAR_M = 0.3f   // 근접 기준(m). 팀 결정: 30 cm
-        const val START_S = 10
-        const val END_S = 15
+        const val NEAR_M = 1.0f   // 근접 기준(m). 이 안에 START_S 있으면 방문 시작, 방문 중 밖으로 END_S 나가 있으면 종료
+        const val START_S = 1
+        const val END_S = 1
         const val RETRY_S = 5           // 측거 세션이 닫히면 이 간격으로 다시 연다
         const val MAX_MIN = 30
     }

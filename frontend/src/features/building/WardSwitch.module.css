@@ -108,7 +108,7 @@
   place-items: center;
   width: 32px;
   height: 32px;
-  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   font-weight: 700;
   color: var(--color-muted);

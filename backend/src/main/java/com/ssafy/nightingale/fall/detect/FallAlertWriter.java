@@ -5,6 +5,8 @@ import com.ssafy.nightingale.device.service.DeviceService;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.patient.service.PatientLinkService;
+import com.ssafy.nightingale.positioning.LivePositions;
+import com.ssafy.nightingale.positioning.PositionUpdated;
 import com.ssafy.nightingale.safety.AlertCreateCommand;
 import com.ssafy.nightingale.safety.AlertService;
 import com.ssafy.nightingale.safety.AlertType;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Component;
  *   <li>환자: 첫 경보 창 시각에 태그에 연결돼 있던 환자. 없으면 환자 미확인 경보
  *   <li>병동: 태그 장치의 병동
  *   <li>병실·침상·낙상 고위험: EMR 환자 조회(백엔드 1)가 생기기 전까지 비움
+ *   <li>넘어진 곳: payload 의 {@code zoneId}. 경보를 만들기 직전 태그의 실시간 위치 구역({@link #zoneOf})
  * </ul>
  */
 @Slf4j
@@ -33,6 +36,15 @@ public class FallAlertWriter {
   private final DeviceService deviceService;
   private final WardService wardService;
   private final PatientLinkService patientLinkService;
+  private final LivePositions livePositions;
+
+  /**
+   * 태그가 지금 있는 구역. 경보는 넘어진 뒤(mmWave 확인까지 최대 약 10초)에 만들어지므로 쓰러져 있는 곳이다. 몸에 가려 수신이 끊겨도 stale(3초~) 동안은
+   * 마지막 구역을 그대로 쓰고, unknown(30초 무수신)·서버 재시작 뒤 수신 전이면 null
+   */
+  public String zoneOf(String tagId) {
+    return livePositions.lastOf(tagId).map(PositionUpdated::zoneId).orElse(null);
+  }
 
   /**
    * 새 경보. 같은 eventId 경보가 이미 있으면(앞서 만들고 ID 를 못 받은 경우) 그 경보의 payload 를 지금 상태로 맞춘다.
@@ -67,10 +79,11 @@ public class FallAlertWriter {
       update(created.alertId(), alarm);
     } else {
       log.info(
-          "fall suspect alert created alertId={} eventId={} patient={} score={}",
+          "fall suspect alert created alertId={} eventId={} patient={} zone={} score={}",
           created.alertId(),
           alarm.eventId(),
           emrPatientId,
+          alarm.zoneId(),
           alarm.score());
     }
     return created.alertId();
