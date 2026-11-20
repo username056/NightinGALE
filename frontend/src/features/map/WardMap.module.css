@@ -190,6 +190,15 @@
   stroke: var(--map-exit);
 }
 
+/* 이름 둘레(후광)는 바닥색과 같게. 2병동 화장실은 바닥을 노랑으로 바꿨고, 출입 금지 칸은 빨간 바탕이다 */
+.zoneLabel[data-zone='home-toilet'] {
+  stroke: var(--map-toilet-home);
+}
+
+.zoneLabel[data-restricted] {
+  stroke: color-mix(in srgb, var(--color-critical) 12%, var(--map-room));
+}
+
 .zoneLabel[data-kind='exit'] {
   font-size: calc(var(--u) * 14px);
 }

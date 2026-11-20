@@ -3,6 +3,8 @@ interface ImportMetaEnv {
   readonly VITE_API_BASE: string
   readonly VITE_USE_MOCK: string
   readonly VITE_DEMO_MARKERS?: string
+  readonly VITE_HOME_STRETCH?: string
+  readonly VITE_HOME_SMOOTH?: string
 }
 
 interface ImportMeta {
