@@ -41,6 +41,17 @@ const SLAB_M = 0.28
 const FOCUS_ZOOM = 1.35
 const FOCUS_AT_Y = 0.56
 const NO_CAMERA = 'translate(0px, 0px) scale(1) translate(0px, 0px)'
+/** 긴 이름을 가운데에 가장 가까운 띄어쓰기에서 두 줄로 나눈다(띄어쓰기가 없거나 짧으면 한 줄) */
+function twoLines(text: string): string[] {
+  if (text.length <= 8) return [text]
+  const spaces = [...text.matchAll(/ /g)].map((m) => m.index ?? 0)
+  if (spaces.length === 0) return [text]
+  const cut = spaces.reduce((a, b) =>
+    Math.abs(b - text.length / 2) < Math.abs(a - text.length / 2) ? b : a,
+  )
+  return [text.slice(0, cut), text.slice(cut + 1)]
+}
+
 /** 이보다 깊은 실(m)은 이름을 위쪽 벽에서 LABEL_TOP_INSET_M 안쪽에 둔다 */
 const LABEL_TOP_MIN_M = 4
 const LABEL_TOP_INSET_M = 1.1
@@ -356,7 +367,18 @@ export function WardMap({
                         data-use={zoneUse(z)}
                         data-restricted={(markRestricted && isRestrictedZone(z)) || undefined}
                       >
-                        {markRestricted && isRestrictedZone(z) ? `⚠ ${z.label}` : z.label}
+                        {markRestricted && isRestrictedZone(z)
+                          ? // 출입 금지 이름은 길어 좁은 칸 밖으로 나간다. 가운데 띄어쓰기에서 두 줄로 나눈다
+                            twoLines(`⚠ ${z.label}`).map((line, i, all) => (
+                              <tspan
+                                key={i}
+                                x={c.x}
+                                dy={i === 0 ? `${-(all.length - 1) * 0.6}em` : '1.2em'}
+                              >
+                                {line}
+                              </tspan>
+                            ))
+                          : z.label}
                       </text>
                     )
                   }
