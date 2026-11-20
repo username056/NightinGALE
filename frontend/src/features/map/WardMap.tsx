@@ -365,6 +365,7 @@ export function WardMap({
                         textAnchor="middle"
                         className={styles.zoneLabel}
                         data-use={zoneUse(z)}
+                        data-zone={z.id}
                         data-restricted={(markRestricted && isRestrictedZone(z)) || undefined}
                       >
                         {markRestricted && isRestrictedZone(z)

@@ -24,8 +24,13 @@ import { DraftPanel } from '../drafts/DraftPanel.tsx'
 import { sameSelection, selectionOf, type Selection } from '../drafts/selection.ts'
 import { config } from '../../config.ts'
 import { withDemoPositions } from '../map/demoPositions.ts'
-import { homeWardLayout, homeWardMapLabels, isLabLayout } from '../map/extension.ts'
-import { homeStretch, stretchPositions } from '../map/homeStretch.ts'
+import {
+  homeWardLayout,
+  homeWardMapLabels,
+  isLabLayout,
+  isRestrictedZone,
+} from '../map/extension.ts'
+import { homeStretch, keepOut, stretchPositions } from '../map/homeStretch.ts'
 import { pointInPolygon } from '../../lib/geometry.ts'
 import { MapLegend } from '../map/MapLegend.tsx'
 import { WardMap } from '../map/WardMap.tsx'
@@ -191,27 +196,34 @@ function WardBody({
   const layout = useMemo(() => homeWardLayout(ward.layout), [ward.layout])
   // 그릴 때만 방 이름을 바꾸고 빗금 벽체를 화장실로(시연용 배치). 위치·목 마커는 위 배치를 쓴다
   // 2병동 시연: 실험 방(앵커가 둘러싼 범위)의 움직임을 지도 전체로 늘리고 부드럽게 그린다(homeStretch, 그림 전용)
+  // config.homeStretch(기본 켬): 앵커와 같은 지도 전체 기준으로 마커를 늘려 그린다. 부드럽게는 config.homeSmooth(기본 끔)
   const stretch = useMemo(
-    () => (isLabLayout(ward.layout) ? homeStretch(layout) : null),
+    () => (config.homeStretch && isLabLayout(ward.layout) ? homeStretch(layout) : null),
     [ward.layout, layout],
   )
   const mapLayout = useMemo(() => {
     const drawn = homeWardMapLabels(layout)
-    return stretch ? { ...drawn, anchors: stretch.anchors } : drawn
-  }, [layout, stretch])
+    // 앵커는 2병동 지도에 그리지 않는다
+    return { ...drawn, anchors: [] }
+  }, [layout])
   // 실제 서버 모드 시연: 태그 없는 환자를 정해 둔 자리(222호·휴게실)에 목 마커로 세운다
   const positions = useMemo(() => {
     // 늘린 위치의 구역은 그린 지도 기준으로 다시 잡는다(목록의 "위치"가 지도와 같게)
-    const real = stretchPositions(Object.values(ward.positions), stretch).map((p) =>
-      stretch && p.x !== null && p.y !== null
-        ? {
-            ...p,
-            zoneId:
-              mapLayout.zones.find((z) => pointInPolygon({ x: p.x!, y: p.y! }, z.polygon))?.id ??
-              null,
-          }
-        : p,
+    // 늘려 그린 위치는 출입 금지 칸 밖으로 밀고(마커가 그 칸에 서지 않게), 구역은 그린 지도 기준으로 다시 잡는다
+    const blocked = mapLayout.zones.filter(isRestrictedZone)
+    const real = stretchPositions(Object.values(ward.positions), stretch, config.homeSmooth).map(
+      (p) => {
+        if (!stretch || p.x === null || p.y === null) return p
+        const [x, y] = keepOut([p.x, p.y], blocked, mapLayout.bounds)
+        return {
+          ...p,
+          x,
+          y,
+          zoneId: mapLayout.zones.find((z) => pointInPolygon({ x, y }, z.polygon))?.id ?? null,
+        }
+      },
     )
+
     return config.demoMarkers ? withDemoPositions(real, ward.patients, layout, now) : real
     // 시각(now)이 바뀔 때마다 다시 만들지 않는다(목 마커는 움직이지 않음)
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -2,7 +2,13 @@ import { beforeEach, expect, test } from 'vitest'
 import type { Position } from '../../api/types.ts'
 import { labLayout } from '../../test/labLayout.ts'
 import { homeWardLayout } from './extension.ts'
-import { homeStretch, resetSmoothing, smoothPosition, stretchPositions } from './homeStretch.ts'
+import {
+  homeStretch,
+  keepOut,
+  resetSmoothing,
+  smoothPosition,
+  stretchPositions,
+} from './homeStretch.ts'
 
 beforeEach(() => resetSmoothing())
 
@@ -47,4 +53,22 @@ test('좌표가 없는 위치(위치 미상)는 그대로 둔다', () => {
     replay: false,
   }
   expect(stretchPositions([p], s)[0]).toBe(p)
+})
+
+test('출입 금지 칸 안의 위치는 가장 가까운 칸 밖(0.3 m)으로 옮긴다. 지도 밖으로는 안 보낸다', () => {
+  const zone = {
+    id: 'lounge',
+    kind: 'corridor' as const,
+    label: '관계자 외 출입 금지',
+    polygon: [
+      [-4.9, 0],
+      [0, 0],
+      [0, 17.6],
+      [-4.9, 17.6],
+    ] as [number, number][],
+  }
+  const bounds: [number, number, number, number] = [-4.9, 0, 14.6, 17.6]
+  expect(keepOut([-1, 8], [zone], bounds)).toEqual([0.3, 8])
+  // 칸 밖은 그대로
+  expect(keepOut([3, 8], [zone], bounds)).toEqual([3, 8])
 })
