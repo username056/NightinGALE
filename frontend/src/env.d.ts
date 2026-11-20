@@ -5,6 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_DEMO_MARKERS?: string
   readonly VITE_HOME_STRETCH?: string
   readonly VITE_HOME_SMOOTH?: string
+  readonly VITE_ALERT_SOUND?: string
 }
 
 interface ImportMeta {

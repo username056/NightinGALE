@@ -56,12 +56,14 @@
 }
 
 /* 경보: 왼쪽 위 카드(환자 카드 위). 내용만큼 높아진다 */
+/* 경보 카드: 화면 가운데에 띄운다(놓치지 않게). 지도·패널 위로 */
 .banner {
   position: absolute;
-  top: calc(var(--stage-gap) * 2 + var(--topbar-height));
-  left: var(--stage-gap);
-  z-index: 3;
-  width: 340px;
+  top: 50%;
+  left: 50%;
+  z-index: 30;
+  width: min(420px, calc(100% - var(--stage-gap) * 2));
+  transform: translate(-50%, -50%);
 }
 
 /* 대응할 경보가 열려 있으면 경보 말고 다른 카드를 어둡게 누른다. 가리키거나 누르면 다시 밝아진다 */

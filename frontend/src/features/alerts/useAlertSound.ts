@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { config } from '../../config.ts'
 import { usePlatform } from '../../platform/index.ts'
 import type { WardState } from '../../realtime/index.ts'
 import { alertPlace, EVENT_KIND_LABEL, needsResponse } from './labels.ts'
@@ -21,8 +22,8 @@ export function useAlertSound(ward: WardState) {
         const event = openEvents[id]
         // 이미 현장 확인된 경보(재연결 중에 확인됨 등)는 울리지 않는다
         if (!needsResponse(event)) continue
-        // 패턴 변화는 급하지 않아 짧은 알림음만
-        sound.play(event.kind === 'pattern_change' ? 'chime' : 'alarm')
+        // 패턴 변화는 급하지 않아 짧은 알림음만. 경보음을 끈 설정(config.alertSound)이면 소리 없이 알림만
+        if (config.alertSound) sound.play(event.kind === 'pattern_change' ? 'chime' : 'alarm')
         const patient = patients.find((p) => p.emrPatientId === event.emrPatientId)
         const place = alertPlace(event, patient, zones)
         notifier.notify(`${EVENT_KIND_LABEL[event.kind]} · ${patient?.name ?? ''}`, place)

@@ -6,6 +6,7 @@
 // 도착·현장 확인은 서버가 safety.event.updated 로 알려 준 값을 그대로 쓴다.
 import { useState, type ReactNode } from 'react'
 import type { SafetyEvent } from '../../api/types.ts'
+import { config } from '../../config.ts'
 import { formatAgo, formatTime } from '../../lib/time.ts'
 import { useSoundUnlocked } from '../../platform/index.ts'
 import type { WardState } from '../../realtime/index.ts'
@@ -63,7 +64,7 @@ export function AlertBanner({ ward, now, onLocate }: Props) {
         </div>
         <div className={styles.body}>
           <EventBody event={top} ward={ward} now={now} onLocate={onLocate}>
-            {!soundOn && (
+            {config.alertSound && !soundOn && (
               <span className={styles.soundOff} title="화면을 한 번 누르면 경보음이 켜집니다">
                 소리 꺼짐
               </span>
