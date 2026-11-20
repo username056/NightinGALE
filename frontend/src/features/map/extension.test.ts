@@ -101,6 +101,8 @@ test('2병동 지도 그림: 방 이름 바꾸기, 휴게실·비상계단 지�
   const ys = (id: string) => zone(map, id)!.polygon.map((c) => c[1])
   expect(Math.min(...ys('lounge'))).toBe(0)
   expect(isRestrictedZone(zone(map, 'lounge')!)).toBe(true)
+  // 출입 금지 이름은 칸 한가운데
+  expect(zone(map, 'lounge')?.labelAt).toEqual([-2.45, 8.8])
   // 가로(x)는 서버 배치 그대로
   expect(zone(map, 'room-101')?.polygon.map((c) => c[0])).toEqual(
     zone(home, 'room-101')?.polygon.map((c) => c[0]),

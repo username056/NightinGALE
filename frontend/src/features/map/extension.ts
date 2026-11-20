@@ -282,7 +282,13 @@ export function homeWardMapLabels(layout: WardLayout): WardLayout {
         .filter((z) => !HOME_HIDDEN.has(z.id))
         .map((z) =>
           z.id === 'lounge'
-            ? { ...z, label: HOME_LABELS[z.id], polygon: rect(west, 0, 0, top) }
+            ? {
+                ...z,
+                label: HOME_LABELS[z.id],
+                polygon: rect(west, 0, 0, top),
+                // 깊은 칸이라 기본은 위쪽 벽 근처에 이름을 둔다. 출입 금지는 칸 한가운데에
+                labelAt: [west / 2, top / 2] as Coord,
+              }
             : z.id === 'corridor'
               ? // ㄱ자라 가운데가 화장실 벽 모서리에 걸린다. 이름은 넓은 가로 부분 가운데(221호 문 위)에
                 {
