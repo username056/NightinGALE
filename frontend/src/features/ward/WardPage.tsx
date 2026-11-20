@@ -23,7 +23,7 @@ import type { Selection } from '../drafts/selection.ts'
 import { SidePanel } from '../drafts/SidePanel.tsx'
 import { config } from '../../config.ts'
 import { withDemoPositions } from '../map/demoPositions.ts'
-import { extendLayout } from '../map/extension.ts'
+import { homeWardLayout, homeWardMapLabels } from '../map/extension.ts'
 import { MapLegend } from '../map/MapLegend.tsx'
 import { WardMap } from '../map/WardMap.tsx'
 import { EmrPatientView } from '../patients/EmrPatientView.tsx'
@@ -196,8 +196,10 @@ function WardBody({
     return byPatient
   }, [ward.openEvents])
 
-  // 지도: 실측 도면이면 동쪽에 병실·간호사실 등을 붙여 넓게 그린다(표시 전용, 좌표는 그대로)
-  const layout = useMemo(() => extendLayout(ward.layout), [ward.layout])
+  // 지도: 실측 도면이면 오른쪽(화장실)을 빼고 위쪽 줄 방을 키워 그린다(표시 전용, 좌표·앵커는 그대로)
+  const layout = useMemo(() => homeWardLayout(ward.layout), [ward.layout])
+  // 그릴 때만 방 이름을 바꾸고 빗금 벽체를 화장실로(시연용 배치). 위치·목 마커는 위 배치를 쓴다
+  const mapLayout = useMemo(() => homeWardMapLabels(layout), [layout])
   // 실제 서버 모드 시연: 태그 없는 환자를 정해 둔 자리(222호·휴게실)에 목 마커로 세운다
   const positions = useMemo(() => {
     const real = Object.values(ward.positions)
@@ -217,7 +219,8 @@ function WardBody({
       {/* 바닥 레이어: 쿼터뷰 지도가 무대 전체에 깔린다. 나머지는 그 위에 뜬 카드다 */}
       <main className={styles.map}>
         <WardMap
-          layout={layout}
+          layout={mapLayout}
+          markRestricted
           patients={ward.patients}
           positions={positions}
           now={now}

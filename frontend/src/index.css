@@ -56,6 +56,8 @@
   --map-corridor: #eef2f8;
   --map-exit: #fff3e4;
   --map-toilet: #eaf0f7;
+  /* 2병동 지도 화장실(옅은 노랑) */
+  --map-toilet-home: #fff6cc;
   --map-zone-stroke: #d3dbe7;
   --map-wall: #8a99b3;
   --map-plan-wall: #4b5a76;
@@ -177,6 +179,7 @@
   --map-corridor: #0f1930;
   --map-exit: #251a12;
   --map-toilet: #132038;
+  --map-toilet-home: #3a3418;
   --map-zone-stroke: #26375a;
   --map-wall: #4a5f8a;
   --map-plan-wall: #9fb0d4;

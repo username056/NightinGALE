@@ -15,6 +15,7 @@ import {
   type IsoView,
   type Point,
 } from '../../lib/geometry.ts'
+import { isRestrictedZone } from './extension.ts'
 import { FloorPlanLayer } from './FloorPlanLayer.tsx'
 import { PatientMarkers } from './PatientMarkers.tsx'
 import { projectionOf, svgPoint, svgPolygon, zoneLabelPoint } from './projection.ts'
@@ -64,6 +65,8 @@ interface Props {
   onBackground?(): void
   /** 내려다보는 시점. 기본은 DEFAULT_VIEW */
   view?: IsoView
+  /** 관계자 외 출입 금지 구역을 위험 표시(연한 빨강·사선)로 그린다. 2병동만 */
+  markRestricted?: boolean
 }
 
 const NONE: ReadonlyMap<string, SafetyEventKind> = new Map()
@@ -82,11 +85,13 @@ export function WardMap({
   onSelect = () => {},
   onBackground,
   view = DEFAULT_VIEW,
+  markRestricted = false,
 }: Props) {
   const projection = projectionOf(layout)
   const p = (x: number, y: number) => svgPoint(projection, x, y)
   // useId 의 특수문자는 url(#…) 안에서 깨질 수 있어 뺀다
   const clipId = `ward-map-clip-${useId().replace(/[^\w-]/g, '')}`
+  const hatchId = `${clipId}-danger`
   const [minX, minY, maxX, maxY] = layout.bounds
   const w = maxX - minX
   const h = maxY - minY
@@ -170,6 +175,17 @@ export function WardMap({
           <clipPath id={clipId}>
             <rect x={0} y={0} width={w} height={h} />
           </clipPath>
+          {/* 출입 금지 구역: 연한 빨강 위에 빨간 사선(공사장 경고처럼) */}
+          <pattern
+            id={hatchId}
+            width={0.5}
+            height={0.5}
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <rect width={0.5} height={0.5} className={styles.dangerBase} />
+            <rect width={0.16} height={0.5} className={styles.dangerStripe} />
+          </pattern>
         </defs>
 
         <g
@@ -195,6 +211,13 @@ export function WardMap({
                     key={z.id}
                     className={styles.zone}
                     data-kind={z.kind}
+                    data-zone={z.id}
+                    data-restricted={(markRestricted && isRestrictedZone(z)) || undefined}
+                    style={
+                      markRestricted && isRestrictedZone(z)
+                        ? { fill: `url(#${hatchId})` }
+                        : undefined
+                    }
                     points={svgPolygon(projection, z.polygon)}
                   >
                     <title>{z.label}</title>
@@ -301,7 +324,9 @@ export function WardMap({
                 {layout.zones.map((z) => {
                   if (layout.plan) {
                     // 평면도 표현: 실 이름·면적을 실 가운데에, 모든 실 같은 크기로
-                    const mid = centroid(z.polygon)
+                    const mid = z.labelAt
+                      ? { x: z.labelAt[0], y: z.labelAt[1] }
+                      : centroid(z.polygon)
                     const c = svgPoint(projection, mid.x, mid.y)
                     return (
                       <g key={z.id}>
@@ -310,8 +335,9 @@ export function WardMap({
                           y={c.y - 0.2}
                           textAnchor="middle"
                           className={styles.zoneLabel}
+                          data-restricted={(markRestricted && isRestrictedZone(z)) || undefined}
                         >
-                          {z.label}
+                          {markRestricted && isRestrictedZone(z) ? `⚠ ${z.label}` : z.label}
                         </text>
                         <text
                           x={c.x}
