@@ -1,6 +1,6 @@
 // 환자 정보(API-07). 모양은 Mock EMR 환자 화면의 "환자 정보"를 따른다. 항목도 같다:
 // 환자 ID·이름·생년월일·성별·진단·입원일·병실·침상·낙상 고위험·상태. '마지막 변경'은 서버 API-07 에 없어 두지 않는다.
-// 1280×720 화면에서 간호기록이 함께 보이도록 두 항목씩 한 줄에 놓는다. 수정 칸은 두지 않는다(대시보드는 EMR 을 고치지 않음).
+// 1296×864 화면에서 간호기록이 함께 보이도록 두 항목씩 한 줄에 놓는다. 수정 칸은 두지 않는다(대시보드는 EMR 을 고치지 않음).
 import { Fragment, useId } from 'react'
 import type { EmrPatientStatus, PatientDetail } from '../../api/emr.ts'
 import { formatTime, seoulDate } from '../../lib/time.ts'

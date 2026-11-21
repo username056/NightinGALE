@@ -5,6 +5,7 @@
 // 벽은 컷어웨이로 세운다: 화면 뒤쪽 바깥 벽만 높게, 앞쪽 바깥 벽·안쪽 벽은 낮게. 안이 들여다보인다.
 import { useId, useRef, useState, type CSSProperties, type WheelEvent } from 'react'
 import type { Patient, Position, SafetyEventKind, WardLayout } from '../../api/types.ts'
+import { useStage } from '../../app/stageSize.ts'
 import {
   centroid,
   DEFAULT_VIEW,
@@ -55,9 +56,6 @@ function twoLines(text: string): string[] {
 /** 이보다 깊은 실(m)은 이름을 위쪽 벽에서 LABEL_TOP_INSET_M 안쪽에 둔다 */
 const LABEL_TOP_MIN_M = 4
 const LABEL_TOP_INSET_M = 1.1
-/** 지도가 깔리는 무대의 기준 크기(app/Stage.tsx 와 같다). 글자를 px 크기로 맞출 때 쓴다 */
-const STAGE_W = 1280
-const STAGE_H = 720
 
 /** 벽 선분(위에서 본 SVG 좌표). 뒤쪽 바깥 벽이면 높게 */
 function raisedWalls(walls: { id: string; a: Point; b: Point }[]) {
@@ -139,6 +137,7 @@ export function WardMap({
     .join(' ')
   // 휠 확대·축소. 가리킨 점을 중심으로 조금씩, CSS 전환으로 부드럽게
   const svgRef = useRef<SVGSVGElement>(null)
+  const stage = useStage()
   const [zoom, setZoom] = useState<Zoom>(NO_ZOOM)
   const onWheel = (e: WheelEvent<SVGSVGElement>) => {
     const svg = svgRef.current
@@ -154,9 +153,9 @@ export function WardMap({
     (x) => focusId && x.emrPatientId === focusId && x.x !== null && x.y !== null,
   )
   const [vbX, vbY, vbW, vbH] = viewBox.split(' ').map(Number)
-  // 화면 px 하나가 viewBox 로 몇 단위인가. 지도는 무대(기준 1280×720)를 채우고 viewBox 를 비율 그대로 맞춘다(meet).
-  // 이름판·구역 이름 같은 글자는 이 값을 곱해 도면 크기(m)와 상관없이 같은 px 크기로 그린다
-  const unit = Math.max(vbW / STAGE_W, vbH / STAGE_H)
+  // 화면 px 하나가 viewBox 로 몇 단위인가. 지도는 무대 전체(지금 무대 크기)를 채우고 viewBox 를 비율 그대로 맞춘다(meet).
+  // 이름판·구역 이름 같은 글자는 이 값을 곱해 도면 크기(m)·창 비율과 상관없이 같은 px 크기로 그린다
+  const unit = Math.max(vbW / stage.width, vbH / stage.height)
   const camera = focus
     ? (() => {
         const at = isoPoint(p(focus.x!, focus.y!), view)

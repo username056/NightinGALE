@@ -129,7 +129,7 @@
   --shadow-floating: var(--shadow-popover);
   --shadow-panel: var(--shadow-glass);
 
-  /* 1280×720 무대 안의 배치 */
+  /* 1296×864 무대(app/stageSize.ts) 안의 배치 */
   --stage-gap: 14px;
   --topbar-height: 52px;
   --banner-height: 48px;
