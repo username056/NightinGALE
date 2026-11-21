@@ -1,5 +1,6 @@
 // 화면 상태 = 스냅샷 + 그 뒤 봉투(계획서 5절). 모두 순수 함수다.
 import type {
+  CaptureStage,
   DeviceStatus,
   MonitoringChange,
   IsoTime,
@@ -45,6 +46,54 @@ export interface WardState {
   patientsRevision: number
   /** uwb.range 의 anchorId → 최근 수신. 스냅샷에는 없고 봉투로만 쌓는다 */
   anchorSignals: Record<string, AnchorSignal>
+  /**
+   * visitId → 녹음 처리 단계. 방문 시작(=녹음 시작)에 생기고 초안이 오면 지운다. 서버에 저장되지 않아
+   * 새로고침하면 열린 방문만 녹음 중으로 다시 잡는다
+   */
+  captureProgress: Record<string, CaptureProgress>
+}
+
+/** 방문 하나(=녹음 하나)의 처리 진행. 화면 표시는 features/pending/captureProgress.ts */
+export interface CaptureProgress {
+  visitId: string
+  emrPatientId: string | null
+  nurseName: string | null
+  stage: CaptureStage
+  captureId: string | null
+  message: string | null
+  /** 녹음 시작 시각 */
+  startedAt: IsoTime
+  /** 이 단계가 된 시각 */
+  at: IsoTime
+}
+
+/** 초안이 오기 전 단계. 이 단계에서 같은 환자의 draft.ready 가 오면 끝난 것으로 본다 */
+const AFTER_RECORDING: CaptureStage[] = [
+  'RECORDED',
+  'UPLOADED',
+  'TRANSCRIBING',
+  'ASSIGNING',
+  'DRAFTING',
+]
+
+function recordingOf(v: Visit): CaptureProgress {
+  return {
+    visitId: v.id,
+    emrPatientId: v.emrPatientId || null,
+    nurseName: v.nurseName || null,
+    stage: 'RECORDING',
+    captureId: null,
+    message: null,
+    startedAt: v.startedAt,
+    at: v.startedAt,
+  }
+}
+
+function withoutWhere(
+  progress: Record<string, CaptureProgress>,
+  drop: (p: CaptureProgress) => boolean,
+): Record<string, CaptureProgress> {
+  return Object.fromEntries(Object.entries(progress).filter(([, p]) => !drop(p)))
 }
 
 /** 앵커 하나의 최근 수신 기록. 판정은 화면에서 지금 시각과 함께 한다(features/map/anchorSignal.ts) */
@@ -117,6 +166,11 @@ export function fromSnapshot(
     pendingRevision: 0,
     patientsRevision: 0,
     anchorSignals: {},
+    // 열린 방문은 녹음 중으로 본다. 끝난 방문의 처리 단계는 서버에 남지 않아 알 수 없다
+    captureProgress: byKey(
+      s.lastVisits.filter((v) => !v.endedAt).map(recordingOf),
+      (p) => p.visitId,
+    ),
   }
 }
 
@@ -154,12 +208,60 @@ export function applyMessage(state: WardState, env: Envelope): WardState {
     case 'visit.changed': {
       const visit = msg.payload
       const current = state.lastVisits[visit.emrPatientId]
-      if (current && current.id !== visit.id && current.startedAt > visit.startedAt) return next
-      return { ...next, lastVisits: { ...state.lastVisits, [visit.emrPatientId]: visit } }
+      const prev = state.captureProgress[visit.id]
+      let progress: CaptureProgress | undefined
+      if (!visit.endedAt) progress = prev ?? recordingOf(visit)
+      else if (!prev || prev.stage === 'RECORDING')
+        progress = { ...(prev ?? recordingOf(visit)), stage: 'RECORDED', at: visit.endedAt }
+      const captureProgress = progress
+        ? { ...state.captureProgress, [visit.id]: progress }
+        : state.captureProgress
+      const stale = current && current.id !== visit.id && current.startedAt > visit.startedAt
+      if (stale) return { ...next, captureProgress }
+      return {
+        ...next,
+        captureProgress,
+        lastVisits: { ...state.lastVisits, [visit.emrPatientId]: visit },
+      }
     }
 
-    case 'charting.binding.needed':
-    case 'charting.draft.ready':
+    case 'charting.capture.progress': {
+      const p = msg.payload
+      const prev = state.captureProgress[p.visitId]
+      const progress: CaptureProgress = {
+        visitId: p.visitId,
+        emrPatientId: p.emrPatientId ?? prev?.emrPatientId ?? null,
+        nurseName: prev?.nurseName ?? null,
+        stage: p.stage,
+        captureId: p.captureId ?? prev?.captureId ?? null,
+        message: p.message,
+        startedAt: prev?.startedAt ?? p.at,
+        at: p.at,
+      }
+      return { ...next, captureProgress: { ...state.captureProgress, [p.visitId]: progress } }
+    }
+
+    case 'charting.draft.ready': {
+      const { emrPatientId } = msg.payload
+      return {
+        ...next,
+        pendingRevision: state.pendingRevision + 1,
+        captureProgress: withoutWhere(
+          state.captureProgress,
+          (p) => p.emrPatientId === emrPatientId && AFTER_RECORDING.includes(p.stage),
+        ),
+      }
+    }
+
+    case 'charting.binding.needed': {
+      const { dictationId } = msg.payload
+      return {
+        ...next,
+        pendingRevision: state.pendingRevision + 1,
+        captureProgress: withoutWhere(state.captureProgress, (p) => p.captureId === dictationId),
+      }
+    }
+
     case 'pending.changed':
       return { ...next, pendingRevision: state.pendingRevision + 1 }
 

@@ -8,6 +8,7 @@ import com.ssafy.nightingale.charting.dto.TranscriptionResponse;
 import com.ssafy.nightingale.charting.dto.UtteranceDto;
 import com.ssafy.nightingale.charting.repository.AudioAssetRepository;
 import com.ssafy.nightingale.charting.repository.CaptureRepository;
+import com.ssafy.nightingale.charting.service.CaptureProgressNotifier;
 import com.ssafy.nightingale.charting.service.CaptureService;
 import com.ssafy.nightingale.charting.stt.AudioTranscriptionService;
 import com.ssafy.nightingale.global.exception.BusinessException;
@@ -53,6 +54,7 @@ public class ServerCaptureService implements DisposableBean {
   private final AudioAssetRepository audioAssetRepository;
   private final CaptureRepository captureRepository;
   private final CaptureService captureService;
+  private final CaptureProgressNotifier progress;
   private final ExecutorService executor = Executors.newFixedThreadPool(2);
 
   private final Map<UUID, Job> jobs = new ConcurrentHashMap<>();
@@ -62,11 +64,13 @@ public class ServerCaptureService implements DisposableBean {
       AudioTranscriptionService transcriptionService,
       AudioAssetRepository audioAssetRepository,
       CaptureRepository captureRepository,
-      CaptureService captureService) {
+      CaptureService captureService,
+      CaptureProgressNotifier progress) {
     this.transcriptionService = transcriptionService;
     this.audioAssetRepository = audioAssetRepository;
     this.captureRepository = captureRepository;
     this.captureService = captureService;
+    this.progress = progress;
   }
 
   private static final class Job {
@@ -115,6 +119,7 @@ public class ServerCaptureService implements DisposableBean {
       Job job = new Job(staffId);
       jobs.put(job.id, job);
       jobByKey.put(key, job.id);
+      progress.progress(wardId, request.visitId(), CaptureProgressNotifier.UPLOADED);
       executor.submit(() -> run(job, staffId, wardId, request));
       return job.view();
     }
@@ -132,12 +137,14 @@ public class ServerCaptureService implements DisposableBean {
     long t = System.currentTimeMillis();
     try {
       UUID audioAssetId = request.audio().audioAssetId();
+      progress.progress(wardId, request.visitId(), CaptureProgressNotifier.TRANSCRIBING);
       TranscriptionResponse stt = transcriptionService.transcribe(staffId, audioAssetId);
       long durationMs =
           audioAssetRepository
               .findById(audioAssetId)
               .map(a -> a.getDurationMs() == null ? Long.MAX_VALUE : a.getDurationMs())
               .orElse(Long.MAX_VALUE);
+      progress.progress(wardId, request.visitId(), CaptureProgressNotifier.ASSIGNING);
       List<SpeechSegment> segs = toSegments(stt, durationMs);
       List<SpeechSegment> diar =
           request.speakerTurns().stream()
@@ -154,6 +161,8 @@ public class ServerCaptureService implements DisposableBean {
       job.lowConfidence = roles.lowConfidence();
       if (utterances.isEmpty()) {
         job.status = "NO_SPEECH";
+        progress.progress(
+            wardId, request.visitId(), CaptureProgressNotifier.NO_SPEECH, null, "말소리를 인식하지 못함");
         log.info(
             "server capture no speech jobId={} tookMs={}", job.id, System.currentTimeMillis() - t);
         return;
@@ -173,6 +182,8 @@ public class ServerCaptureService implements DisposableBean {
                   utterances));
       job.captureId = captureId;
       job.status = "ACCEPTED";
+      progress.progress(
+          wardId, request.visitId(), CaptureProgressNotifier.DRAFTING, captureId, null);
       log.info(
           "server capture accepted jobId={} captureId={} utterances={} clusters={} tookMs={}",
           job.id,
@@ -185,11 +196,15 @@ public class ServerCaptureService implements DisposableBean {
       job.message = e.getMessage();
       job.status = "FAILED";
       log.warn("server capture failed jobId={} code={}", job.id, job.errorCode);
+      progress.progress(
+          wardId, request.visitId(), CaptureProgressNotifier.FAILED, null, job.message);
     } catch (RuntimeException e) {
       job.errorCode = ErrorCode.COMMON_INTERNAL_SERVER_ERROR.name();
       job.message = "서버 처리 중 오류";
       job.status = "FAILED";
       log.warn("server capture error jobId={}", job.id, e);
+      progress.progress(
+          wardId, request.visitId(), CaptureProgressNotifier.FAILED, null, job.message);
     }
   }
 

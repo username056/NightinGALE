@@ -38,6 +38,7 @@ import { EmrPatientView } from '../patients/EmrPatientView.tsx'
 import { PatientList } from '../patients/PatientList.tsx'
 import { usePatients } from '../patients/usePatients.ts'
 import { PendingList } from '../pending/PendingList.tsx'
+import { visibleProgress } from '../pending/captureProgress.ts'
 import { usePending } from '../pending/usePending.ts'
 import { TopBar } from './TopBar.tsx'
 import { WardTools, type ToolDetail, type ToolKey } from './WardTools.tsx'
@@ -110,6 +111,7 @@ function WardBody({
   const close = useCallback(() => setSelection(null), [])
   const openDraft = useCallback((draftId: string) => setSelection({ kind: 'draft', draftId }), [])
   const pendingItems = pending.data?.items ?? []
+  const inProgress = visibleProgress(ward.captureProgress, now).length
   useAlertSound(ward)
 
   // 상단 바에서 펼친 상자(미처리·환자). 한 번에 하나
@@ -350,7 +352,8 @@ function WardBody({
           {
             key: 'pending',
             label: '미처리',
-            count: pendingItems.length,
+            // 녹음 처리 중인 줄도 센다. 앱에서 녹음이 끝나자마자 여기서 진행이 보이게
+            count: pendingItems.length + inProgress,
             urgent: pendingItems.length > 0,
             content: (
               <PendingList

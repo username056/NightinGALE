@@ -3,6 +3,7 @@ package com.ssafy.nightingale.charting;
 import com.ssafy.nightingale.charting.dto.CaptureCreateRequest;
 import com.ssafy.nightingale.charting.dto.CaptureCreateResponse;
 import com.ssafy.nightingale.charting.dto.CaptureDraftResponse;
+import com.ssafy.nightingale.charting.service.CaptureProgressNotifier;
 import com.ssafy.nightingale.charting.service.CaptureService;
 import com.ssafy.nightingale.charting.service.DraftQueryService;
 import com.ssafy.nightingale.global.exception.BusinessException;
@@ -46,6 +47,7 @@ public class CaptureController {
 
   private final CaptureService captureService;
   private final DraftQueryService draftQueryService;
+  private final CaptureProgressNotifier progress;
 
   @Operation(
       summary = "CHT-01 구술 접수",
@@ -171,8 +173,11 @@ public class CaptureController {
     if (nurse == null) {
       throw new BusinessException(ErrorCode.COMMON_UNAUTHORIZED);
     }
-    return new CaptureCreateResponse(
-        captureService.accept(nurse.staffId(), nurse.wardId(), request));
+    UUID captureId = captureService.accept(nurse.staffId(), nurse.wardId(), request);
+    // 폰에서 처리한 접수(폰 STT·A). 서버 처리(B)는 ServerCaptureService 가 단계마다 따로 알린다
+    progress.progress(
+        nurse.wardId(), request.visitId(), CaptureProgressNotifier.DRAFTING, captureId, null);
+    return new CaptureCreateResponse(captureId);
   }
 
   @Operation(

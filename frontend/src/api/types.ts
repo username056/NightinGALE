@@ -272,6 +272,29 @@ export interface MonitoringChange {
   since: IsoTime
 }
 
+/**
+ * 녹음 처리 단계(charting.capture.progress, 서버 CaptureProgressNotifier). RECORDING·RECORDED 는 웹이
+ * visit.changed 로 정한다(서버는 보내지 않음)
+ */
+export type CaptureStage =
+  | 'RECORDING'
+  | 'RECORDED'
+  | 'UPLOADED'
+  | 'TRANSCRIBING'
+  | 'ASSIGNING'
+  | 'DRAFTING'
+  | 'NO_SPEECH'
+  | 'FAILED'
+
+export interface CaptureProgressPayload {
+  visitId: string
+  emrPatientId: string | null
+  stage: CaptureStage
+  captureId: string | null
+  message: string | null
+  at: IsoTime
+}
+
 /** EMR 에서 침상·낙상 고위험·입퇴원이 바뀜. 내용은 오지 않으므로 환자 목록을 다시 부른다 */
 export interface PatientChange {
   emrPatientIds: string[]

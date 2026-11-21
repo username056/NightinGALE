@@ -1,5 +1,6 @@
 // backend realtime/Envelope 와 같은 모양. {type, seq, ts, payload}
 import type {
+  CaptureProgressPayload,
   DeviceStatus,
   IsoTime,
   MonitoringChange,
@@ -27,6 +28,8 @@ export interface MessagePayloads {
   'visit.changed': Visit
   'charting.binding.needed': { dictationId: string }
   'charting.draft.ready': { draftId: string; emrPatientId: string }
+  /** 녹음 처리 단계. 저장하지 않는 알림이라 놓치면 다시 오지 않는다 */
+  'charting.capture.progress': CaptureProgressPayload
   'pending.changed': Record<string, never>
   'device.status': DeviceStatus
   'monitoring.changed': MonitoringChange

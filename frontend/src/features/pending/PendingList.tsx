@@ -7,6 +7,13 @@ import type { WardState } from '../../realtime/index.ts'
 import { EVENT_KIND_LABEL } from '../alerts/labels.ts'
 import { nurseName } from '../drafts/format.ts'
 import { sameSelection, selectionOf, type Selection } from '../drafts/selection.ts'
+import {
+  STAGE,
+  TOTAL_STEPS,
+  formatElapsed,
+  visibleProgress,
+  type ProgressRow,
+} from './captureProgress.ts'
 import styles from './PendingList.module.css'
 
 interface Props {
@@ -27,16 +34,85 @@ const KIND_LABEL: Record<PendingItem['kind'], string> = {
 
 export function PendingList({ query, ward, now, selected, onSelect }: Props) {
   const { data, isPending, isError } = query
-
-  if (isPending) return <p className={styles.note}>불러오는 중…</p>
-  if (isError) return <p className={styles.note}>미처리 목록을 불러오지 못했습니다</p>
-  if (data.items.length === 0) return <p className={styles.note}>미처리 없음</p>
-
   const patientOf = (id: string) => ward.patients.find((p) => p.emrPatientId === id)
+  const progress = visibleProgress(ward.captureProgress, now)
+  const progressList =
+    progress.length > 0 ? (
+      <ul className={styles.list} aria-label="녹음 처리 중">
+        {progress.map((row) => (
+          <ProgressItem key={row.progress.visitId} row={row} now={now} patientOf={patientOf} />
+        ))}
+      </ul>
+    ) : null
+
+  let body
+  if (isPending) body = <p className={styles.note}>불러오는 중…</p>
+  else if (isError) body = <p className={styles.note}>미처리 목록을 불러오지 못했습니다</p>
+  else if (data.items.length === 0)
+    body = progressList ? null : <p className={styles.note}>미처리 없음</p>
+  else body = <Items items={data.items} {...{ ward, now, selected, onSelect, patientOf }} />
 
   return (
+    <>
+      {progressList}
+      {body}
+    </>
+  )
+}
+
+type PatientOf = (id: string) => { name: string; roomLabel: string; bedLabel: string } | undefined
+
+function ProgressItem({
+  row,
+  now,
+  patientOf,
+}: {
+  row: ProgressRow
+  now: number
+  patientOf: PatientOf
+}) {
+  const p = row.progress
+  const stage = STAGE[p.stage]
+  const patient = p.emrPatientId ? patientOf(p.emrPatientId) : undefined
+  const who = patient
+    ? `${patient.name} · ${patient.roomLabel} ${patient.bedLabel}`
+    : (p.emrPatientId ?? '환자 미확인')
+  let meta: string
+  if (row.silent) meta = '소식 없음 · 폰에서 처리하지 못했을 수 있습니다'
+  else if (stage.step)
+    meta = `${stage.step}/${TOTAL_STEPS} ${stage.detail} · ${formatElapsed(p.startedAt, now)}`
+  else meta = p.message ?? stage.detail
+  return (
+    <li>
+      <div
+        className={styles.item}
+        data-kind="capture_progress"
+        data-stage={row.silent ? 'SILENT' : p.stage}
+        data-ended={row.ended || undefined}
+        role="status"
+      >
+        <span className={styles.badge}>{row.silent ? '멈춤' : stage.label}</span>
+        <span className={styles.title}>{who}</span>
+        <span className={styles.meta}>
+          {!row.ended && <span className={styles.spinner} aria-hidden />}
+          {meta}
+        </span>
+      </div>
+    </li>
+  )
+}
+
+function Items({
+  items,
+  ward,
+  now,
+  selected,
+  onSelect,
+  patientOf,
+}: Omit<Props, 'query'> & { items: PendingItem[]; patientOf: PatientOf }) {
+  return (
     <ul className={styles.list} aria-label="미처리 목록">
-      {data.items.map((item) => {
+      {items.map((item) => {
         const target = selectionOf(item)
         const { title, meta } = describe(item, now, patientOf, (id) => nurseName(ward.nurses, id))
         return (
