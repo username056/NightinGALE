@@ -57,6 +57,15 @@ class Settings(context: Context) {
         get() = isDebugBuild && p.getBoolean("keepRecordings", false)
         set(v) = p.edit { putBoolean("keepRecordings", v) }
 
+    /**
+     * 방문 녹음을 어디서 처리할지. 화자 분리는 모두 폰(Nemotron)에서 한다.
+     * 서버 쪽이 실패하면 A 는 폰 STT 로 처리하고, B 는 전송 실패로 남겨 다시 보낸다(설정을 바꿔 다시 녹음).
+     * Fake API 에서는 늘 LOCAL. 기본은 A
+     */
+    var speechMode: SpeechMode
+        get() = p.getString("speechMode", null)?.let { v -> SpeechMode.entries.firstOrNull { it.name == v } } ?: SpeechMode.SERVER_STT
+        set(v) = p.edit { putString("speechMode", v.name) }
+
     /** 이 폰에서 상세를 열어 본 경보 id(경보 탭의 안읽음·읽음). 서버에는 보내지 않는다 */
     var readAlertIds: Set<String>
         get() = p.getStringSet("readAlertIds", emptySet())?.toSet() ?: emptySet()
@@ -136,4 +145,11 @@ object TagProfile {
     val MY_ADDRESS_OLDS = setOf(MY_ADDRESS_OLD, "00:31")
     val SESSION_ID_OLDS = setOf(SESSION_ID_OLD, "0x00030001")
     const val PREAMBLE_OLD = 10
+}
+
+/** 방문 녹음 처리 방식 (설정 화면에서 고른다) */
+enum class SpeechMode(val label: String, val description: String) {
+    LOCAL("폰에서 전부", "받아쓰기·화자 구분·역할 모두 폰. 네트워크 없이 처리"),
+    SERVER_STT("A: 서버 받아쓰기", "녹음을 올려 서버가 Whisper 로 받아쓰고, 폰이 화자 구분과 합칩니다. 실패하면 폰에서 받아씁니다"),
+    SERVER_PIPELINE("B: 서버가 처리", "폰은 화자 구분만 하고 녹음과 함께 올립니다. 받아쓰기·합치기·역할은 서버가 합니다"),
 }

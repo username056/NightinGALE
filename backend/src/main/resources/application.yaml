@@ -104,6 +104,11 @@ nightingale:
     deletion-batch-size: 20
     deletion-worker-threads: 1
     deletion-queue-capacity: 100
+  stt:
+    # 서버 STT(POST /api/audio-assets/{id}/transcription). 주소·키는 spring.ai.openai 와 같은 GMS
+    model: ${STT_MODEL:whisper-1} # 기기 화자 분리와 합치려면 단어 시각이 필요. gpt-4o-transcribe 계열은 시각을 주지 않는다
+    timeout: 120s
+    prompt: ${STT_PROMPT:요양병원 간호사와 환자의 대화입니다. 혈압, 체온, 맥박, 산소포화도, 진통제, 수액, 낙상, 욕창, 체위 변경, 콜벨.}
   emr:
     base-url: ${EMR_BASE_URL:http://localhost:8091} # Mock EMR (compose 의 mock-emr)
     timeout: 3s

@@ -13,7 +13,7 @@ import java.util.UUID
  * 처리는 끝났지만 접수하지 못한 녹음 한 건. 앱을 다시 켜도 같은 ID 로 이어 보내려고 폰에 남긴다.
  * - clientUploadId·clientCaptureId 는 처음 만든 값을 그대로 쓴다(서버 멱등 키). 다시 만들면 중복 접수된다
  * - alertId·targetResolved: 녹음이 끝날 때(또는 미뤘다가 보낼 때) 정한 낙상 경보. 정했으면 그대로 보내고, 못 정했으면 다시 연결된 뒤 정한다
- * - resultJson: speech-core CaptureResult.toJson() 그대로(capturedAt·utterances). 접수 본문의 바탕
+ * - resultJson: speech-core CaptureResult.toJson() 그대로(capturedAt·utterances). B 는 capturedAt·speakerTurns·nurseSimilarity. 접수 본문의 바탕
  * - audioPath: CaptureQueue 가 녹음기 폴더에서 옮겨 둔 원본. 녹음기는 앱 시작 때 자기 폴더를 비운다
  */
 data class PendingSendRecord(
@@ -33,6 +33,8 @@ data class PendingSendRecord(
     val targetResolved: Boolean,
     val clientUploadId: String,
     val clientCaptureId: String,
+    /** 서버 처리 접수(B). resultJson 은 capturedAt·speakerTurns·nurseSimilarity. 예전 파일에는 없어 false */
+    val serverPipeline: Boolean = false,
 ) {
     /** Gson 은 빠진 필드를 null 로 채운다. 멱등 키나 원본 경로가 비면 이어 보낼 수 없다 */
     @Suppress("SENSELESS_COMPARISON")

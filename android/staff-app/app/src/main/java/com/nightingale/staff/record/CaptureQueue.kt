@@ -3,6 +3,7 @@ package com.nightingale.staff.record
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
 import android.util.Log
 import com.nightingale.speech.CaptureOutcome
@@ -10,17 +11,26 @@ import com.nightingale.speech.Mode
 import com.nightingale.speech.ModelMissingException
 import com.nightingale.speech.NurseVoiceStore
 import com.nightingale.speech.SpeechConfig
+import com.nightingale.speech.Segment
 import com.nightingale.speech.SpeechProcessor
+import com.nightingale.speech.SttSource
+import com.nightingale.speech.Token
 import com.nightingale.speech.Utterance
 import com.nightingale.staff.data.ApiException
 import com.nightingale.staff.data.AudioUploadCompleteRequest
 import com.nightingale.staff.data.AudioUploadCreateRequest
 import com.nightingale.staff.data.NightingaleApi
 import com.nightingale.staff.data.Settings
+import com.nightingale.staff.data.SpeechMode
+import com.nightingale.staff.data.TranscriptionResponse
 import com.nightingale.staff.data.gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -114,18 +124,22 @@ class CaptureQueue(
         @Volatile var targetResolved: Boolean,
         @Volatile var clientUploadId: String = UUID.randomUUID().toString(),
         val clientCaptureId: String = UUID.randomUUID().toString(),
+        /** 서버 처리 접수(B). /api/captures/server-jobs 로 보내고 작업 상태를 기다린다 */
+        val serverPipeline: Boolean = false,
     ) {
         fun toRecord(id: String) = PendingSendRecord(
             id = id, visitId = recording.visitId, emrPatientId = recording.emrPatientId, audioPath = recording.file.path,
             startedAt = recording.startedAt, endedAt = recording.endedAt, durationSec = recording.durationSec, reason = recording.reason,
             resultJson = resultJson, audioDurationMs = audioDurationMs, summary = summary, tagCode = tagCode,
             alertId = alertId, targetResolved = targetResolved, clientUploadId = clientUploadId, clientCaptureId = clientCaptureId,
+            serverPipeline = serverPipeline,
         )
 
         companion object {
             fun from(r: PendingSendRecord) = PendingSend(
                 RecordingResult(r.visitId, r.emrPatientId, File(r.audioPath), r.startedAt, r.endedAt, r.durationSec, r.reason),
                 r.resultJson, r.audioDurationMs, r.summary, r.tagCode, r.alertId, r.targetResolved, r.clientUploadId, r.clientCaptureId,
+                r.serverPipeline,
             )
         }
     }
@@ -322,15 +336,32 @@ class CaptureQueue(
             return
         }
         set(id) { it.copy(status = CaptureStatus.PROCESSING) }
+        if (speechMode() == SpeechMode.SERVER_PIPELINE && r.file.extension.equals("m4a", ignoreCase = true)) {
+            handleServerPipeline(queued)
+            return
+        }
         val t = System.currentTimeMillis()
+        val clientUploadId = UUID.randomUUID().toString()
+        val remote = startServerStt(r, clientUploadId)
         val done: (VisitCapture) -> VisitCapture = try {
             val nurseId = settings.staffId.takeIf { it in voices.enrolledIds() }
-            val outcome = engineLock.withLock {
-                withContext(Dispatchers.Default) {
-                    processor.process(r.file, Mode.DIALOGUE, Instant.parse(r.startedAt), nurseId, deleteAudio = false) // 접수 뒤 지운다
+            val outcome = try {
+                engineLock.withLock {
+                    withContext(Dispatchers.Default) {
+                        processor.process(
+                            r.file, Mode.DIALOGUE, Instant.parse(r.startedAt), nurseId, deleteAudio = false, // 접수 뒤 지운다
+                            remoteStt = remote?.let { job -> { audioSec: Double -> runBlocking { job.result.await() }.toSegments(audioSec, job.durationMs) } },
+                        )
+                    }
                 }
+            } finally {
+                remote?.result?.cancel()
             }
-            Log.i(TAG, "$id ${outcome.javaClass.simpleName} timing=${outcome.trace.timingMs} diarizer=${outcome.trace.diarizer}")
+            Log.i(
+                TAG,
+                "$id ${outcome.javaClass.simpleName} timing=${outcome.trace.timingMs} diarizer=${outcome.trace.diarizer} " +
+                    "stt=${outcome.trace.sttSource} ${outcome.trace.remoteSttError.orEmpty()}",
+            )
             when (outcome) {
                 is CaptureOutcome.Success -> {
                     if (cancelled(queued.alertId)) {
@@ -338,17 +369,23 @@ class CaptureQueue(
                         discardOriginal(r)
                         return
                     }
-                    val summary = "%.1f초 녹음을 %.1f초에 처리".format(outcome.trace.audioSec, (System.currentTimeMillis() - t) / 1000.0)
+                    val where = when (outcome.trace.sttSource) {
+                        SttSource.REMOTE -> " (서버 STT)"
+                        SttSource.LOCAL_FALLBACK -> " (서버 STT 실패, 폰 STT)"
+                        SttSource.LOCAL -> ""
+                    }
+                    val summary = "%.1f초 녹음을 %.1f초에 처리%s".format(outcome.trace.audioSec, (System.currentTimeMillis() - t) / 1000.0, where)
                     set(id) {
                         it.copy(
                             status = CaptureStatus.DONE, utterances = outcome.result.utterances,
                             lowConfidence = outcome.result.lowConfidenceSpeakerIndexes.isNotEmpty(), message = summary,
                         )
                     }
+                    // 서버 STT 로 미리 올렸으면 그때 알린 길이·업로드 ID 를 그대로 써 같은 음성 자산을 접수에 쓴다
                     val p = PendingSend(
                         moveToPendingDir(r), outcome.result.toJson().toString(),
-                        audioDurationMs(outcome.trace.audioSec, outcome.result.utterances), summary,
-                        queued.tagCode, queued.alertId, queued.targetResolved,
+                        remote?.durationMs ?: audioDurationMs(outcome.trace.audioSec, outcome.result.utterances), summary,
+                        queued.tagCode, queued.alertId, queued.targetResolved, clientUploadId = clientUploadId,
                     )
                     addPending(id, p)
                     send(id, p)
@@ -362,6 +399,120 @@ class CaptureQueue(
         }
         set(id, done)
         discardOriginal(r)
+    }
+
+    /** 지금 설정의 처리 방식. Fake API 는 음성을 받지 않아 늘 폰에서 처리한다 */
+    private fun speechMode(): SpeechMode = if (settings.useFake) SpeechMode.LOCAL else settings.speechMode
+
+    /**
+     * 서버 처리 접수(B). 폰은 화자 분리(+ 등록 음성 유사도)만 하고, 업로드·접수는 sendOnce 가 /api/captures/server-jobs 로 한다.
+     * m4a 가 아니면(서버가 받지 않음) 폰에서 전부 처리한다
+     */
+    private suspend fun handleServerPipeline(queued: QueuedRecording) {
+        val r = queued.recording
+        val id = r.file.name
+        val t = System.currentTimeMillis()
+        try {
+            val nurseId = settings.staffId.takeIf { it in voices.enrolledIds() }
+            val d = engineLock.withLock { withContext(Dispatchers.Default) { processor.diarizeOnly(r.file, nurseId) } }
+            Log.i(TAG, "$id 서버 처리용 화자 분리 timing=${d.trace.timingMs} diarizer=${d.trace.diarizer} clusters=${d.trace.clusters}")
+            if (cancelled(queued.alertId)) {
+                set(id) { it.copy(status = CaptureStatus.CANCELLED, message = "낙상 아님으로 취소됨") }
+                discardOriginal(r)
+                return
+            }
+            val body = com.google.gson.JsonObject().apply {
+                addProperty("capturedAt", Instant.parse(r.startedAt).toString())
+                add("speakerTurns", com.google.gson.JsonArray().apply {
+                    d.turns.forEach { s ->
+                        add(com.google.gson.JsonObject().apply {
+                            addProperty("start", s.start); addProperty("end", s.end); addProperty("cluster", s.cluster ?: 0)
+                        })
+                    }
+                })
+                add("nurseSimilarity", com.google.gson.JsonObject().apply { d.nurseSimilarity.forEach { (c, v) -> addProperty(c.toString(), v) } })
+            }
+            val summary = "%.1f초 녹음 · 화자 구분 %.1f초 · 서버 처리(B)".format(d.audioSec, (System.currentTimeMillis() - t) / 1000.0)
+            set(id) { it.copy(status = CaptureStatus.DONE, message = summary) }
+            val p = PendingSend(
+                moveToPendingDir(r), body.toString(), maxOf(ceil(d.audioSec * 1000).toLong(), 1L), summary,
+                queued.tagCode, queued.alertId, queued.targetResolved, serverPipeline = true,
+            )
+            addPending(id, p)
+            send(id, p)
+        } catch (e: Exception) {
+            set(id, failure(e))
+            discardOriginal(r)
+        } catch (e: LinkageError) {
+            set(id, failure(IllegalStateException("네이티브 라이브러리를 읽지 못함", e)))
+            discardOriginal(r)
+        }
+    }
+
+    /** B 접수 결과. captureId 가 null 이면 말소리 없음 */
+    private class ServerAccepted(val captureId: String?, val utterances: List<Utterance>, val lowConfidence: Boolean)
+
+    /**
+     * B 접수를 보내고 끝날 때까지 2초마다 묻는다(최대 [SERVER_JOB_WAIT_MS]). FAILED 는 서버 오류 코드 그대로 ApiException 으로 던져
+     * /api/captures 와 같은 실패 규칙(captureFailureAction)을 탄다. 오래 걸리면 전송 실패로 두고, 다시 보내면 서버가 같은 작업을 돌려준다
+     */
+    private suspend fun submitServerPipeline(server: NightingaleApi, body: String): ServerAccepted {
+        var job = server.submitServerCapture(body)
+        val deadline = System.currentTimeMillis() + SERVER_JOB_WAIT_MS
+        while (job.status == "PROCESSING") {
+            if (System.currentTimeMillis() > deadline) throw ApiException(-1, "서버 처리가 오래 걸립니다. 다시 보내면 이어서 확인합니다")
+            kotlinx.coroutines.delay(2000)
+            job = try {
+                server.serverCaptureJob(job.jobId)
+            } catch (e: ApiException) {
+                // 서버가 다시 켜져 작업이 사라졌으면 같은 본문으로 다시 낸다(같은 clientCaptureId)
+                if (e.errorCode == "CHARTING_SERVER_JOB_NOT_FOUND") server.submitServerCapture(body) else throw e
+            }
+        }
+        return when (job.status) {
+            "ACCEPTED" -> ServerAccepted(job.captureId!!, job.utterances.orEmpty(), job.lowConfidence)
+            "NO_SPEECH" -> ServerAccepted(null, emptyList(), false)
+            else -> throw ApiException(409, job.errorCode, job.message ?: "서버 처리 실패 (${job.errorCode})")
+        }
+    }
+
+    /** 서버 STT 진행. durationMs 는 업로드 완료 때 서버에 알린 음성 길이 */
+    private class ServerStt(val durationMs: Long, val result: Deferred<TranscriptionResponse>)
+
+    /**
+     * 서버 STT 를 쓸 수 있으면 원본 업로드 → 전사를 바로 시작한다. 폰은 그동안 화자 분리를 한다.
+     * 업로드는 접수 때와 같은 clientUploadId 라 접수 단계(sendOnce)는 READY 자산을 다시 쓰고 파일을 다시 올리지 않는다.
+     * 쓸 수 없으면(설정 끔·Fake·m4a 아님·길이를 모름) null → 폰 STT
+     */
+    private fun startServerStt(r: RecordingResult, clientUploadId: String): ServerStt? {
+        if (speechMode() != SpeechMode.SERVER_STT || !r.file.extension.equals("m4a", ignoreCase = true)) return null
+        val durationMs = mediaDurationMs(r.file) ?: return null
+        val server = api()
+        // 실패를 Deferred 에만 담는다. 큐 scope 로 올라가 다른 녹음 처리를 멈추지 않게 따로 SupervisorJob 아래 둔다
+        val job = scope.async(Dispatchers.IO + SupervisorJob()) {
+            val checksum = sha256Base64(r.file)
+            val asset = server.createAudioUpload(AudioUploadCreateRequest(clientUploadId, "audio/mp4", r.file.length(), checksum))
+            if (asset.status != "READY") {
+                server.uploadAudio(asset.uploadUrl!!, asset.uploadHeaders.orEmpty(), r.file)
+                server.completeAudioUpload(asset.audioAssetId, AudioUploadCompleteRequest(checksum, durationMs))
+            }
+            server.transcribeAudio(asset.audioAssetId)
+        }
+        return ServerStt(durationMs, job)
+    }
+
+    private fun mediaDurationMs(file: File): Long? = try {
+        MediaMetadataRetriever().run {
+            try {
+                setDataSource(file.path)
+                extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0 }
+            } finally {
+                release()
+            }
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "녹음 길이 읽기 실패 ${file.name}", e)
+        null
     }
 
     /** 전송에 실패한 녹음을 다시 보낸다 */
@@ -421,10 +572,23 @@ class CaptureQueue(
                         server.completeAudioUpload(asset.audioAssetId, AudioUploadCompleteRequest(checksum, durationMs))
                     }
                     if (cancelled(p.alertId)) return@withContext null
-                    server.submitCapture(captureBody(p, asset.audioAssetId)).captureId
+                    if (p.serverPipeline) {
+                        val accepted = submitServerPipeline(server, captureBody(p, asset.audioAssetId))
+                        if (accepted.captureId == null) return@withContext NO_SPEECH_MARK
+                        set(id) { it.copy(utterances = accepted.utterances, lowConfidence = accepted.lowConfidence) }
+                        accepted.captureId
+                    } else {
+                        server.submitCapture(captureBody(p, asset.audioAssetId)).captureId
+                    }
                 }
                 if (captureId == null) {
                     discardCancelled(id, p)
+                    return
+                }
+                if (captureId == NO_SPEECH_MARK) {
+                    dropPending(id)
+                    set(id) { it.copy(status = CaptureStatus.NO_SPEECH, message = "${p.summary} · 서버가 말소리를 인식하지 못했습니다") }
+                    discardOriginal(r)
                     return
                 }
                 Log.i(TAG, "$id 접수 captureId=$captureId")
@@ -626,6 +790,26 @@ class CaptureQueue(
         const val MAX_ITEMS = 20
         const val CANCELLED_TTL_MS = 60 * 60 * 1000L
         const val TEST_VISIT = "test"
+        const val SERVER_JOB_WAIT_MS = 180_000L
+        /** sendOnce 안에서 B 의 말소리 없음을 알리는 표시(접수 ID 자리) */
+        const val NO_SPEECH_MARK = "no-speech"
+    }
+}
+
+/**
+ * 서버 STT 구간 → speech-core 구간. 단어는 토큰("▁" + 단어, Merge.join 이 공백으로 바꾼다)이 되어
+ * 화자가 바뀌는 곳에서 구간을 나누는 데 쓰인다.
+ * 서버는 발화 끝이 업로드 때 알린 음성 길이를 넘으면 거절하므로 디코딩 길이와 알린 길이 중 짧은 쪽으로 자른다
+ */
+internal fun TranscriptionResponse.toSegments(audioSec: Double, declaredMs: Long): List<Segment> {
+    val limit = minOf(audioSec, declaredMs / 1000.0) - 0.001
+    return segments.mapNotNull { s ->
+        val start = s.start.coerceIn(0.0, limit)
+        val end = s.end.coerceIn(start, limit)
+        if (s.text.isBlank() || s.start >= limit) return@mapNotNull null
+        val tokens = s.words.orEmpty().filter { it.word.isNotBlank() }
+            .map { Token(it.start.coerceIn(start, end), "▁" + it.word.trim()) }
+        Segment(start, end, s.text.trim(), tokens = tokens)
     }
 }
 

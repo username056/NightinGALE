@@ -282,6 +282,13 @@ class FakeApi(
         return AudioUploadCreateResponse(id, READY)
     }
     override suspend fun uploadAudio(url: String, headers: Map<String, String>, file: File) {}
+    /** Fake 는 음성을 받지 않아 전사할 수 없다. 앱은 기기 STT 로 처리한다 */
+    override suspend fun submitServerCapture(body: String): ServerCaptureJob =
+        throw ApiException(501, "Fake API 는 서버 처리 접수를 지원하지 않습니다")
+    override suspend fun serverCaptureJob(jobId: String): ServerCaptureJob =
+        throw ApiException(501, "Fake API 는 서버 처리 접수를 지원하지 않습니다")
+    override suspend fun transcribeAudio(audioAssetId: String): TranscriptionResponse =
+        throw ApiException(501, "Fake API 는 서버 STT 를 지원하지 않습니다")
     override suspend fun completeAudioUpload(audioAssetId: String, body: AudioUploadCompleteRequest) =
         AudioAssetResponse(audioAssetId, "READY", body.durationMs)
 

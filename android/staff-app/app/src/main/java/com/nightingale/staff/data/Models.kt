@@ -206,6 +206,20 @@ data class AudioUploadCreateResponse(
 data class AudioUploadCompleteRequest(val checksum: String, val durationMs: Long)
 data class AudioAssetResponse(val audioAssetId: String, val status: String, val durationMs: Long)
 data class CaptureCreateResponse(val captureId: String)
+/** 서버 STT 결과. 시각은 녹음 시작 기준 초. 화자는 없다(기기 화자 분리를 붙인다) */
+data class TranscriptionResponse(val model: String?, val durationSec: Double?, val segments: List<TranscriptionSegment> = emptyList())
+data class TranscriptionSegment(val start: Double, val end: Double, val text: String, val words: List<TranscriptionWord>? = null)
+data class TranscriptionWord(val start: Double, val end: Double, val word: String)
+/** 서버 처리 접수(B) 작업. status: PROCESSING / ACCEPTED / NO_SPEECH / FAILED */
+data class ServerCaptureJob(
+    val jobId: String,
+    val status: String,
+    val captureId: String? = null,
+    val errorCode: String? = null,
+    val message: String? = null,
+    val utterances: List<com.nightingale.speech.Utterance>? = null,
+    val lowConfidence: Boolean = false,
+)
 /** GET /api/captures/{id}/draft. 초안이 아직 없으면 draftId=null (1초 간격, 30초까지 다시 묻는다) */
 data class CaptureDraftResponse(val captureId: String, val draftId: String?)
 

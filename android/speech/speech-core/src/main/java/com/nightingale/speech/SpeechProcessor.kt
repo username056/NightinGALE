@@ -10,7 +10,7 @@ import java.time.Instant
  *
  * 16kHz 모노 변환 → VAD·STT → (DIALOGUE) 화자 분리 → 병합 → 역할 배정 → 변환 규칙 → 원본 삭제
  *
- * - 네트워크를 쓰지 않는다
+ * - 모듈 자체는 네트워크를 쓰지 않는다. 앱이 remoteStt 로 서버 STT 결과를 넘기면 폰 STT 대신 그것을 쓴다
  * - 원본 음성은 성공·실패 모두 처리 후 지운다. 업로드하는 앱은 deleteAudio = false 로 부르고 직접 지운다
  * - 무거운 작업이라 메인 스레드에서 부르지 않는다. 엔진은 처음 쓸 때 만들고 [close] 까지 재사용한다
  */
@@ -55,8 +55,8 @@ class SpeechProcessor(
     private fun embedder() = embedder ?: timed("embedding") { EmbeddingEngine(config) }.also { embedder = it }
 
     /** 모델을 미리 올려 첫 처리 지연을 줄인다. 녹음 화면에 들어갈 때 부르면 된다. */
-    fun warmUp(mode: Mode) {
-        stt()
+    fun warmUp(mode: Mode, remoteStt: Boolean = false) {
+        if (!remoteStt) stt()
         if (mode == Mode.DIALOGUE) {
             if (config.diarizer == DiarizerModel.NEMOTRON) nemotron() else pyannote()
             embedder()
@@ -67,12 +67,19 @@ class SpeechProcessor(
      * @param capturedAt 녹음 시작 시각(UTC). 서버 capturedAt 으로 그대로 간다
      * @param nurseId 등록 음성을 쓸 간호사. 없거나 등록이 없으면 휴리스틱으로 역할을 정하고 낮은 신뢰로 표시
      */
+    /**
+     * @param remoteStt 서버 STT. 주면 폰 STT 모델을 올리지 않고 이 결과를 쓴다. 화자 분리 뒤에 부르므로
+     *   앱은 업로드·전사를 미리 시작해 두고 여기서 기다리면 화자 분리와 겹쳐 돈다. 실패하면 예외를 던져
+     *   [remoteSttFallback] 이 켜져 있으면 폰 STT 로 처리한다. 입력은 디코딩한 녹음 길이(초)
+     */
     fun process(
         audio: File,
         mode: Mode,
         capturedAt: Instant,
         nurseId: String? = null,
         deleteAudio: Boolean = true,
+        remoteStt: ((audioSec: Double) -> List<Segment>)? = null,
+        remoteSttFallback: Boolean = true,
     ): CaptureOutcome {
         val timing = linkedMapOf<String, Long>()
         fun <T> step(name: String, block: () -> T): T {
@@ -87,11 +94,24 @@ class SpeechProcessor(
             // 디코딩이 끝나면 원본 파일은 더 필요 없다. 이후 단계가 실패해도 남지 않게 바로 지운다
             val discarded = deleteAudio && (audio.delete() || !audio.exists())
 
-            var segs = step("stt") { stt().transcribe(samples) }
+            val audioSec = samples.size.toDouble() / AudioDecoder.SAMPLE_RATE
             var embeddings = emptyMap<Int, FloatArray>()
             val nurse = nurseId?.let { nurseVoices.load(it, config.embedding) }
-            if (mode == Mode.DIALOGUE) {
-                val (diar, used) = step("diarization") { diarize(samples) }
+            // 서버 STT 를 쓰면 화자 분리를 먼저 해 업로드·전사와 겹치게 한다
+            val diarized = if (mode == Mode.DIALOGUE) step("diarization") { diarize(samples) } else null
+            var segs = if (remoteStt == null) {
+                step("stt") { stt().transcribe(samples) }
+            } else {
+                try {
+                    step("stt_remote") { remoteStt(audioSec) }.also { trace = trace.copy(sttSource = SttSource.REMOTE) }
+                } catch (e: Exception) {
+                    if (!remoteSttFallback) throw e
+                    trace = trace.copy(sttSource = SttSource.LOCAL_FALLBACK, remoteSttError = e.message ?: e.javaClass.simpleName)
+                    step("stt") { stt().transcribe(samples) }
+                }
+            }
+            if (diarized != null) {
+                val (diar, used) = diarized
                 trace = trace.copy(clusters = diar.map { it.cluster }.distinct().size, diarizer = used)
                 segs = Merge.attachClusters(segs, diar)
                 if (nurse != null) embeddings = step("embedding") { embedder().clusterEmbeddings(samples, diar) }
@@ -117,6 +137,36 @@ class SpeechProcessor(
             if (deleteAudio) audio.delete()
             return CaptureOutcome.Failed(IllegalStateException("메모리 부족", e), trace, deleteAudio && !audio.exists())
         }
+    }
+
+    /**
+     * 화자 분리만 한다 (서버 처리 접수 B). STT·역할 배정은 서버가 한다.
+     * 원본은 지우지 않는다(앱이 올린 뒤 지운다). 실패하면 예외를 던진다.
+     *
+     * @return 화자 구간과, 등록 음성이 있으면 클러스터별 유사도. 역할 판정(임계값)은 서버가 같은 규칙으로 한다
+     */
+    fun diarizeOnly(audio: File, nurseId: String? = null): DiarizationOutcome {
+        val timing = linkedMapOf<String, Long>()
+        fun <T> step(name: String, block: () -> T): T {
+            val t = SystemClock.elapsedRealtime()
+            return block().also { timing[name] = SystemClock.elapsedRealtime() - t }
+        }
+        val samples = step("decode") { AudioDecoder.decode(audio) }
+        val audioSec = samples.size.toDouble() / AudioDecoder.SAMPLE_RATE
+        val (diar, used) = step("diarization") { diarize(samples) }
+        val nurse = nurseId?.let { nurseVoices.load(it, config.embedding) }
+        val sims = if (nurse != null && diar.isNotEmpty()) {
+            step("embedding") { embedder().clusterEmbeddings(samples, diar) }
+                .mapValues { (_, e) -> RoleAssign.cosine(e, nurse) }
+        } else {
+            emptyMap()
+        }
+        val trace = ProcessingTrace(
+            config.stt, if (nurse != null) config.embedding else null, timing, audioSec,
+            clusters = diar.map { it.cluster }.distinct().size, diarizer = used, nurseSimilarity = sims,
+            sttSource = SttSource.REMOTE,
+        )
+        return DiarizationOutcome(diar, audioSec, sims, trace)
     }
 
     /** 간호사 음성 등록: 등록 음성 → 임베딩 → 기기 내부 저장. 원본은 지운다. 실패하면 false. */
@@ -170,4 +220,18 @@ data class ProcessingTrace(
     val method: RoleAssign.Method? = null,
     val nurseSimilarity: Map<Int, Double> = emptyMap(),
     val segments: List<Segment> = emptyList(),
+    val sttSource: SttSource = SttSource.LOCAL,
+    /** 서버 STT 가 실패해 폰 STT 로 처리했을 때 그 이유 */
+    val remoteSttError: String? = null,
 )
+
+/** [SpeechProcessor.diarizeOnly] 결과. turns 의 cluster 는 화자 분리 익명 라벨 */
+data class DiarizationOutcome(
+    val turns: List<Segment>,
+    val audioSec: Double,
+    val nurseSimilarity: Map<Int, Double>,
+    val trace: ProcessingTrace,
+)
+
+/** 전사를 어디서 했는지 */
+enum class SttSource { LOCAL, REMOTE, LOCAL_FALLBACK }
