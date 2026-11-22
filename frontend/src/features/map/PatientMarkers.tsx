@@ -1,5 +1,5 @@
 // 환자 태그 위치. 상태는 서버가 정한 그대로 그린다(UWB 계획서 6.2, 계획서 3절).
-// valid 실선, degraded 반투명, stale 점선 + "n초 전", unknown 은 점 없이 마지막 구역에 이름만.
+// valid 실선, degraded 반투명, stale 점선 + "n초 전", unknown 은 점 없이 마지막 구역 이름 아래 바닥에 이름만.
 // 열린 경보가 있는 환자는 경보 종류의 모양·색(AlertShape), 고른 환자는 고리로 강조한다.
 // 누르면 환자 카드와 함께 강조된다.
 import { useState, type KeyboardEvent } from 'react'
@@ -10,7 +10,7 @@ import { AlertShape } from '../alerts/AlertShape.tsx'
 import { POSITION_STATE_LABEL } from './labels.ts'
 import styles from './PatientMarkers.module.css'
 import { stackPlates } from './plates.ts'
-import { svgPoint, zoneLabelPoint } from './projection.ts'
+import { svgPoint, zoneNamePoint } from './projection.ts'
 
 /** 구역 이름 아래로 위치 미상 환자를 한 줄씩 쌓는 간격(화면 px) */
 const LINE_PX = 20
@@ -160,13 +160,14 @@ export function PatientMarkers({
       {[...byZone].map(([zoneId, list]) => {
         const zone = layout.zones.find((z) => z.id === zoneId)
         const at = zone
-          ? zoneLabelPoint(projection, zone)
+          ? zoneNamePoint(projection, zone, !!layout.plan)
           : { x: 0.2, y: height - 0.05, anchor: 'start' as const }
         return list.map((p, i) => {
           const name = nameOf(p)
-          // 구역 이름 자리에서 화면 아래로 한 줄씩 쌓는다. 환자 이름이라 화면에 세운다
+          // 구역 이름 자리 아래로 한 줄씩 쌓는다. 점·기둥 없이 세우면 지도 위에 뜬 글자처럼 보여서,
+          // 구역 이름처럼 바닥에 눕힌다(평면↔입체 전환 때 바닥과 같이 기운다). 크기만 화면 px 로 맞춘다
           return (
-            <g key={p.targetId} transform={`translate(${at.x} ${at.y}) ${plateFrame}`}>
+            <g key={p.targetId} transform={`translate(${at.x} ${at.y}) scale(${unit})`}>
               <text
                 className={styles.lost}
                 x={0}

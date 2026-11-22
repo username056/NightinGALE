@@ -7,7 +7,6 @@ import { useId, useRef, useState, type CSSProperties, type WheelEvent } from 're
 import type { Patient, Position, SafetyEventKind, WardLayout } from '../../api/types.ts'
 import { useStage } from '../../app/stageSize.ts'
 import {
-  centroid,
   DEFAULT_VIEW,
   isoPoint,
   isoViewBoxOf,
@@ -18,7 +17,7 @@ import {
 import { isRestrictedZone } from './extension.ts'
 import { FloorPlanLayer } from './FloorPlanLayer.tsx'
 import { PatientMarkers } from './PatientMarkers.tsx'
-import { projectionOf, svgPoint, svgPolygon, zoneLabelPoint } from './projection.ts'
+import { projectionOf, svgPoint, svgPolygon, zoneLabelPoint, zoneNamePoint } from './projection.ts'
 import { zoneUse } from './zoneUse.ts'
 import styles from './WardMap.module.css'
 import { NO_ZOOM, wheelFactor, zoomAt, type Zoom } from './zoom.ts'
@@ -52,10 +51,6 @@ function twoLines(text: string): string[] {
   )
   return [text.slice(0, cut), text.slice(cut + 1)]
 }
-
-/** 이보다 깊은 실(m)은 이름을 위쪽 벽에서 LABEL_TOP_INSET_M 안쪽에 둔다 */
-const LABEL_TOP_MIN_M = 4
-const LABEL_TOP_INSET_M = 1.1
 
 /** 벽 선분(위에서 본 SVG 좌표). 뒤쪽 바깥 벽이면 높게 */
 function raisedWalls(walls: { id: string; a: Point; b: Point }[]) {
@@ -345,22 +340,13 @@ export function WardMap({
               <g aria-label="구역 이름">
                 {layout.zones.map((z) => {
                   if (layout.plan) {
-                    // 평면도 표현: 모든 실 같은 크기로(면적은 간호사에게 필요 없어 뺐다).
-                    // 깊은 실은 이름을 화면 위쪽 벽 가까이에 둔다. 가운데에 두면 환자 이름판(마커 위로 선다)에 가렸다.
-                    // 그릴 자리(labelAt)를 정한 구역은 그 자리에 그대로 둔다(2병동 ㄱ자 복도)
-                    const mid = z.labelAt
-                      ? { x: z.labelAt[0], y: z.labelAt[1] }
-                      : centroid(z.polygon)
-                    const c = svgPoint(projection, mid.x, mid.y)
-                    const ys = z.polygon.map(([, y]) => svgPoint(projection, mid.x, y).y)
-                    const [top, bottom] = [Math.min(...ys), Math.max(...ys)]
-                    const y =
-                      !z.labelAt && bottom - top > LABEL_TOP_MIN_M ? top + LABEL_TOP_INSET_M : c.y
+                    // 평면도 표현: 모든 실 같은 크기로(면적은 간호사에게 필요 없어 뺐다). 자리는 zoneNamePoint
+                    const c = zoneNamePoint(projection, z, true)
                     return (
                       <text
                         key={z.id}
                         x={c.x}
-                        y={y}
+                        y={c.y}
                         textAnchor="middle"
                         className={styles.zoneLabel}
                         data-use={zoneUse(z)}

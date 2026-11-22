@@ -43,3 +43,26 @@ export function zoneLabelPoint(
   if (zone.kind === 'exit') return { x: c.x, y: top + 0.4, anchor: 'middle' }
   return { ...c, anchor: 'middle' }
 }
+
+/** 이보다 깊은 실(m)은 이름을 위쪽 벽에서 LABEL_TOP_INSET_M 안쪽에 둔다 */
+const LABEL_TOP_MIN_M = 4
+const LABEL_TOP_INSET_M = 1.1
+
+/**
+ * 지도에 구역 이름을 실제로 그리는 자리. 평면도(plan)가 있으면 모든 실을 가운데 정렬로,
+ * 깊은 실은 화면 위쪽 벽 가까이에 둔다(가운데에 두면 환자 이름판에 가렸다). labelAt 을 정한 구역은 그 자리 그대로.
+ * 평면도가 없으면 zoneLabelPoint. 위치 미상 글자도 이 자리 아래에 쌓는다
+ */
+export function zoneNamePoint(
+  projection: Projection,
+  zone: Zone,
+  plan: boolean,
+): Point & { anchor: 'start' | 'middle' } {
+  if (!plan) return zoneLabelPoint(projection, zone)
+  const mid = zone.labelAt ? { x: zone.labelAt[0], y: zone.labelAt[1] } : centroid(zone.polygon)
+  const c = svgPoint(projection, mid.x, mid.y)
+  const ys = zone.polygon.map(([, y]) => svgPoint(projection, mid.x, y).y)
+  const [top, bottom] = [Math.min(...ys), Math.max(...ys)]
+  const y = !zone.labelAt && bottom - top > LABEL_TOP_MIN_M ? top + LABEL_TOP_INSET_M : c.y
+  return { x: c.x, y, anchor: 'middle' }
+}
