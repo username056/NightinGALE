@@ -1,6 +1,6 @@
 # 5. 빌드 결과물
 
-소스를 빌드하지 않고 바로 설치·실행할 수 있는 파일이다. 2026-11-18 `dev`(커밋 `fbc3e43`)에서 빌드했다.
+소스를 빌드하지 않고 바로 설치·실행할 수 있는 파일이다. 간호사 앱은 2026-11-22 `dev`(커밋 `65d736b`), 웹 대시보드는 2026-11-18 `dev`(커밋 `fbc3e43`)에서 빌드했다.
 
 | 파일 | 크기 | 내용 |
 |---|---|---|
@@ -11,7 +11,7 @@
 SHA-256:
 
 ```
-2f4d767e513431713bc648a1bd0d88619ab38d3bd52237ecc76b61e8956aad8a  nightingale-staff.apk
+5f865b3ba0a8acce57f6c2d002c0501cb29d5773bed010f3f54547509711ee47  nightingale-staff.apk
 b1c08f4fe57a18ffeb24926377b8f2e7df89ff8067f195ed664686988faa0df0  dashboard-server.zip
 eadb267d12dae2a1565ad001ef41e6dacce7bc478b77d13bb6550a4b921e974a  dashboard-mock.zip
 ```
