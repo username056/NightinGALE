@@ -1,5 +1,7 @@
 package com.nightingale.staff.ui
 
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,6 +57,7 @@ fun SettingsScreen(c: AppContainer) {
     val link by c.link.state.collectAsState()
     var autoRecord by remember { mutableStateOf(s.autoRecord) }
     var keepRecordings by remember { mutableStateOf(s.keepRecordings) }
+    var speechMode by remember { mutableStateOf(s.speechMode) }
     var useFake by remember { mutableStateOf(s.useFake) }
     var url by remember { mutableStateOf(s.serverUrl) }
     var token by remember { mutableStateOf(s.token) }
@@ -205,6 +208,20 @@ fun SettingsScreen(c: AppContainer) {
                     )
                 }
                 Switch(checked = autoRecord, onCheckedChange = { autoRecord = it; s.autoRecord = it }, colors = SwitchDefaults.colors(checkedTrackColor = Blue))
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("녹음 처리 방식", style = MaterialTheme.typography.titleSmall, color = Gray900)
+            com.nightingale.staff.data.SpeechMode.entries.forEach { m ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { speechMode = m; s.speechMode = m }.padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = speechMode == m, onClick = { speechMode = m; s.speechMode = m })
+                    Column(Modifier.weight(1f)) {
+                        Text(m.label, style = MaterialTheme.typography.bodyMedium, color = Gray900)
+                        Text(m.description, style = MaterialTheme.typography.bodySmall, color = Gray500)
+                    }
+                }
             }
             if (rec.recording) {
                 Spacer(Modifier.height(6.dp))

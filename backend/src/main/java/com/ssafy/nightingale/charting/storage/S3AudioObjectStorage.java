@@ -215,6 +215,23 @@ public class S3AudioObjectStorage implements AudioObjectStorage, DisposableBean 
   }
 
   @Override
+  public Optional<byte[]> download(String objectKey) {
+    try {
+      return Optional.of(
+          s3Client.getObjectAsBytes(b -> b.bucket(storage.bucket()).key(objectKey)).asByteArray());
+    } catch (NoSuchKeyException e) {
+      return Optional.empty();
+    } catch (S3Exception e) {
+      if (e.statusCode() == 404) {
+        return Optional.empty();
+      }
+      throw new StorageUnavailableException("저장소 객체 읽기 실패: " + e.statusCode(), e);
+    } catch (SdkException e) {
+      throw new StorageUnavailableException("저장소 연결 실패", e);
+    }
+  }
+
+  @Override
   public void delete(String objectKey) {
     try {
       s3Client.deleteObject(

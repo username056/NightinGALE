@@ -15,6 +15,12 @@ public final class ChartingMessageTypes {
   /** 미처리 목록 내용이 바뀜. payload {@code {}} */
   public static final String PENDING_CHANGED = "pending.changed";
 
+  /**
+   * 녹음 처리 단계(웹 "처리 중" 표시용). payload {@code CaptureProgressMessage}. 끝은 기존
+   * draft.ready·binding.needed 이고, 실패·말소리 없음은 stage 로 알린다. 저장하지 않아 놓치면 다시 보내지 않는다
+   */
+  public static final String CAPTURE_PROGRESS = "charting.capture.progress";
+
   /** 방문 시작·종료. payload {@code VisitPayload}(웹 {@code Visit}) */
   public static final String VISIT_CHANGED = "visit.changed";
 

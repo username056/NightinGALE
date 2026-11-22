@@ -40,6 +40,14 @@ public interface AudioObjectStorage {
   Optional<ObjectHead> head(String objectKey);
 
   /**
+   * 객체 내용 전체. 서버 STT(전사)에 넘길 때만 쓴다. 녹음은 최대 30분 m4a 라 수십 MB 이하
+   *
+   * @return 객체 없으면 empty
+   * @throws StorageUnavailableException 저장소 연결·응답 오류
+   */
+  Optional<byte[]> download(String objectKey);
+
+  /**
    * 객체 삭제. 이미 없는 객체도 성공으로 본다.
    *
    * @throws StorageUnavailableException 저장소 연결·응답 오류

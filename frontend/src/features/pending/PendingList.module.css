@@ -84,3 +84,47 @@
   font-size: 14px;
   color: var(--color-muted);
 }
+
+/* 녹음 처리 진행 줄. 누를 수 없고 단계가 바뀌면 바로 갱신된다 */
+.item[data-kind='capture_progress'] {
+  cursor: default;
+}
+
+.item[data-kind='capture_progress'] .badge {
+  color: var(--color-accent);
+  background: var(--tint-accent);
+}
+
+.item[data-kind='capture_progress'][data-ended] .badge {
+  color: var(--color-warning);
+  background: var(--tint-warning);
+}
+
+.item[data-kind='capture_progress'][data-stage='NO_SPEECH'] .badge {
+  color: var(--color-muted);
+  background: var(--color-hover);
+}
+
+.spinner {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}

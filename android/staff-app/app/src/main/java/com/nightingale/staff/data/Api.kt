@@ -65,6 +65,12 @@ interface NightingaleApi {
     /** 발급받은 주소로 파일을 직접 올린다. 서버를 거치지 않는다 */
     suspend fun uploadAudio(url: String, headers: Map<String, String>, file: File)
     suspend fun completeAudioUpload(audioAssetId: String, body: AudioUploadCompleteRequest): AudioAssetResponse
+    /** 서버 STT(GMS whisper-1). READY 음성만. 수십 초 걸릴 수 있다. POST /api/audio-assets/{id}/transcription */
+    suspend fun transcribeAudio(audioAssetId: String): TranscriptionResponse
+    /** 서버 처리 접수(B). body 는 /api/captures 본문에서 utterances 대신 speakerTurns·nurseSimilarity. POST /api/captures/server-jobs (202) */
+    suspend fun submitServerCapture(body: String): ServerCaptureJob
+    /** 서버 처리 접수 상태. GET /api/captures/server-jobs/{jobId} */
+    suspend fun serverCaptureJob(jobId: String): ServerCaptureJob
     /** body 는 CaptureResult.toJson() 에 앱이 채우는 값을 더한 JSON. POST /api/captures (202) */
     suspend fun submitCapture(body: String): CaptureCreateResponse
     /** 접수 뒤 초안이 만들어졌는지. 아직이면 null. GET /api/captures/{id}/draft */
@@ -96,6 +102,8 @@ class RemoteApi(private val baseUrl: String, private val token: String?, private
         .readTimeout(10, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
         .build()
+    /** 서버 STT 는 30분 녹음에 수십 초 걸린다. 서버 제한시간(120s)보다 조금 길게 */
+    private val sttClient = client.newBuilder().readTimeout(150, TimeUnit.SECONDS).build()
     private val json = "application/json; charset=utf-8".toMediaType()
 
     private fun req(path: String): Request.Builder {
@@ -104,9 +112,9 @@ class RemoteApi(private val baseUrl: String, private val token: String?, private
         return b
     }
 
-    private suspend inline fun <reified T> call(request: Request): T = withContext(Dispatchers.IO) {
+    private suspend inline fun <reified T> call(request: Request, http: OkHttpClient = client): T = withContext(Dispatchers.IO) {
         val res: Response = try {
-            client.newCall(request).execute()
+            http.newCall(request).execute()
         } catch (e: Exception) {
             throw ApiException(-1, "연결 실패: ${e.message}")
         }
@@ -195,6 +203,11 @@ class RemoteApi(private val baseUrl: String, private val token: String?, private
     }
     override suspend fun completeAudioUpload(audioAssetId: String, body: AudioUploadCompleteRequest): AudioAssetResponse =
         post("/api/audio-assets/$audioAssetId/complete", body)
+    override suspend fun transcribeAudio(audioAssetId: String): TranscriptionResponse =
+        call(req("/api/audio-assets/$audioAssetId/transcription").post("{}".toRequestBody(json)).build(), sttClient)
+    override suspend fun submitServerCapture(body: String): ServerCaptureJob =
+        call(req("/api/captures/server-jobs").post(body.toRequestBody(json)).build())
+    override suspend fun serverCaptureJob(jobId: String): ServerCaptureJob = get("/api/captures/server-jobs/$jobId")
     override suspend fun submitCapture(body: String): CaptureCreateResponse =
         call(req("/api/captures").post(body.toRequestBody(json)).build())
     override suspend fun captureDraft(captureId: String): String? =

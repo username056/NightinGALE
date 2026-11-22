@@ -73,6 +73,11 @@ public class SecurityConfig {
   /** CHT 접수로 초안 찾기(S15P31C101-595). 간호사(NURSE)만. 접수 경로는 POST 만 걸려 있어 GET 을 따로 둠 */
   private static final String CAPTURE_DRAFT_PATH = "/api/captures/*/draft";
 
+  /** 서버 처리 접수(B) 요청·상태. 간호사(NURSE)만 */
+  private static final String SERVER_CAPTURE_PATH = "/api/captures/server-jobs";
+
+  private static final String SERVER_CAPTURE_JOB_PATH = "/api/captures/server-jobs/*";
+
   /** 초안 목록·조회·수정·확정·복사·다시 보내기. 간호사(NURSE)만. {@code /**} 가 목록 경로 {@code /api/drafts} 도 포함 */
   private static final String DRAFTS_PATH = "/api/drafts/**";
 
@@ -83,11 +88,11 @@ public class SecurityConfig {
    * CHT-01 원본 음성 업로드 발급·완료. 간호사(NURSE)만
    *
    * <ul>
-   *   <li>발급·완료 두 경로만. 재생은 {@link #AUDIO_PLAYBACK_PATH}
+   *   <li>발급·완료·서버 STT(전사). 재생은 {@link #AUDIO_PLAYBACK_PATH}
    * </ul>
    */
   private static final String[] AUDIO_UPLOAD_PATHS = {
-    "/api/audio-assets", "/api/audio-assets/*/complete"
+    "/api/audio-assets", "/api/audio-assets/*/complete", "/api/audio-assets/*/transcription"
   };
 
   /**
@@ -187,7 +192,11 @@ public class SecurityConfig {
         .cors(Customizer.withDefaults())
         .authorizeHttpRequests(
             auth ->
-                auth.requestMatchers(HttpMethod.POST, CAPTURES_PATH)
+                auth.requestMatchers(HttpMethod.POST, SERVER_CAPTURE_PATH)
+                    .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.GET, SERVER_CAPTURE_JOB_PATH)
+                    .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.POST, CAPTURES_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.GET, CAPTURE_DRAFT_PATH)
                     .hasRole(NURSE_ROLE)
@@ -239,6 +248,10 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
+                    .requestMatchers(HttpMethod.POST, SERVER_CAPTURE_PATH)
+                    .hasRole(NURSE_ROLE)
+                    .requestMatchers(HttpMethod.GET, SERVER_CAPTURE_JOB_PATH)
+                    .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.POST, CAPTURES_PATH)
                     .hasRole(NURSE_ROLE)
                     .requestMatchers(HttpMethod.GET, CAPTURE_DRAFT_PATH)

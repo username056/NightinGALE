@@ -70,6 +70,10 @@ public enum ErrorCode {
   CHARTING_AUDIO_NOT_PLAYABLE(HttpStatus.CONFLICT, "재생할 수 있는 상태의 음성이 아닙니다."),
   CHARTING_STORAGE_UNAVAILABLE(
       HttpStatus.SERVICE_UNAVAILABLE, "음성 저장소를 쓸 수 없어 처리하지 못했습니다. 잠시 후 다시 시도하세요."),
+  CHARTING_TRANSCRIPTION_FAILED(
+      HttpStatus.BAD_GATEWAY, "음성 인식(STT) 서비스가 응답하지 않았거나 결과를 읽지 못했습니다. 잠시 후 다시 시도하세요."),
+  CHARTING_SERVER_JOB_NOT_FOUND(
+      HttpStatus.NOT_FOUND, "서버 처리 작업이 없습니다. 같은 요청(같은 clientCaptureId)을 다시 보내 주세요."),
   CHARTING_DRAFT_FIELD_DUPLICATED(HttpStatus.BAD_REQUEST, "같은 초안 필드가 요청에 중복되어 있습니다."),
   CHARTING_DRAFT_FIELD_UNKNOWN(HttpStatus.BAD_REQUEST, "차팅 양식에 없는 필드입니다."),
   CHARTING_RECORD_FIELD_DUPLICATED(HttpStatus.BAD_REQUEST, "같은 간호기록 필드가 요청에 중복되어 있습니다."),

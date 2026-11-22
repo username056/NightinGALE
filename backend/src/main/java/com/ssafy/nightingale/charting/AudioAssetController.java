@@ -5,7 +5,9 @@ import com.ssafy.nightingale.charting.dto.AudioPlaybackResponse;
 import com.ssafy.nightingale.charting.dto.AudioUploadCompleteRequest;
 import com.ssafy.nightingale.charting.dto.AudioUploadCreateRequest;
 import com.ssafy.nightingale.charting.dto.AudioUploadCreateResponse;
+import com.ssafy.nightingale.charting.dto.TranscriptionResponse;
 import com.ssafy.nightingale.charting.service.AudioAssetService;
+import com.ssafy.nightingale.charting.stt.AudioTranscriptionService;
 import com.ssafy.nightingale.global.exception.BusinessException;
 import com.ssafy.nightingale.global.exception.ErrorCode;
 import com.ssafy.nightingale.nurse.domain.NurseRef;
@@ -51,6 +53,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AudioAssetController {
 
   private final AudioAssetService audioAssetService;
+  private final AudioTranscriptionService transcriptionService;
 
   @Operation(
       summary = "CHT-01 음성 업로드 URL 발급",
@@ -100,6 +103,22 @@ public class AudioAssetController {
       @PathVariable UUID audioAssetId,
       @Valid @RequestBody AudioUploadCompleteRequest request) {
     return audioAssetService.complete(staffIdOf(nurse), audioAssetId, request);
+  }
+
+  @Operation(
+      summary = "CHT-01 서버 STT(전사)",
+      description =
+          "권한: NURSE(본인 음성만). READY 음성을 서버 STT(GMS whisper-1)로 전사해 구간·단어 시각을 돌려준다. 저장하지 않는다. "
+              + "앱은 기기 화자 분리 결과를 이 구간에 붙여 /api/captures 발화를 만든다. 동기 호출이라 30분 녹음은 수십 초 걸릴 수 있다. "
+              + "오류: 404 CHARTING_AUDIO_NOT_FOUND, 403 CHARTING_AUDIO_NOT_OWNED, 409 CHARTING_AUDIO_NOT_READY, "
+              + "502 CHARTING_TRANSCRIPTION_FAILED(재시도), 503 CHARTING_STORAGE_UNAVAILABLE")
+  @SecurityRequirement(name = "bearer")
+  @ApiResponse(responseCode = "200", description = "전사 결과. 말소리가 없으면 segments 가 빈 배열")
+  @PostMapping("/{audioAssetId}/transcription")
+  public TranscriptionResponse transcribe(
+      @Parameter(hidden = true) @AuthenticationPrincipal NurseRef nurse,
+      @PathVariable UUID audioAssetId) {
+    return transcriptionService.transcribe(staffIdOf(nurse), audioAssetId);
   }
 
   @Operation(
