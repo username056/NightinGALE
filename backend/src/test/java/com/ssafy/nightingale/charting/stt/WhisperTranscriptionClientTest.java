@@ -3,12 +3,52 @@ package com.ssafy.nightingale.charting.stt;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ssafy.nightingale.charting.dto.TranscriptionResponse;
+import com.sun.net.httpserver.Headers;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 class WhisperTranscriptionClientTest {
 
   private final ObjectMapper mapper = new ObjectMapper();
+
+  @Test
+  void transcribe_sendsContentLengthNotChunkedBecauseGmsFailsOnChunked() throws Exception {
+    var headers = new AtomicReference<Headers>();
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/v1/audio/transcriptions",
+        ex -> {
+          headers.set(ex.getRequestHeaders());
+          ex.getRequestBody().readAllBytes();
+          byte[] ok = "{\"segments\":[]}".getBytes(StandardCharsets.UTF_8);
+          ex.getResponseHeaders().add("Content-Type", "application/json");
+          ex.sendResponseHeaders(200, ok.length);
+          ex.getResponseBody().write(ok);
+          ex.close();
+        });
+    server.start();
+    try {
+      var client =
+          new WhisperTranscriptionClient(
+              mapper,
+              "http://127.0.0.1:" + server.getAddress().getPort() + "/v1",
+              "k",
+              "whisper-1",
+              Duration.ofSeconds(5),
+              "용어");
+      client.transcribe(new byte[] {1, 2, 3}, "audio.m4a");
+    } finally {
+      server.stop(0);
+    }
+
+    assertThat(headers.get().getFirst("Transfer-Encoding")).isNull();
+    assertThat(Long.parseLong(headers.get().getFirst("Content-Length"))).isPositive();
+  }
 
   @Test
   void form_hasNoArrayFieldsBecauseGmsRejectsThem() {

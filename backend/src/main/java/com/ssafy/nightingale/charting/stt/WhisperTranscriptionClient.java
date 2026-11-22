@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.BufferingClientHttpRequestFactory;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
@@ -28,6 +29,7 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>verbose_json + 구간 시각. 화자 분리와 합치려면 시각이 필요해 whisper-1 을 쓴다(gpt-4o-transcribe 는 시각 없음)
  *   <li>단어 시각은 받지 못한다. GMS 는 timestamp_granularities[] 를 넣으면 500, 배열이 아닌 꼴은 무시한다(2026-11-22 확인).
  *       단어가 없으면 화자는 구간 단위로 붙는다(SegmentMerge). 응답에 words 가 오면 그대로 쓴다
+ *   <li>요청은 Content-Length 를 붙여 보낸다. GMS 는 chunked 본문을 OpenAI 로 제대로 넘기지 못해 400(Cloudflare)이 난다
  *   <li>Whisper 가 무음·잡음에서 지어내는 문장을 걸러 낸다({@link #filter})
  *   <li>채팅용 spring.ai.openai.timeout(20s)과 따로 제한시간을 둔다. 30분 녹음은 수십 초 걸릴 수 있다
  *   <li>로그에 음성·전사 원문을 남기지 않는다
@@ -59,7 +61,13 @@ public class WhisperTranscriptionClient {
     SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
     factory.setConnectTimeout(Duration.ofSeconds(10));
     factory.setReadTimeout(timeout);
-    this.restClient = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
+    // 본문을 모아 Content-Length 로 보낸다. chunked 로 보내면 GMS 가 OpenAI 로 넘길 때 Cloudflare 가 400 을
+    // 낸다(2026-11-22)
+    this.restClient =
+        RestClient.builder()
+            .baseUrl(baseUrl)
+            .requestFactory(new BufferingClientHttpRequestFactory(factory))
+            .build();
     this.objectMapper = objectMapper;
     this.apiKey = apiKey;
     this.model = model;
