@@ -11,6 +11,16 @@ class WhisperTranscriptionClientTest {
   private final ObjectMapper mapper = new ObjectMapper();
 
   @Test
+  void form_hasNoArrayFieldsBecauseGmsRejectsThem() {
+    var form = WhisperTranscriptionClient.form(new byte[] {1}, "a.m4a", "whisper-1", "용어");
+
+    assertThat(form.keySet()).noneMatch(k -> k.endsWith("[]"));
+    assertThat(form.values()).allSatisfy(v -> assertThat(v).hasSize(1));
+    assertThat(form.getFirst("response_format")).isEqualTo("verbose_json");
+    assertThat(form.getFirst("prompt")).isEqualTo("용어");
+  }
+
+  @Test
   void parse_assignsWordsToSegmentsAndDropsHallucinations() {
     String json =
         """
