@@ -407,6 +407,31 @@ class DraftSendIntegrationTest extends AbstractIntegrationTest {
         .containsEntry("resend_requested_at", null);
   }
 
+  // 포트폴리오 검증: 전송 워커 20개가 같은 초안을 동시에 선점해도 전송 권한은 하나
+  @Test
+  void twentyWorkersClaimingTheSameSendLetOnlyOneSend() throws Exception {
+    UUID draftId = confirmedDraft(Duration.ofMinutes(1));
+
+    List<OptionalInt> claims =
+        runTogether(times(20, () -> store.claimInitial(draftId, maxAttempts())));
+
+    assertThat(claims).filteredOn(OptionalInt::isPresent).hasSize(1);
+    assertThat(row(draftId)).containsEntry("send_attempt", 1);
+  }
+
+  // 포트폴리오 검증: 재전송 요청 20건이 동시에 와도 요청·선점은 각각 하나
+  @Test
+  void twentyConcurrentResendRequestsLeaveOneRequestAndOneClaim() throws Exception {
+    UUID draftId = unknownDraft();
+
+    List<Boolean> requested = runTogether(times(20, () -> store.requestResend(draftId, staffId)));
+    assertThat(requested).filteredOn(Boolean::booleanValue).hasSize(1);
+
+    List<OptionalInt> claims = runTogether(times(20, () -> store.claimManual(draftId)));
+    assertThat(claims).filteredOn(OptionalInt::isPresent).hasSize(1);
+    assertThat(row(draftId)).containsEntry("send_attempt", maxAttempts() + 1);
+  }
+
   @Test
   void onlyUnknownDraftsCanBeResent() throws Exception {
     UUID failed = confirmedDraft(Duration.ZERO);
@@ -1063,6 +1088,13 @@ class DraftSendIntegrationTest extends AbstractIntegrationTest {
         value,
         value,
         draftId);
+  }
+
+  @SuppressWarnings("unchecked")
+  private static <T> Callable<T>[] times(int count, Callable<T> call) {
+    Callable<T>[] calls = new Callable[count];
+    java.util.Arrays.fill(calls, call);
+    return calls;
   }
 
   @SafeVarargs

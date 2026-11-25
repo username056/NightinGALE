@@ -407,6 +407,21 @@ class CaptureApiTest extends AbstractIntegrationTest {
     assertThat(acceptedCaptures.count(captureId)).isEqualTo(1);
   }
 
+  // 포트폴리오 검증: 같은 clientCaptureId 로 20건이 동시에 들어와도 캡처는 하나
+  @Test
+  void twentyConcurrentRetransmissionsStillMakeOneCapture() throws Exception {
+    CaptureCreateRequest request = toRequest(request(readyAudio(staffId)));
+
+    List<Outcome> outcomes =
+        runTogether(20, () -> captureService.accept(staffId, "ward-3", request));
+
+    assertThat(outcomes).allSatisfy(o -> assertThat(o.error()).isNull());
+    UUID captureId = outcomes.get(0).captureId();
+    assertThat(outcomes).extracting(Outcome::captureId).containsOnly(captureId);
+    assertThat(captureCountOf(staffId)).isEqualTo(1);
+    assertThat(acceptedCaptures.count(captureId)).isEqualTo(1);
+  }
+
   @Test
   void sameAudioWithAnotherKeyIsConflict() throws Exception {
     UUID audioId = readyAudio(staffId);
