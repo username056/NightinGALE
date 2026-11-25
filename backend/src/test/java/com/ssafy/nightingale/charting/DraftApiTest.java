@@ -512,6 +512,27 @@ class DraftApiTest extends AbstractIntegrationTest {
         .isOne();
   }
 
+  // 포트폴리오 검증: 같은 버전으로 20명이 동시에 저장하면 1건만 반영되고 19건은 버전 충돌
+  @Test
+  void twentyNursesSavingTheSameVersionLetOnlyOneWin() throws Exception {
+    Seed seed = seedMatchedDraft(staffId, "P-0001");
+    java.util.concurrent.atomic.AtomicInteger nurse =
+        new java.util.concurrent.atomic.AtomicInteger();
+
+    List<Integer> statuses =
+        runTogether(
+            20,
+            () ->
+                patchFields(seed.draftId(), 0, "focus", "간호사 " + nurse.incrementAndGet())
+                    .andReturn()
+                    .getResponse()
+                    .getStatus());
+
+    assertThat(statuses).filteredOn(s -> s == 200).hasSize(1);
+    assertThat(statuses).filteredOn(s -> s == 409).hasSize(19);
+    assertThat(versionOf(seed.draftId())).isOne();
+  }
+
   @Test
   void concurrentPatientAssignmentReturnsOneSuccessAndOneConflict() throws Exception {
     Seed seed = seedMatchedDraft(staffId, "P-0001");
